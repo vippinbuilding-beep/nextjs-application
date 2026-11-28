@@ -45,6 +45,7 @@ export interface ShipFromStatus {
   canSell: boolean;
   blockReason:
     | "not_enabled"
+    | "no_payout_details"
     | "no_ship_from"
     | "terms_not_accepted"
     | "no_document_type"
@@ -53,6 +54,8 @@ export interface ShipFromStatus {
   shipFrom: ShipFromAddress | null;
   sellerProfile: SellerProfile | null;
   termsAccepted: boolean;
+  /** Nome legal, nascimento e PIX preenchidos (exigidos para vender). */
+  payoutDetailsComplete: boolean;
   allowedDocumentTypes: ShipmentDocumentType[];
   pfLimit: PfLimitEvaluation | null;
 }

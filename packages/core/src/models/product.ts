@@ -6,9 +6,9 @@
  * for mapping their own shapes to/from this model.
  */
 
-// A single video lesson, a downloadable document or a physical item shipped
-// by the creator (via Melhor Envio).
-export type ProductType = "single_lesson" | "document" | "physical";
+// A physical item shipped by the creator (via Melhor Envio). Digital products
+// (single lessons and documents) were removed; old rows stay cancelled.
+export type ProductType = "physical";
 
 export type ProductStatus = "active" | "cancelled";
 
@@ -31,20 +31,12 @@ export interface Product {
   // Unique (per creator) public handle used to build the product link:
   // /@<creator slug>/<slug>.
   slug: string;
-  // Metadata for the file stored in the `products` Storage bucket.
-  filePath?: string;
-  fileName?: string;
-  fileMime?: string;
-  fileSize?: number;
   // Optional thumbnail image shown instead of the generic type icon.
   thumbnailPath?: string;
   thumbnailMime?: string;
   thumbnailWidth?: number;
   thumbnailHeight?: number;
-  // Dimensions of the main media file (e.g. video), used when no thumbnail exists.
-  mediaWidth?: number;
-  mediaHeight?: number;
-  // Physical products only: packed weight/dimensions, stock and freight payer.
+  // Packed weight/dimensions, stock and freight payer.
   weightGrams?: number;
   lengthCm?: number;
   widthCm?: number;

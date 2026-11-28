@@ -11,7 +11,6 @@ import type {
 import type {
   ExploreProductsParams,
   ExploreProductsResult,
-  ProductFileMetadata,
   ProductInput,
   ProductRepository,
   ProductWithCreator,
@@ -28,16 +27,10 @@ type ProductRow = {
   description: string | null;
   price_cents: number;
   slug: string;
-  file_path: string | null;
-  file_name: string | null;
-  file_mime: string | null;
-  file_size: number | null;
   thumbnail_path: string | null;
   thumbnail_mime: string | null;
   thumbnail_width: number | null;
   thumbnail_height: number | null;
-  media_width: number | null;
-  media_height: number | null;
   status: string | null;
   weight_grams: number | null;
   length_cm: number | null;
@@ -73,7 +66,7 @@ function mapStorageError(error: { message: string }): Error {
   return new Error(error.message);
 }
 
-type UploadKind = "file" | "thumbnail";
+type UploadKind = "thumbnail";
 
 /**
  * Requests a presigned upload URL from the server (which validates ownership
@@ -147,7 +140,7 @@ export class SupabaseProductRepository implements ProductRepository {
 
   async update(
     id: string,
-    data: Partial<ProductInput & ProductFileMetadata & ThumbnailMetadata>
+    data: Partial<ProductInput & ThumbnailMetadata>
   ): Promise<void> {
     const row: Partial<ProductRow> = {};
     if (data.type !== undefined) row.type = data.type;
@@ -155,16 +148,10 @@ export class SupabaseProductRepository implements ProductRepository {
     if (data.description !== undefined) row.description = data.description ?? null;
     if (data.priceCents !== undefined) row.price_cents = data.priceCents;
     if (data.slug !== undefined) row.slug = data.slug;
-    if (data.filePath !== undefined) row.file_path = data.filePath;
-    if (data.fileName !== undefined) row.file_name = data.fileName;
-    if (data.fileMime !== undefined) row.file_mime = data.fileMime;
-    if (data.fileSize !== undefined) row.file_size = data.fileSize;
     if (data.thumbnailPath !== undefined) row.thumbnail_path = data.thumbnailPath;
     if (data.thumbnailMime !== undefined) row.thumbnail_mime = data.thumbnailMime;
     if (data.thumbnailWidth !== undefined) row.thumbnail_width = data.thumbnailWidth;
     if (data.thumbnailHeight !== undefined) row.thumbnail_height = data.thumbnailHeight;
-    if (data.mediaWidth !== undefined) row.media_width = data.mediaWidth;
-    if (data.mediaHeight !== undefined) row.media_height = data.mediaHeight;
     Object.assign(row, physicalColumns(data));
 
     const { error } = await this.client.from(TABLE).update(row).eq("id", id);
@@ -202,6 +189,7 @@ export class SupabaseProductRepository implements ProductRepository {
       .from(TABLE)
       .select("*")
       .eq("creator_id", creatorId)
+      .eq("type", "physical")
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
     return (data as ProductRow[]).map(toProduct);
@@ -235,6 +223,7 @@ export class SupabaseProductRepository implements ProductRepository {
       .from(TABLE)
       .select("*", { count: "exact" })
       .eq("status", "active")
+      .eq("type", "physical")
       .order("visit_count", { ascending: false })
       .order("created_at", { ascending: false });
 
@@ -260,21 +249,6 @@ export class SupabaseProductRepository implements ProductRepository {
     const total = count ?? 0;
 
     return { items, total, page, pageSize };
-  }
-
-  async listByIds(ids: string[]): Promise<ProductWithCreator[]> {
-    if (!ids.length) return [];
-
-    // Used by the buyer/creator "library" views: shows everything the caller
-    // already has access to, including cancelled products (the purchase isn't
-    // revoked by a cancellation).
-    const { data, error } = await this.client
-      .from(TABLE)
-      .select("*")
-      .in("id", ids)
-      .order("created_at", { ascending: false });
-    if (error) throw new Error(error.message);
-    return attachCreators(data as ProductRow[], this.client);
   }
 
   async cancel(id: string): Promise<void> {
@@ -313,19 +287,6 @@ export class SupabaseProductRepository implements ProductRepository {
     }
     const { slug } = (await response.json()) as { slug: string };
     return slug;
-  }
-
-  async uploadFile(
-    productId: string,
-    file: File
-  ): Promise<ProductFileMetadata> {
-    const filePath = await uploadViaSignedUrl(productId, file, "file");
-    return {
-      filePath,
-      fileName: file.name,
-      fileMime: file.type || "application/octet-stream",
-      fileSize: file.size,
-    };
   }
 
   async uploadThumbnail(
@@ -386,16 +347,10 @@ function toProduct(row: ProductRow): Product {
     description: row.description ?? undefined,
     priceCents: row.price_cents ?? 0,
     slug: row.slug,
-    filePath: row.file_path ?? undefined,
-    fileName: row.file_name ?? undefined,
-    fileMime: row.file_mime ?? undefined,
-    fileSize: row.file_size ?? undefined,
     thumbnailPath: row.thumbnail_path ?? undefined,
     thumbnailMime: row.thumbnail_mime ?? undefined,
     thumbnailWidth: row.thumbnail_width ?? undefined,
     thumbnailHeight: row.thumbnail_height ?? undefined,
-    mediaWidth: row.media_width ?? undefined,
-    mediaHeight: row.media_height ?? undefined,
     status: (row.status as ProductStatus) ?? "active",
     weightGrams: row.weight_grams ?? undefined,
     lengthCm: row.length_cm ?? undefined,

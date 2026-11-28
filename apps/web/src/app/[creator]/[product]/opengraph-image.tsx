@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { formatBRL } from "@vippin/core/domain/money";
 import type { ProductType } from "@vippin/core/models/product";
+import { PRODUCT_TYPES } from "@/lib/products";
 import { createSupabaseServerClient } from "@vippin/supabase/client/server";
 
 export const alt = "Produto no Vippin";
@@ -40,9 +41,7 @@ export default async function ProductOpenGraphImage({
   if (!row) notFound();
 
   const handle = profile.creator_name ?? profile.slug;
-  const type = row.type as ProductType;
-  const typeLabel =
-    type === "single_lesson" ? "Aula" : type === "physical" ? "Produto" : "Material";
+  const typeLabel = PRODUCT_TYPES[row.type as ProductType]?.shortLabel ?? "Produto";
   const priceLabel =
     row.price_cents === 0 ? "Grátis" : formatBRL(row.price_cents ?? 0);
 

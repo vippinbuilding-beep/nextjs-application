@@ -35,28 +35,10 @@ function parseBirthDate(value: string): Date | undefined {
   return Number.isNaN(parsed.getTime()) ? undefined : parsed;
 }
 
+/** Como o criador aparece na vitrine: nome público e bio. */
 export function ProfileStepFields({ data, onChange }: ProfileStepFieldsProps) {
-  const [open, setOpen] = useState(false);
-  const selectedDate = parseBirthDate(data.birthDate);
-  const latestAllowedBirthDate = getLatestAllowedBirthDate();
-
   return (
     <>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="name">Como você se chama?</Label>
-        <Input
-          id="name"
-          type="text"
-          placeholder="Seu nome completo"
-          value={data.name}
-          onChange={(e) => onChange("name", stripAtSign(e.target.value))}
-          minLength={ONBOARDING_LIMITS.name.min}
-          maxLength={ONBOARDING_LIMITS.name.max}
-          autoComplete="name"
-          required
-        />
-      </div>
-
       <div className="flex flex-col gap-2">
         <Label htmlFor="creatorName">Como você é conhecido?</Label>
         <Input
@@ -87,8 +69,37 @@ export function ProfileStepFields({ data, onChange }: ProfileStepFieldsProps) {
         </p>
       </div>
 
+    </>
+  );
+}
+
+/**
+ * Dados para receber (nome legal, nascimento e PIX). Opcionais até o criador
+ * querer vender: publicar produto, ligar o "Me pergunte" ou sacar.
+ */
+export function PayoutDetailsFields({ data, onChange }: ProfileStepFieldsProps) {
+  const [open, setOpen] = useState(false);
+  const selectedDate = parseBirthDate(data.birthDate);
+  const latestAllowedBirthDate = getLatestAllowedBirthDate();
+
+  return (
+    <>
       <div className="flex flex-col gap-2">
-        <Label htmlFor="birthDate">Data de Nascimento</Label>
+        <Label htmlFor="name">Nome completo</Label>
+        <Input
+          id="name"
+          type="text"
+          placeholder="Seu nome completo"
+          value={data.name}
+          onChange={(e) => onChange("name", stripAtSign(e.target.value))}
+          minLength={ONBOARDING_LIMITS.name.min}
+          maxLength={ONBOARDING_LIMITS.name.max}
+          autoComplete="name"
+        />
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="birthDate">Data de nascimento</Label>
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
             <Button
@@ -128,7 +139,7 @@ export function ProfileStepFields({ data, onChange }: ProfileStepFieldsProps) {
       </div>
 
       <div className="flex flex-col gap-2">
-        <Label htmlFor="pixKey">Chave PIX (para pagamentos)</Label>
+        <Label htmlFor="pixKey">Chave PIX</Label>
         <Input
           id="pixKey"
           type="text"
@@ -139,7 +150,6 @@ export function ProfileStepFields({ data, onChange }: ProfileStepFieldsProps) {
           minLength={ONBOARDING_LIMITS.pixKey.min}
           maxLength={ONBOARDING_LIMITS.pixKey.max}
           autoComplete="off"
-          required
         />
         <p className="text-muted-foreground text-xs">
           Confira com atenção: seus pagamentos serão enviados para esta chave. Se

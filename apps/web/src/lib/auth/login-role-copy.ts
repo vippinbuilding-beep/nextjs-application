@@ -10,14 +10,14 @@ export const LOGIN_ROLE_COPY: Record<
     icon: Rocket,
     badge: "Perfil de criador",
     description:
-      "Monte sua vitrine, publique aulas e comece a vender seu conhecimento.",
+      "Crie sua página em um minuto e comece a vender seus produtos.",
     action: "Entrar como criador",
   },
   consumer: {
     icon: Heart,
     badge: "Perfil de consumidor",
     description:
-      "Acesse aulas e materiais dos criadores que você admira.",
+      "Compre dos criadores que você admira e acompanhe seus pedidos.",
     action: "Entrar como consumidor",
   },
 };

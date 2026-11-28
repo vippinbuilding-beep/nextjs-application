@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { CreatorModuleHeader } from "@/components/creator/creator-module-header";
-import { ProductTabs } from "@/components/products/product-tabs";
+import { ProductList } from "@/components/products/product-list";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Button } from "@vippin/ui/button";
 import {
@@ -52,7 +52,7 @@ export function CreatorProductsPanel() {
     <div className="flex flex-col gap-6">
       <CreatorModuleHeader
         title="Produtos"
-        description="Gerencie aulas e documentos que você vende ou oferece de graça."
+        description="Gerencie os produtos que você vende e envia."
       >
         <Button size="sm" onClick={() => router.push("/products/new")}>
           <Plus className="size-4" />
@@ -64,7 +64,7 @@ export function CreatorProductsPanel() {
         <CardHeader>
           <CardTitle>Seu catálogo</CardTitle>
           <CardDescription>
-            Edite preços, mídia e descrições dos seus conteúdos.
+            Edite preço, estoque, fotos e descrição dos seus produtos.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -73,13 +73,11 @@ export function CreatorProductsPanel() {
               <Loading />
             </div>
           ) : (
-            <ProductTabs
-              products={products}
+            <ProductList
+              products={products.filter((product) => product.type === "physical")}
               profile={{ id: user.id, slug: user.slug ?? "" }}
               mode="manage"
-              emptyLessonsLabel="Você ainda não criou nenhuma aula."
-              emptyDocumentsLabel="Você ainda não criou nenhum documento."
-              emptyAllLabel="Você ainda não criou nenhuma aula ou documento."
+              emptyLabel="Você ainda não criou nenhum produto."
             />
           )}
         </CardContent>

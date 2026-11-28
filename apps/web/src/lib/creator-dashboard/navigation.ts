@@ -3,7 +3,6 @@ import {
   BarChart3,
   Compass,
   LayoutDashboard,
-  Library,
   Link2,
   MessageCircleQuestion,
   Package,
@@ -81,11 +80,6 @@ export const CREATOR_NAV_SECTIONS: CreatorNavSection[] = [
     id: "consumer",
     label: "Como comprador",
     items: [
-      {
-        href: "/painel/biblioteca",
-        label: "Biblioteca",
-        icon: Library,
-      },
       {
         href: "/painel/minhas-perguntas",
         label: "Minhas perguntas",

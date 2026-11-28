@@ -1,4 +1,4 @@
-import { Banknote, Check, FileText, MessageCircle, Package, PlayCircle, type LucideIcon } from "lucide-react";
+import { Banknote, Check, MessageCircle, Package, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 
@@ -54,21 +54,21 @@ interface ShowcaseStory {
   saleText: string;
 }
 
-const TYPE_ICONS: Record<string, LucideIcon> = { video: PlayCircle, document: FileText, physical: Package };
+const TYPE_ICONS: Record<string, LucideIcon> = { physical: Package };
 
 /** Exemplo genérico, usado só quando não há criador em destaque. */
 const EXAMPLE_STORY: ShowcaseStory = {
   href: null,
   name: "Sua vitrine",
   handle: "@voce",
-  bio: "Aulas e materiais do seu jeito",
+  bio: "Seus produtos, do seu jeito",
   avatarUrl: null,
   tiles: [
-    { key: "a", title: "Sua primeira aula", detail: "R$ 49,90", icon: PlayCircle },
-    { key: "b", title: "Material de apoio", detail: "R$ 19,90", icon: FileText },
+    { key: "a", title: "Camiseta oficial", detail: "R$ 79,90", icon: Package },
+    { key: "b", title: "Caneca do canal", detail: "R$ 49,90", icon: Package },
   ],
   saleTitle: "Nova venda!",
-  saleText: "R$ 49,90 no Pix por Sua primeira aula",
+  saleText: "R$ 79,90 no Pix por Camiseta oficial",
 };
 
 function buildStory(creator: FeaturedCreator | null): ShowcaseStory {

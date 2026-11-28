@@ -4,7 +4,10 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { LinkStepFields } from "@/components/onboarding/link-step-fields";
-import { ProfileStepFields } from "@/components/onboarding/profile-step-fields";
+import {
+  PayoutDetailsFields,
+  ProfileStepFields,
+} from "@/components/onboarding/profile-step-fields";
 import { SocialsStepFields } from "@/components/onboarding/socials-step-fields";
 import {
   AvatarPicker,
@@ -139,11 +142,17 @@ export function ProfileForm({ embedded = false }: { embedded?: boolean }) {
         nextSlug = await userRepository.generateUniqueSlug(normalizedForm.creatorName);
       }
 
+      // Dados para receber são opcionais: só vão quando preenchidos (vazio
+      // não apaga o que já está salvo).
       await userRepository.update(user.id, {
-        name: normalizedForm.name,
-        birthDate: normalizedForm.birthDate,
-        pixKey: normalizedForm.pixKey,
-        pixKeyType: normalizedForm.pixKeyType || undefined,
+        ...(normalizedForm.name ? { name: normalizedForm.name } : {}),
+        ...(normalizedForm.birthDate ? { birthDate: normalizedForm.birthDate } : {}),
+        ...(normalizedForm.pixKey
+          ? {
+              pixKey: normalizedForm.pixKey,
+              pixKeyType: normalizedForm.pixKeyType || undefined,
+            }
+          : {}),
         creatorName: normalizedForm.creatorName,
         bio: normalizedForm.bio || null,
         socials: normalizedForm.socials,
@@ -193,7 +202,7 @@ export function ProfileForm({ embedded = false }: { embedded?: boolean }) {
           <LinkStepFields slug={slug} />
         </FormSection>
 
-        <FormSection title="Foto e dados" description="Como você aparece na vitrine e nos recibos de pagamento.">
+        <FormSection title="Foto e vitrine" description="Como você aparece para quem visita seu perfil.">
           <AvatarPicker
             userId={user!.id}
             displayName={form.creatorName || form.name}
@@ -204,7 +213,16 @@ export function ProfileForm({ embedded = false }: { embedded?: boolean }) {
           <ProfileStepFields data={form} onChange={updateField} />
         </FormSection>
 
-        <FormSection title="Redes sociais" description="Aparecem como ícones no topo da sua vitrine.">
+        <FormSection
+          id="receber"
+          className="scroll-mt-24"
+          title="Dados para receber"
+          description="Precisamos deles para você vender e sacar. Não aparecem no seu perfil."
+        >
+          <PayoutDetailsFields data={form} onChange={updateField} />
+        </FormSection>
+
+        <FormSection title="Redes sociais" description="Opcional. Aparecem como ícones no topo da sua vitrine.">
           <SocialsStepFields socials={form.socials} onSocialChange={updateSocial} />
         </FormSection>
       </Card>

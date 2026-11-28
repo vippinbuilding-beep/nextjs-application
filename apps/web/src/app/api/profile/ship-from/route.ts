@@ -13,6 +13,7 @@ function statusBody(creatorId: string, e: SellerEligibility) {
     shipFrom: e.shipFrom,
     sellerProfile: e.profile,
     termsAccepted: e.termsAccepted,
+    payoutDetailsComplete: e.payoutDetailsComplete,
     allowedDocumentTypes: e.allowedDocumentTypes,
     pfLimit: e.pfLimit,
   };

@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 
 import { DEFAULT_DESCRIPTION } from "@/lib/metadata";
 
-export const alt = "Vippin: venda aulas e materiais digitais com Pix";
+export const alt = "Vippin: venda seus produtos com Pix";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -45,7 +45,7 @@ export default function OpenGraphImage() {
 
         <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
           <div style={{ fontSize: 76, fontWeight: 700, color: "#16161d", lineHeight: 1.05, maxWidth: 1000 }}>
-            Venda aulas e materiais digitais com Pix
+            Venda seus produtos com Pix
           </div>
           <div style={{ fontSize: 34, color: "#5b5b66", maxWidth: 960 }}>{DEFAULT_DESCRIPTION.split(". ").slice(1).join(". ")}</div>
         </div>

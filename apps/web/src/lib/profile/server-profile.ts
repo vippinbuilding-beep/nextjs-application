@@ -41,3 +41,14 @@ export async function getProfileByUserId(
   if (error) throw new Error(error.message);
   return data as ServerProfileRow | null;
 }
+
+/**
+ * Dados para receber (nome legal, nascimento e PIX). Não são pedidos no
+ * onboarding; vender e sacar exigem os três. O banco também barra publicar
+ * produto e ligar o "Me pergunte" sem eles (20261203_creator_onboarding_minimal).
+ */
+export function hasPayoutDetails(
+  row: Pick<ServerProfileRow, "name" | "birth_date" | "pix_key"> | null
+): boolean {
+  return Boolean(row?.name?.trim() && row.birth_date && row.pix_key?.trim());
+}

@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { AskMeCreatorInbox } from "@/components/ask-me/ask-me-creator-inbox";
 import { CreatorModuleHeader } from "@/components/creator/creator-module-header";
 import { CreatorPayoutPreview } from "@/components/creator/creator-payout-preview";
+import { PayoutDetailsNotice } from "@/components/creator/payout-details-notice";
+import { hasPayoutDetails } from "@/lib/profile/payout-details";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useLoginRedirect } from "@/hooks/use-login-redirect";
 import { useCreatorPendingAskMe } from "@/hooks/use-creator-pending-ask-me";
@@ -137,13 +139,16 @@ export default function AskMeProfilePage() {
 
             <TabsContent value="settings">
               <form onSubmit={handleSaveSettings} className="flex flex-col gap-4">
+                {!hasPayoutDetails(user) && !enabled && (
+                  <PayoutDetailsNotice action="ativar o Me pergunte" />
+                )}
                 <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-border bg-background p-4">
                   <input
                     type="checkbox"
                     checked={enabled}
                     onChange={(e) => setEnabled(e.target.checked)}
                     className="size-4 accent-primary"
-                    disabled={submitting}
+                    disabled={submitting || (!enabled && !hasPayoutDetails(user))}
                   />
                   <span className="flex flex-col gap-0.5 text-left">
                     <span className="font-semibold">Ativar Me pergunte</span>

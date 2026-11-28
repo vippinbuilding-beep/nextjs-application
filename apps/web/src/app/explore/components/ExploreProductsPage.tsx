@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Compass, Home, Library, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Compass, Home, Package, Search, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -24,7 +24,7 @@ const CREATOR_LIMIT = EXPLORE_CREATOR_LIMIT;
 const SEARCH_DEBOUNCE_MS = 350;
 
 function ExploreFeedLoading({ searching }: { searching: boolean }) {
-  const Icon = searching ? Search : Library;
+  const Icon = searching ? Search : Package;
 
   return (
     <div
@@ -42,7 +42,7 @@ function ExploreFeedLoading({ searching }: { searching: boolean }) {
         </p>
         <p className="text-muted-foreground max-w-xs text-sm font-medium">
           {searching
-            ? "Filtrando criadores, aulas e materiais para você."
+            ? "Filtrando criadores e produtos para você."
             : "Montando criadores e produtos publicados na plataforma."}
         </p>
       </div>
@@ -156,7 +156,7 @@ export default function ExploreProductsPage({ initialData }: { initialData?: Exp
             <div className="min-w-0">
               <h1 className="text-3xl font-semibold tracking-[-0.025em] sm:text-4xl">Explorar</h1>
               <p className="text-muted-foreground mt-1">
-                Busque produtos e criadores. Encontre aulas, materiais e vitrines
+                Busque produtos e criadores. Encontre vitrines e produtos
                 na plataforma.
               </p>
             </div>
@@ -170,9 +170,9 @@ export default function ExploreProductsPage({ initialData }: { initialData?: Exp
               </Button>
               {!loading && user && isConsumer(user) && (
                 <Button size="sm" asChild>
-                  <Link href="/my-products">
-                    <Library className="size-4" />
-                    Meus produtos
+                  <Link href="/my-orders">
+                    <ShoppingBag className="size-4" />
+                    Meus pedidos
                   </Link>
                 </Button>
               )}
@@ -226,7 +226,7 @@ export default function ExploreProductsPage({ initialData }: { initialData?: Exp
                   <h2 className="text-sm font-semibold">Produtos</h2>
                   <p className="text-muted-foreground text-xs font-medium">
                     {searchQuery
-                      ? "Aulas e materiais que batem com a sua busca."
+                      ? "Produtos que batem com a sua busca."
                       : "Últimos produtos publicados na plataforma."}
                   </p>
                 </div>

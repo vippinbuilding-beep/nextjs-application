@@ -4,7 +4,6 @@ const CREATOR_SHELL_PREFIXES = [
   "/painel",
   "/products",
   "/profile",
-  "/my-products",
   "/my-questions",
   "/my-orders",
 ];
@@ -21,9 +20,7 @@ export function getCreatorModuleTitle(pathname: string): string {
   if (pathname.startsWith("/painel/financeiro")) return "Financeiro";
   if (pathname.startsWith("/painel/envios")) return "Envios";
   if (pathname.startsWith("/my-orders")) return "Meus pedidos";
-  if (pathname.startsWith("/painel/biblioteca")) return "Biblioteca";
   if (pathname.startsWith("/painel/minhas-perguntas")) return "Minhas perguntas";
-  if (pathname.startsWith("/my-products")) return "Biblioteca";
   if (pathname.startsWith("/my-questions")) return "Minhas perguntas";
   if (pathname.startsWith("/profile/ask-me")) return "Me pergunte";
   if (pathname.startsWith("/profile/links")) return "Links";

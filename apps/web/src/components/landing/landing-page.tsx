@@ -4,15 +4,13 @@ import {
   ArrowRight,
   BadgeCheck,
   BarChart3,
-  FileText,
   Heart,
-  Infinity as InfinityIcon,
   Link2,
   Lock,
-  PlayCircle,
   Rocket,
   ShieldCheck,
   Store,
+  Truck,
   Wallet,
   Zap,
 } from "lucide-react";
@@ -46,52 +44,52 @@ const CREATOR_FEATURES = [
     icon: Store,
     title: "Sua própria vitrine",
     description:
-      "Um perfil público com link exclusivo (vippin.com.br/@você) para reunir todas as suas aulas e materiais em um só lugar.",
+      "Um perfil público com link exclusivo (vippin.com.br/@você) para reunir seus produtos e links em um só lugar.",
   },
   {
     icon: Wallet,
     title: "Receba direto no Pix",
     description:
-      "Configure sua chave Pix no cadastro e transforme seu conhecimento em renda sem intermediários complicados.",
+      "Comece só com o seu nome. Os dados para receber você preenche quando for vender, e o saque cai na sua chave Pix.",
   },
   {
-    icon: PlayCircle,
-    title: "Aulas e documentos",
+    icon: Truck,
+    title: "Etiqueta e rastreio",
     description:
-      "Faça upload de vídeos e PDFs com segurança. Seus arquivos ficam protegidos e só quem comprou tem acesso.",
+      "Gere a etiqueta pela Vippin, poste nos Correios e acompanhe a entrega. Seu comprador acompanha também.",
   },
   {
     icon: BarChart3,
     title: "Preços que você define",
     description:
-      "Você tem o controle: defina o valor de cada produto e ofereça o conteúdo do seu jeito, do gratuito ao premium.",
+      "Você decide preço, estoque e quem paga o frete de cada produto, e vê quanto sobra antes de publicar.",
   },
 ] as const;
 
 const CONSUMER_FEATURES = [
   {
-    icon: PlayCircle,
-    title: "Aprenda no seu ritmo",
-    description:
-      "Pause, volte e pule quando quiser. Assista quantas vezes for necessário e continue de onde parou.",
-  },
-  {
-    icon: FileText,
-    title: "Materiais para baixar",
-    description:
-      "Baixe documentos e apostilas que acompanham os cursos e estude offline sempre que precisar.",
-  },
-  {
     icon: Heart,
-    title: "Apoie quem você admira",
+    title: "Compre de quem você admira",
     description:
-      "Compre direto do criador que te inspira e ajude quem produz conteúdo de qualidade a continuar.",
+      "Produtos direto do criador que te inspira, sem intermediários.",
+  },
+  {
+    icon: Zap,
+    title: "Pague com Pix",
+    description:
+      "QR code ou copia e cola: o pagamento é confirmado na hora.",
+  },
+  {
+    icon: Truck,
+    title: "Acompanhe a entrega",
+    description:
+      "Em Meus pedidos você vê o rastreio do pagamento até a sua porta.",
   },
   {
     icon: BadgeCheck,
-    title: "Acesso garantido",
+    title: "Compra protegida",
     description:
-      "Depois de comprar, o conteúdo é seu. Acesse a qualquer momento pelo perfil do criador.",
+      "O valor só é liberado para o criador depois que a entrega é confirmada.",
   },
 ] as const;
 
@@ -100,13 +98,13 @@ const STEPS = [
     number: "01",
     title: "Crie sua conta",
     description:
-      "Entre com o Google em segundos. Escolha se quer criar conteúdo ou apenas consumir.",
+      "Entre com o Google em segundos. Escolha se quer vender ou só comprar.",
   },
   {
     number: "02",
     title: "Monte seu perfil",
     description:
-      "Criadores personalizam a vitrine e publicam aulas e documentos. Tudo com poucos cliques.",
+      "Criadores escolhem um nome e a página já está no ar. O resto se completa aos poucos.",
   },
   {
     number: "03",
@@ -117,10 +115,10 @@ const STEPS = [
 ] as const;
 
 const TRUST_BADGES = [
-  { icon: ShieldCheck, label: "Arquivos protegidos" },
+  { icon: ShieldCheck, label: "Compra protegida" },
   { icon: Lock, label: "Login seguro com Google" },
   { icon: Zap, label: "Pagamento via Pix" },
-  { icon: InfinityIcon, label: "Acesso vitalício" },
+  { icon: Truck, label: "Rastreio da entrega" },
 ] as const;
 
 /** Coluna de recursos (criadores ou compradores): lista aberta, sem cards. */
@@ -228,11 +226,11 @@ export function LandingPage({ featuredCreator }: { featuredCreator: FeaturedCrea
         <div className="mx-auto grid w-full max-w-6xl items-center gap-14 lg:grid-cols-[1.1fr_1fr] lg:gap-10">
           <div className="flex flex-col items-start gap-8">
             <h1 className="max-w-4xl text-balance text-5xl font-semibold leading-[1.02] tracking-[-0.035em] sm:text-6xl xl:text-7xl">
-              Transforme seu conhecimento em renda
+              Venda para quem já acompanha você
             </h1>
             <p className="text-muted-foreground max-w-[56ch] text-pretty text-lg leading-relaxed sm:text-xl">
-              No Vippin, criadores vendem aulas e materiais direto para sua audiência,
-              e quem quer aprender encontra conteúdo de qualidade em um só lugar.
+              No Vippin, criadores vendem produtos direto para a audiência, com Pix
+              e etiqueta de envio, e quem compra acompanha cada pedido em um só lugar.
             </p>
             <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
               <Magnetic>
@@ -245,7 +243,7 @@ export function LandingPage({ featuredCreator }: { featuredCreator: FeaturedCrea
               </Magnetic>
               <Button asChild size="lg" variant="outline" className="w-full sm:w-auto">
                 <Link href="explore">
-                  Explorar conteúdos
+                  Explorar produtos
                   <ArrowRight className="size-5" />
                 </Link>
               </Button>
@@ -277,7 +275,7 @@ export function LandingPage({ featuredCreator }: { featuredCreator: FeaturedCrea
             Feito para os dois lados da mesa
           </h2>
           <p className="text-muted-foreground max-w-[60ch] text-lg leading-relaxed">
-            Seja você quem ensina ou quem quer aprender, o Vippin conecta os dois
+            Seja você quem vende ou quem compra, o Vippin conecta os dois
             com uma experiência simples, bonita e segura.
           </p>
         </RevealGroup>
@@ -285,12 +283,12 @@ export function LandingPage({ featuredCreator }: { featuredCreator: FeaturedCrea
         <div className="mt-16 grid gap-16 lg:grid-cols-2 lg:gap-20">
           <FeatureColumn
             title="Para criadores"
-            lead="Tudo que você precisa para publicar, proteger e vender o que você sabe."
+            lead="Tudo que você precisa para vender, enviar e receber."
             features={CREATOR_FEATURES}
           />
           <FeatureColumn
-            title="Para quem quer aprender"
-            lead="Encontre aulas e materiais dos criadores que você segue e evolua no seu tempo."
+            title="Para quem compra"
+            lead="Compre dos criadores que você segue e acompanhe cada pedido."
             features={CONSUMER_FEATURES}
           />
         </div>
@@ -316,21 +314,21 @@ export function LandingPage({ featuredCreator }: { featuredCreator: FeaturedCrea
               Pronto para começar?
             </h2>
             <p className="text-muted-foreground text-lg">
-              Crie sua conta gratuitamente e comece a vender ou a aprender hoje mesmo.
+              Crie sua conta gratuitamente e comece a vender ou a comprar hoje mesmo.
             </p>
             <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
               <Magnetic>
                 <Button asChild size="lg" className="w-full sm:w-auto">
                   <Link href={buildLoginUrl({ role: "creator", next: returnPath })}>
                     <Rocket className="size-5" />
-                    Quero criar conteúdo
+                    Quero vender
                   </Link>
                 </Button>
               </Magnetic>
               <Button asChild size="lg" variant="outline" className="w-full sm:w-auto">
                 <Link href="explore">
                   <Link2 className="size-5" />
-                  Quero aprender
+                  Quero comprar
                 </Link>
               </Button>
             </div>

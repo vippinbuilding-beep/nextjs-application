@@ -3,8 +3,6 @@ import type { AskMeQuestionRepository } from "@vippin/core/repositories/ask-me-r
 import type { AuthRepository } from "@vippin/core/repositories/auth-repository";
 import type { NotificationRepository } from "@vippin/core/repositories/notification-repository";
 import type { ProfileLinkRepository } from "@vippin/core/repositories/profile-link-repository";
-import type { ProductCommentRepository } from "@vippin/core/repositories/product-comment-repository";
-import type { ProductAccessRepository } from "@vippin/core/repositories/product-access-repository";
 import type { ProductProgressRepository } from "@vippin/core/repositories/product-progress-repository";
 import type { ProductRepository } from "@vippin/core/repositories/product-repository";
 import type { SellerTermsRepository } from "@vippin/core/repositories/seller-terms-repository";
@@ -15,8 +13,6 @@ import { SupabaseCreatorRepository } from "../infrastructure/supabase/supabase-c
 import { supabase } from "../client/client";
 import { SupabaseNotificationRepository } from "../infrastructure/supabase/supabase-notification-repository";
 import { SupabaseProfileLinkRepository } from "../infrastructure/supabase/supabase-profile-link-repository";
-import { SupabaseProductCommentRepository } from "../infrastructure/supabase/supabase-product-comment-repository";
-import { SupabaseProductAccessRepository } from "../infrastructure/supabase/supabase-product-access-repository";
 import { SupabaseProductProgressRepository } from "../infrastructure/supabase/supabase-product-progress-repository";
 import { SupabaseProductRepository } from "../infrastructure/supabase/supabase-product-repository";
 import { SupabaseSellerTermsRepository } from "../infrastructure/supabase/supabase-seller-terms-repository";
@@ -36,10 +32,6 @@ export const userRepository: UserRepository = new SupabaseUserRepository();
 export const productRepository: ProductRepository = new SupabaseProductRepository();
 export const productProgressRepository: ProductProgressRepository =
   new SupabaseProductProgressRepository();
-export const productAccessRepository: ProductAccessRepository =
-  new SupabaseProductAccessRepository();
-export const productCommentRepository: ProductCommentRepository =
-  new SupabaseProductCommentRepository();
 export const profileLinkRepository: ProfileLinkRepository =
   new SupabaseProfileLinkRepository();
 export const askMeQuestionRepository: AskMeQuestionRepository =

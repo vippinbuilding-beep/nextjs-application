@@ -1,11 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import type { ProductType } from "@vippin/core/models/product";
-import {
-  getProductTypeConfig,
-  isAllowedLessonVideo,
-  THUMBNAIL_MAX_SIZE,
-} from "@/lib/products";
+import { THUMBNAIL_MAX_SIZE } from "@/lib/products";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import { createSupabaseServerClient } from "@vippin/supabase/client/server";
 import { PRODUCTS_BUCKET, sanitizeFileName } from "@/lib/supabase/storage";
@@ -14,14 +9,14 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 interface UploadUrlBody {
-  kind?: "file" | "thumbnail";
+  kind?: "thumbnail";
   fileName?: string;
   contentType?: string;
   size?: number;
 }
 
 /**
- * Issues a presigned upload URL for a product file or thumbnail.
+ * Issues a presigned upload URL for a product thumbnail (the cover image).
  *
  * The browser never uploads with broad credentials: it asks this route (which
  * verifies the caller is the product's owner and that the file respects the
@@ -49,7 +44,10 @@ export async function POST(
     return Response.json({ error: "Requisição inválida." }, { status: 400 });
   }
 
-  const kind = body.kind === "thumbnail" ? "thumbnail" : "file";
+  // Only thumbnails exist (physical products have no file to deliver).
+  if (body.kind !== "thumbnail") {
+    return Response.json({ error: "Tipo de envio inválido." }, { status: 400 });
+  }
   const fileName = typeof body.fileName === "string" ? body.fileName : "";
   const size = typeof body.size === "number" ? body.size : 0;
   const contentType =
@@ -62,7 +60,7 @@ export async function POST(
   const admin = createSupabaseAdminClient();
   const { data: product } = await admin
     .from("products")
-    .select("id, creator_id, type")
+    .select("id, creator_id")
     .eq("id", id)
     .maybeSingle();
 
@@ -71,38 +69,15 @@ export async function POST(
   }
 
   // Server-side size/type guard (client validation is just UX).
-  if (kind === "thumbnail") {
-    if (contentType && !contentType.startsWith("image/")) {
-      return Response.json(
-        { error: "A miniatura precisa ser uma imagem." },
-        { status: 400 }
-      );
-    }
-    if (size > THUMBNAIL_MAX_SIZE) {
-      return Response.json({ error: "Imagem muito grande." }, { status: 400 });
-    }
-  } else {
-    const productType = product.type as ProductType;
-    const config = getProductTypeConfig(productType);
-    if (size > config.maxSize) {
-      return Response.json({ error: "Arquivo muito grande." }, { status: 400 });
-    }
-    if (
-      productType === "single_lesson" &&
-      !isAllowedLessonVideo(contentType, fileName)
-    ) {
-      return Response.json(
-        { error: "O vídeo da aula precisa estar em MP4." },
-        { status: 400 }
-      );
-    }
+  if (contentType && !contentType.startsWith("image/")) {
+    return Response.json({ error: "A miniatura precisa ser uma imagem." }, { status: 400 });
+  }
+  if (size > THUMBNAIL_MAX_SIZE) {
+    return Response.json({ error: "Imagem muito grande." }, { status: 400 });
   }
 
   const safeName = sanitizeFileName(fileName);
-  const path =
-    kind === "thumbnail"
-      ? `${user.id}/${id}/thumbnail-${safeName}`
-      : `${user.id}/${id}/${safeName}`;
+  const path = `${user.id}/${id}/thumbnail-${safeName}`;
 
   const { data: signed, error } = await admin.storage
     .from(PRODUCTS_BUCKET)

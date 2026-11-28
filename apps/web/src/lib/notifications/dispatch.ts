@@ -125,128 +125,6 @@ export async function notifyAskMeExpiredToCreator(input: {
 
 // ── Produtos ────────────────────────────────────────────────────────────────
 
-export async function notifyProductPurchaseConfirmed(input: {
-  buyerId: string;
-  orderId: string;
-  productId: string;
-  productTitle: string;
-  productHref: string;
-}): Promise<void> {
-  await createNotification({
-    userId: input.buyerId,
-    type: "product_purchase_confirmed",
-    title: "Compra confirmada",
-    body: `Você agora tem acesso a "${input.productTitle}".`,
-    href: input.productHref,
-    metadata: {
-      orderId: input.orderId,
-      productId: input.productId,
-    },
-  });
-}
-
-export async function notifyProductSale(input: {
-  creatorId: string;
-  orderId: string;
-  productId: string;
-  productTitle: string;
-  buyerName: string;
-  amountCents: number;
-}): Promise<void> {
-  await createNotification({
-    userId: input.creatorId,
-    type: "product_sale",
-    title: "Nova venda",
-    body: `${input.buyerName} comprou "${input.productTitle}" por ${formatBRL(input.amountCents)}.`,
-    href: "/my-products",
-    metadata: {
-      orderId: input.orderId,
-      productId: input.productId,
-    },
-  });
-}
-
-export async function notifyProductAccessGranted(input: {
-  buyerId: string;
-  productId: string;
-  productTitle: string;
-  productHref: string;
-}): Promise<void> {
-  await createNotification({
-    userId: input.buyerId,
-    type: "product_access_granted",
-    title: "Acesso liberado",
-    body: `Você aderiu a "${input.productTitle}". Aproveite o conteúdo!`,
-    href: input.productHref,
-    metadata: {
-      productId: input.productId,
-      source: "free",
-    },
-  });
-}
-
-export async function notifyProductFreeClaim(input: {
-  creatorId: string;
-  productId: string;
-  productTitle: string;
-  buyerName: string;
-}): Promise<void> {
-  await createNotification({
-    userId: input.creatorId,
-    type: "product_free_claim",
-    title: "Nova adesão gratuita",
-    body: `${input.buyerName} aderiu ao conteúdo gratuito "${input.productTitle}".`,
-    href: "/my-products",
-    metadata: {
-      productId: input.productId,
-    },
-  });
-}
-
-export async function notifyProductNewComment(input: {
-  creatorId: string;
-  productId: string;
-  commentId: string;
-  productTitle: string;
-  productHref: string;
-  authorName: string;
-}): Promise<void> {
-  await createNotification({
-    userId: input.creatorId,
-    type: "product_new_comment",
-    title: "Novo comentário",
-    body: `${input.authorName} comentou em "${input.productTitle}".`,
-    href: input.productHref,
-    metadata: {
-      productId: input.productId,
-      commentId: input.commentId,
-    },
-  });
-}
-
-export async function notifyProductCommentReply(input: {
-  recipientId: string;
-  productId: string;
-  commentId: string;
-  productTitle: string;
-  productHref: string;
-  authorName: string;
-}): Promise<void> {
-  await createNotification({
-    userId: input.recipientId,
-    type: "product_comment_reply",
-    title: "Resposta ao seu comentário",
-    body: `${input.authorName} respondeu seu comentário em "${input.productTitle}".`,
-    href: input.productHref,
-    metadata: {
-      productId: input.productId,
-      commentId: input.commentId,
-    },
-  });
-}
-
-// ── Perfil ──────────────────────────────────────────────────────────────────
-
 export async function notifyProfileOnboardingComplete(input: {
   userId: string;
   role: "creator" | "consumer";
@@ -408,7 +286,7 @@ export async function notifyPixTransferSent(input: {
     type: "pix_transfer_sent",
     title: "Repasse PIX enviado",
     body: `${formatBRL(input.amountCents)} da ${context} "${input.label}" foi transferido para sua chave PIX.`,
-    href: input.kind === "order" ? "/my-products" : "/profile/ask-me",
+    href: input.kind === "order" ? "/painel/financeiro" : "/profile/ask-me",
     metadata: {
       kind: input.kind,
       entityId: input.entityId,

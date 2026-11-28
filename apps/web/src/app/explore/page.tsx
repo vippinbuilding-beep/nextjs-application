@@ -9,15 +9,15 @@ import { SupabaseCreatorRepository } from "@vippin/supabase/infrastructure/supab
 import { SupabaseProductRepository } from "@vippin/supabase/infrastructure/supabase/supabase-product-repository";
 
 export const metadata: Metadata = {
-  title: "Explorar aulas, materiais e criadores",
+  title: "Explorar produtos e criadores",
   description:
-    "Encontre aulas, materiais digitais e produtos de criadores brasileiros. Compre com Pix e acesse na hora.",
+    "Encontre produtos de criadores brasileiros. Compre com Pix e receba em casa.",
   alternates: { canonical: "/explore" },
   openGraph: {
     ...baseOpenGraph(),
-    title: "Explorar aulas, materiais e criadores | Vippin",
+    title: "Explorar produtos e criadores | Vippin",
     description:
-      "Encontre aulas, materiais digitais e produtos de criadores brasileiros. Compre com Pix e acesse na hora.",
+      "Encontre produtos de criadores brasileiros. Compre com Pix e receba em casa.",
     url: "/explore",
   },
 };
