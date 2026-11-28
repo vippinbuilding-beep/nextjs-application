@@ -17,3 +17,18 @@ alter table public.products
 alter table public.products
   add constraint products_type_valid
   check (type = 'physical') not valid;
+
+-- Abas do perfil público: "Aulas" e "Vips" viram uma só, "Produtos".
+alter table public.profiles
+  drop constraint if exists profiles_profile_default_tab_valid;
+
+update public.profiles
+  set profile_default_tab = 'products'
+  where profile_default_tab in ('lessons', 'documents');
+
+alter table public.profiles
+  add constraint profiles_profile_default_tab_valid
+  check (
+    profile_default_tab is null
+    or profile_default_tab in ('links', 'products')
+  );

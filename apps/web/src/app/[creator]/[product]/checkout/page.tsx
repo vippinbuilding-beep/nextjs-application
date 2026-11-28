@@ -75,8 +75,6 @@ export default async function CheckoutPage({ params }: CheckoutPageProps) {
   const aspectRatio = productAspectRatio({
     thumbnailWidth: row.thumbnail_width,
     thumbnailHeight: row.thumbnail_height,
-    mediaWidth: row.media_width,
-    mediaHeight: row.media_height,
   });
   const shippingMode = row.shipping_mode === "free" ? "free" : "buyer_pays";
 

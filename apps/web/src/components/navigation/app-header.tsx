@@ -51,7 +51,7 @@ export function AppHeader({ className, loading = false }: AppHeaderProps) {
 
           {!loading && user && isConsumer(user) && (
             <Button size="sm" variant="outline" asChild className="hidden md:inline-flex">
-              <Link href="/my-products">Meus produtos</Link>
+              <Link href="/my-orders">Meus pedidos</Link>
             </Button>
           )}
 

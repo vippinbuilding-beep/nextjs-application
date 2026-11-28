@@ -31,6 +31,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       .from("products")
       .select("creator_id, slug, updated_at")
       .eq("status", "active")
+      .eq("type", "physical")
       .not("slug", "is", null)
       .order("updated_at", { ascending: false })
       .limit(MAX_URLS);

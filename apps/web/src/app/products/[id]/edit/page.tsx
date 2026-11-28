@@ -9,7 +9,6 @@ import { useAuth } from "@/components/providers/auth-provider";
 import { useLoginRedirect } from "@/hooks/use-login-redirect";
 import { ScreenLoading } from "@vippin/ui/screen-loading";
 import type { Product } from "@vippin/core/models/product";
-import { PRODUCT_TYPES } from "@/lib/products";
 import { isCreator } from "@/lib/user-role";
 import { productRepository } from "@vippin/supabase/factories/repository-factory";
 
@@ -42,8 +41,9 @@ export default function EditProductPage() {
       try {
         const found = await productRepository.getById(params.id);
         if (!active) return;
-        if (!found || found.creatorId !== user.id) {
-          router.replace("/");
+        // Produtos digitais (aula e documento) não existem mais.
+        if (!found || found.creatorId !== user.id || found.type !== "physical") {
+          router.replace("/painel/produtos");
           return;
         }
         setProduct(found);
@@ -67,7 +67,7 @@ export default function EditProductPage() {
     <div className="flex flex-col gap-6">
       <CreatorModuleHeader
         title="Editar produto"
-        description={PRODUCT_TYPES[product.type].label}
+        description="Preço, estoque, fotos e entrega."
       />
       <ProductForm type={product.type} product={product} />
     </div>

@@ -50,6 +50,7 @@ async function loadFeaturedCreator(): Promise<FeaturedCreator | null> {
     .select("id, title, price_cents, type, thumbnail_path")
     .eq("creator_id", profile.id)
     .eq("status", "active")
+    .eq("type", "physical")
     .order("created_at", { ascending: false })
     .limit(MAX_PRODUCTS);
 

@@ -2,7 +2,6 @@ import Link from "next/link";
 
 import { ProductType } from "@vippin/core/models/product";
 import { formatBRL } from "@vippin/core/domain/money";
-import { PRODUCT_TYPES } from "@/lib/products";
 import { getProductThumbnailUrl } from "@/lib/supabase/storage";
 
 import { TiltSurface } from "@vippin/ui/tilt-surface";
@@ -17,11 +16,11 @@ interface ProductCardProps {
         thumbnailPath?: string;
         thumbnailWidth?: number | null;
         thumbnailHeight?: number | null;
-        mediaWidth?: number | null;
-        mediaHeight?: number | null;
         slug: string;
         /** Shown under the title when given (0 = "Grátis"). */
         priceCents?: number | null;
+        /** Units in stock; 0 shows "Esgotado". */
+        stock?: number;
     };
     profile: {
         slug: string;
@@ -34,7 +33,7 @@ interface ProductCardProps {
      * use in the creator's own dashboard.
      */
     mode?: "public" | "manage";
-    /** Shows a "Cancelado" badge in `manage` mode when the product isn't active. */
+    /** Shows a "Fora do ar" badge in `manage` mode when the product isn't active. */
     status?: "active" | "cancelled";
 }
 
@@ -42,7 +41,7 @@ interface ProductCardProps {
 const COVER_RATIO = 4 / 3;
 
 /**
- * Product in a storefront grid (Espectro 2): big rounded cover with the type,
+ * Product in a storefront grid (Espectro 2): big rounded cover with the
  * title and price below, no box around it. Only the cover moves on hover: it
  * lifts and, with a mouse, tilts toward the cursor with a light reflection.
  */
@@ -55,6 +54,7 @@ const ProductCard = ({ product, profile, type, mode = "public", status }: Produc
             ? `/products/${product.id}/edit`
             : `/@${profile.slug}/${product.slug}`;
     const showCancelledBadge = mode === "manage" && status === "cancelled";
+    const soldOut = !showCancelledBadge && product.stock === 0;
     const price =
         product.priceCents == null
             ? null
@@ -81,9 +81,11 @@ const ProductCard = ({ product, profile, type, mode = "public", status }: Produc
                     sizes="(min-width: 1024px) 360px, (min-width: 640px) 45vw, 100vw"
                     aspectRatio={COVER_RATIO}
                 />
-                <span className="bg-card/90 text-card-foreground absolute bottom-3 left-3 rounded-full px-3 py-1 text-xs font-medium">
-                    {PRODUCT_TYPES[type].shortLabel}
-                </span>
+                {soldOut && (
+                    <span className="bg-card/90 text-card-foreground absolute bottom-3 left-3 rounded-full px-3 py-1 text-xs font-medium">
+                        Esgotado
+                    </span>
+                )}
             </TiltSurface>
 
             <span className="flex min-w-0 flex-col gap-1 px-1">
@@ -91,7 +93,7 @@ const ProductCard = ({ product, profile, type, mode = "public", status }: Produc
                     <span className="line-clamp-2 text-lg font-semibold leading-snug">{product.title}</span>
                     {showCancelledBadge && (
                         <span className="bg-muted text-muted-foreground shrink-0 rounded-full px-2 py-0.5 text-xs font-medium">
-                            Cancelado
+                            Fora do ar
                         </span>
                     )}
                 </span>

@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 
+import type { ProductType } from "@vippin/core/models/product";
+import { PRODUCT_TYPES } from "@/lib/products";
+
 /** Fallback when `NEXT_PUBLIC_SITE_URL` is not set (local dev). */
 const LOCAL_SITE_URL = "http://localhost:3000";
 
@@ -8,10 +11,10 @@ export const SITE_NAME = "Vippin";
 export const SITE_LOGO_PATH = "/icon-logo.jpg";
 
 export const DEFAULT_DESCRIPTION =
-  "Venda aulas e materiais digitais com Pix. Sua vitrine, seu link, sua renda.";
+  "Venda seus produtos com Pix e etiqueta de envio. Sua vitrine, seu link, sua renda.";
 
 /** Home title (absolute, without the "| Vippin" template). */
-export const HOME_TITLE = "Vippin: venda aulas e materiais digitais com Pix";
+export const HOME_TITLE = "Vippin: venda seus produtos com Pix";
 
 /**
  * Default share image (app/opengraph-image.tsx). Next replaces the whole
@@ -23,7 +26,7 @@ export const DEFAULT_OG_IMAGE = {
   url: "/opengraph-image",
   width: 1200,
   height: 630,
-  alt: "Vippin: venda aulas e materiais digitais com Pix",
+  alt: "Vippin: venda seus produtos com Pix",
 };
 
 export function baseOpenGraph(): NonNullable<Metadata["openGraph"]> {
@@ -136,12 +139,12 @@ export function createCreatorMetadata({
   const displayHandle = handle;
   const sameAsSlug = handle.replace(/^@/, "").toLowerCase() === slug.toLowerCase();
   const title = fitTitle(
-    sameAsSlug ? `@${slug}: aulas e materiais` : `${displayHandle} (@${slug}): aulas e materiais`
+    sameAsSlug ? `@${slug}: produtos e links` : `${displayHandle} (@${slug}): produtos e links`
   );
   const description =
     productCount > 0
-      ? `${displayHandle} no Vippin — confira ${productCount} ${productCount === 1 ? "produto" : "produtos"} de aulas e materiais digitais.`
-      : `${displayHandle} no Vippin — vitrine de aulas e materiais digitais.`;
+      ? `${displayHandle} no Vippin — confira ${productCount} ${productCount === 1 ? "produto" : "produtos"} com entrega e pagamento via Pix.`
+      : `${displayHandle} no Vippin — vitrine de produtos e links.`;
   const path = `/@${slug}`;
   const ogImage =
     userId && (avatarPath || avatarUrl)
@@ -200,10 +203,9 @@ export function createProductMetadata({
   productSlug: string;
   productId: string;
   thumbnailPath: string | null;
-  type: "single_lesson" | "document" | "physical";
+  type: ProductType;
 }): Metadata {
-  const typeLabel =
-    type === "single_lesson" ? "Aula" : type === "physical" ? "Produto" : "Material";
+  const typeLabel = PRODUCT_TYPES[type].shortLabel;
   const priceLabel = priceCents === 0 ? "Grátis" : undefined;
   const fallbackDescription = priceLabel
     ? `${typeLabel} ${priceLabel} de ${creatorHandle} no Vippin.`

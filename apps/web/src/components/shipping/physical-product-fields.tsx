@@ -1,11 +1,8 @@
 "use client";
 
 import { Calculator, Gift, Truck } from "lucide-react";
-import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
-import { fetchShipFromStatus } from "@/components/shipping/ship-from-form";
-import { ProhibitedItemsList, SellerTermsCard } from "@/components/shipping/seller-terms-card";
 import { Button } from "@vippin/ui/button";
 import { Input } from "@vippin/ui/input";
 import { Label } from "@vippin/ui/label";
@@ -80,8 +77,8 @@ interface PhysicalProductFieldsProps {
   onChange: (value: PhysicalFieldsValue) => void;
   priceCents: number;
   disabled?: boolean;
-  /** Seller terms acceptance state (null while loading). */
-  onTermsAcceptedChange?: (accepted: boolean | null) => void;
+  /** Sender address registered (the simulator quotes from its CEP). */
+  hasShipFrom: boolean;
 }
 
 function digitsOnly(value: string, max: number) {
@@ -91,24 +88,18 @@ function digitsOnly(value: string, max: number) {
 /**
  * Package, stock and freight-payer fields for a physical product, plus a
  * freight simulator against reference capitals so the creator can price it.
+ * Terms, prohibited items and the sender address live in `PublishChecklist`.
  */
 export function PhysicalProductFields({
   value,
   onChange,
   priceCents,
   disabled,
-  onTermsAcceptedChange,
+  hasShipFrom,
 }: PhysicalProductFieldsProps) {
-  const [hasShipFrom, setHasShipFrom] = useState<boolean | null>(null);
   const [estimates, setEstimates] = useState<Estimate[] | null>(null);
   const [simulating, setSimulating] = useState(false);
   const [simError, setSimError] = useState<string | null>(null);
-
-  useEffect(() => {
-    fetchShipFromStatus()
-      .then((status) => setHasShipFrom(Boolean(status.shipFrom)))
-      .catch(() => setHasShipFrom(false));
-  }, []);
 
   function set<K extends keyof PhysicalFieldsValue>(key: K, next: PhysicalFieldsValue[K]) {
     onChange({ ...value, [key]: next });
@@ -157,20 +148,6 @@ export function PhysicalProductFields({
 
   return (
     <div className="flex flex-col gap-4">
-      <SellerTermsCard onAcceptedChange={onTermsAcceptedChange} disabled={disabled} />
-      <ProhibitedItemsList />
-      {hasShipFrom === false && (
-        <div className="rounded-xl border border-dashed border-destructive/50 bg-destructive/5 p-3 text-sm">
-          <p className="font-semibold">Cadastre seu endereço de remetente</p>
-          <p className="text-muted-foreground text-xs">
-            Ele é obrigatório para vender produtos físicos e aparece nas etiquetas.{" "}
-            <Link href="/painel/envios" className="underline">
-              Cadastrar agora
-            </Link>
-          </p>
-        </div>
-      )}
-
       <div className="flex flex-col gap-2">
         <Label>Embalagem (já com a caixa/envelope)</Label>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -278,7 +255,7 @@ export function PhysicalProductFields({
             variant="outline"
             size="sm"
             onClick={() => void simulate()}
-            disabled={disabled || simulating || hasShipFrom === false}
+            disabled={disabled || simulating || !hasShipFrom}
           >
             {simulating ? <Loading /> : <Calculator className="size-4" />}
             Simular
@@ -321,8 +298,9 @@ export function PhysicalProductFields({
         )}
         {!estimates && !simError && (
           <p className="text-muted-foreground text-xs">
-            Veja quanto custa o frete saindo do seu CEP para algumas capitais e
-            quanto sobra para você.
+            {hasShipFrom
+              ? "Veja quanto custa o frete saindo do seu CEP para algumas capitais e quanto sobra para você."
+              : "Cadastre seu endereço de remetente para simular o frete."}
           </p>
         )}
       </div>

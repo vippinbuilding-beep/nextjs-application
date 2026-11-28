@@ -15,15 +15,6 @@ export interface ProductInput {
   shippingMode?: ShippingMode;
 }
 
-export interface ProductFileMetadata {
-  filePath: string;
-  fileName: string;
-  fileMime: string;
-  fileSize: number;
-  mediaWidth?: number;
-  mediaHeight?: number;
-}
-
 export interface ThumbnailMetadata {
   thumbnailPath: string;
   thumbnailMime: string;
@@ -63,7 +54,7 @@ export interface ProductRepository {
   create(creatorId: string, data: ProductInput): Promise<Product>;
   update(
     id: string,
-    data: Partial<ProductInput & ProductFileMetadata & ThumbnailMetadata>
+    data: Partial<ProductInput & ThumbnailMetadata>
   ): Promise<void>;
   getById(id: string): Promise<Product | null>;
   getByCreatorAndSlug(
@@ -73,11 +64,9 @@ export interface ProductRepository {
   listByCreator(creatorId: string): Promise<Product[]>;
   /** Paginated explore feed with optional title/description/creator search. */
   searchExplore(params?: ExploreProductsParams): Promise<ExploreProductsResult>;
-  /** Fetches products by id and attaches public creator profile metadata. */
-  listByIds(ids: string[]): Promise<ProductWithCreator[]>;
   /**
    * Cancels a product (soft delete): marks it as `cancelled` instead of
-   * removing the row, so comments and buyer access history are preserved.
+   * removing the row, so order history is preserved.
    * The product becomes invisible to everyone except its creator.
    */
   cancel(id: string): Promise<void>;
@@ -88,12 +77,6 @@ export interface ProductRepository {
    * from `base` (usually the product title). It does not persist anything.
    */
   generateUniqueSlug(base: string): Promise<string>;
-  /**
-   * Uploads a product file to the private storage bucket using a presigned
-   * upload URL issued server-side (which validates ownership + size), and
-   * returns its metadata. The bytes are never made public.
-   */
-  uploadFile(productId: string, file: File): Promise<ProductFileMetadata>;
   /**
    * Uploads a thumbnail image via a presigned upload URL issued server-side
    * and returns its metadata.

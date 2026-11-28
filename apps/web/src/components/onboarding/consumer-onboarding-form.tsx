@@ -121,7 +121,7 @@ export function ConsumerOnboardingForm({ returnTo = "/" }: { returnTo?: string }
         step={1}
         totalSteps={1}
         title="Bem-vindo ao Vippin"
-        description="Como você quer aparecer nos comentários e na sua biblioteca?"
+        description="Como você quer aparecer para os criadores?"
       >
         <AvatarPicker
           userId={user!.id}

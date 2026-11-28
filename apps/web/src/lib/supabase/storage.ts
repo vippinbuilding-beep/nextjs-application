@@ -1,11 +1,11 @@
 /**
  * Storage helpers shared by client and server code.
  *
- * The `products` bucket is PRIVATE. Files are never exposed via a public URL;
- * instead the browser only ever talks to our gated Route Handlers under
- * `/api/products/[id]/*`, which stream the bytes (or redirect to a short-lived
- * signed URL) after validating access. The builders below just assemble those
- * route paths (no network call), so they work in Server Components too.
+ * The `products` bucket is PRIVATE (it holds only product thumbnails now).
+ * Files are never exposed via a public URL; the browser talks to our Route
+ * Handlers under `/api/products/[id]/*`, which redirect to a short-lived signed
+ * URL. The builders below just assemble those route paths (no network call),
+ * so they work in Server Components too.
  */
 export {
   PRODUCTS_BUCKET,
@@ -13,16 +13,6 @@ export {
   PROFILE_LINKS_BUCKET,
   ASK_ME_ANSWERS_BUCKET,
 } from "@vippin/supabase/constants/buckets";
-
-/** URL of the gated video stream route. Requires a media token minted server-side. */
-export function getProductMediaUrl(productId: string, token: string): string {
-  return `/api/products/${productId}/media?token=${encodeURIComponent(token)}`;
-}
-
-/** URL of the gated document download route. Requires a media token minted server-side. */
-export function getProductDownloadUrl(productId: string, token: string): string {
-  return `/api/products/${productId}/download?token=${encodeURIComponent(token)}`;
-}
 
 /**
  * URL of the thumbnail route (redirects to a short-lived signed URL). Thumbnails

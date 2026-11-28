@@ -56,9 +56,9 @@ function KpiCard({
 
 function getPeriodDescription(snapshot: CreatorPerformanceSnapshot): string {
   if (snapshot.periodKind === "custom") {
-    return `Resumo consolidado de ${snapshot.periodLabel}: vendas, Me pergunte e adesões gratuitas.`;
+    return `Resumo consolidado de ${snapshot.periodLabel}: vendas e Me pergunte.`;
   }
-  return `Resumo consolidado dos ${snapshot.periodLabel}: vendas, Me pergunte e adesões gratuitas.`;
+  return `Resumo consolidado dos ${snapshot.periodLabel}: vendas e Me pergunte.`;
 }
 
 export function CreatorPerformancePanel() {
@@ -133,7 +133,7 @@ export function CreatorPerformancePanel() {
       <div className="flex flex-col gap-6">
         <CreatorModuleHeader
           title="Desempenho"
-          description="Resumo consolidado de vendas, Me pergunte e adesões gratuitas."
+          description="Resumo consolidado de vendas e Me pergunte."
         >
           <PerformancePeriodPicker
             period={period}
@@ -202,9 +202,9 @@ export function CreatorPerformancePanel() {
           hint={`${summary.askMeAnsweredCount} respondida${summary.askMeAnsweredCount === 1 ? "" : "s"}`}
         />
         <KpiCard
-          label="Adesões gratuitas"
-          value={String(summary.freeClaimsCount)}
-          hint={`Taxa de resposta: ${responseRateLabel}`}
+          label="Taxa de resposta"
+          value={responseRateLabel}
+          hint="Perguntas do Me pergunte respondidas"
         />
       </section>
 

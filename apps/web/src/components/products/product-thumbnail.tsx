@@ -1,8 +1,10 @@
-import { FileText, Package, PlayCircle } from "lucide-react";
+import { Package, type LucideIcon } from "lucide-react";
 import Image from "next/image";
 
 import type { ProductType } from "@vippin/core/models/product";
 import { cn } from "@vippin/ui/lib/utils";
+
+const TYPE_ICONS: Record<ProductType, LucideIcon> = { physical: Package };
 
 interface ProductThumbnailProps {
   type: ProductType;
@@ -37,8 +39,8 @@ export function ProductThumbnail({
   priority = false,
   alt = "",
 }: ProductThumbnailProps) {
-  const Icon =
-    type === "single_lesson" ? PlayCircle : type === "physical" ? Package : FileText;
+  // Fallback for legacy rows (digital types) still in the database.
+  const Icon = TYPE_ICONS[type] ?? Package;
   const aspectStyle = aspectRatio ? { aspectRatio } : undefined;
 
   if (thumbnailUrl) {

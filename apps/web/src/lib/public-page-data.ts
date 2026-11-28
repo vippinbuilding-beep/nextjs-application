@@ -55,6 +55,7 @@ export const getActiveCreatorProducts = cache(async (creatorId: string) => {
     .select(STOREFRONT_PRODUCT_COLUMNS)
     .eq("creator_id", creatorId)
     .eq("status", "active")
+    .eq("type", "physical")
     .order("created_at", { ascending: false });
   return data ?? [];
 });

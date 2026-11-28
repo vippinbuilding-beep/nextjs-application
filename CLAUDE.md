@@ -250,12 +250,16 @@ Nunca chame o Supabase direto da UI. O fluxo é:
   Validação no client é só UX; a garantia real é no banco.
 - Geração de slug único é feita por RPC `SECURITY DEFINER` (ex.: `claim_profile_slug`,
   `claim_product_slug`) + índice único como guarda final contra corrida.
-- Arquivos vão para o bucket **privado** `products` no caminho `{userId}/{id}/{arquivo}`.
-  O browser **nunca** acessa o Storage direto: ele só fala com Route Handlers em
-  `apps/web/src/app/api/products/[id]/*` (`media` valida o token e **redireciona (302)**
-  para uma signed URL de sessão — o Storage serve Range nativo, então o player
-  faz seek/buffer direto na CDN; `download` entrega o documento; `thumbnail`
-  redireciona para uma signed URL curta). Nomes de bucket ficam em
+- **Só existe produto físico** (`ProductType = "physical"`). Aula única e documento
+  foram removidos (`20261204_physical_only_products.sql` cancelou os de teste e
+  restringiu o tipo); com eles saíram a biblioteca (`/my-products` e
+  `/painel/biblioteca` redirecionam para `/my-orders`), os comentários de produto,
+  o resgate de produto grátis e as rotas `media`/`download`. As tabelas antigas
+  (`product_accesses`, `product_comments`) ficam no banco só como histórico.
+- A capa do produto vai para o bucket **privado** `products` no caminho
+  `{userId}/{id}/thumbnail-{arquivo}`. O browser **nunca** acessa o Storage direto:
+  ele só fala com Route Handlers em `apps/web/src/app/api/products/[id]/*`
+  (`thumbnail` redireciona para uma signed URL curta). Nomes de bucket ficam em
   `@vippin/supabase/constants/buckets`; `apps/web/src/lib/supabase/storage.ts` só
   monta os caminhos dessas rotas (específico do `apps/web`).
 - Upload é **presigned**: a UI pede uma signed upload URL para
@@ -264,16 +268,9 @@ Nunca chame o Supabase direto da UI. O fluxo é:
 - **Service role key** (`SUPABASE_SERVICE_ROLE_KEY`): usada **apenas no servidor**,
   dentro dos Route Handlers, via `@vippin/supabase/client/admin` (marcado com
   `server-only` para nunca ir ao cliente). Serve para gerar signed URLs do bucket
-  privado. As rotas de mídia são protegidas por tokens HMAC de curta duração
-  (`MEDIA_TOKEN_SECRET`, ver `@/lib/security/media-token` em `apps/web`) emitidos
-  nos Server Components. Nunca use a service role no cliente.
-- Limite de upload: a UI valida até 500 MB (vídeo) / 100 MB (documento), mas o
-  **Supabase impõe um teto no servidor**. Configure em dois lugares:
-  1. **Dashboard** → Project Settings → Storage → **Global file size limit**
-     (plano Free: máx. **50 MB**; Pro: até 500 MB+).
-
-2.  Migration `20260707_storage_file_size_limit.sql` define `file_size_limit`
-    do bucket `products` (500 MB). Rode `supabase db push` após alterar o global.
+  privado. Nunca use a service role no cliente.
+- Limite de upload: a capa vai até 50 MB (`THUMBNAIL_MAX_SIZE`); o Supabase também
+  impõe um teto global (Dashboard → Project Settings → Storage).
 
 - O bucket `products` é **privado** (`20260710_private_products_bucket.sql`): não há
   leitura pública. As escritas continuam com a anon key + RLS por pasta
@@ -291,6 +288,19 @@ Nunca chame o Supabase direto da UI. O fluxo é:
 - Padrão: `useState` + validação manual (não usamos react-hook-form nem zod).
 - Espelhe o estilo de `src/components/onboarding` e `src/components/products/product-form.tsx`
   (dentro de `apps/web`).
+
+## Onboarding e dados para receber
+
+- O onboarding do criador é **uma tela**: nome público (e foto opcional). Ele gera
+  o slug e marca `onboarding_completed`; o resto o criador completa no painel, pelo
+  checklist "Complete seu perfil" (`components/creator/profile-checklist.tsx`).
+- Nome legal, data de nascimento e chave PIX ("dados para receber") são
+  **opcionais no cadastro e obrigatórios para vender**: o banco barra publicar
+  produto e ligar o "Me pergunte" sem eles
+  (`20261203_creator_onboarding_minimal.sql`), a elegibilidade do físico devolve
+  `no_payout_details` e a UI mostra `PayoutDetailsNotice` com link para
+  `/profile/edit#receber` (`PAYOUT_DETAILS_HREF`). Não volte a exigi-los no
+  onboarding.
 
 ## Rotas e proteção
 

@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Vippin",
     short_name: "Vippin",
     description:
-      "Venda aulas e materiais digitais com Pix. Sua vitrine, seu link, sua renda.",
+      "Venda seus produtos com Pix e etiqueta de envio. Sua vitrine, seu link, sua renda.",
     start_url: "/",
     scope: "/",
     display: "standalone",

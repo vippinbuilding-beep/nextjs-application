@@ -1,15 +1,9 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { CreatorLibraryPanel } from "@/components/creator/creator-library-panel";
-import { ScreenLoading } from "@vippin/ui/screen-loading";
-import { useCreatorPanelGuard } from "@/hooks/use-creator-panel-guard";
-
-export default function CreatorLibraryPage() {
-  const { user, loading } = useCreatorPanelGuard();
-
-  if (loading || !user) {
-    return <ScreenLoading />;
-  }
-
-  return <CreatorLibraryPanel />;
+/**
+ * A biblioteca de produtos digitais saiu junto com aulas e documentos. Links
+ * antigos (notificações, favoritos) caem nos pedidos, onde ficam as compras.
+ */
+export default function LegacyLibraryPage() {
+  redirect("/my-orders");
 }

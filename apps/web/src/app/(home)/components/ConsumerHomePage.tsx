@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, Compass, Library, LogOut, MessageCircleQuestion, Pencil, ShoppingBag, Sparkles } from "lucide-react";
+import { ChevronRight, Compass, LogOut, MessageCircleQuestion, Pencil, ShoppingBag, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -22,16 +22,10 @@ import { ContactEmailLink } from "@/components/ui/contact-email-link";
 
 const MENU_OPTIONS = [
   {
-    href: "/my-products",
-    icon: Library,
-    title: "Ver meus produtos",
-    description: "Acesse o que você comprou ou recebeu.",
-  },
-  {
     href: "/my-orders",
     icon: ShoppingBag,
     title: "Meus pedidos",
-    description: "Produtos físicos comprados, com rastreio.",
+    description: "O que você comprou, com rastreio da entrega.",
   },
   {
     href: "/my-questions",
@@ -43,7 +37,7 @@ const MENU_OPTIONS = [
     href: "/explore",
     icon: Compass,
     title: "Explorar produtos",
-    description: "Descubra aulas e materiais dos criadores.",
+    description: "Descubra produtos dos criadores."
   },
   {
     href: "/profile/edit",
@@ -158,10 +152,10 @@ export default function ConsumerHomePage() {
 
         <Card className="gap-4 px-6 py-6 sm:px-8 sm:py-8">
           <div className="flex flex-col gap-1.5">
-            <h2 className="text-xl font-semibold">Quer vender seu conteúdo?</h2>
+            <h2 className="text-xl font-semibold">Quer vender também?</h2>
             <p className="text-muted-foreground">
-              Configure seu perfil de criador, publique produtos e receba via Pix.
-              Seus produtos comprados continuam na biblioteca.
+              Crie sua página em um minuto, publique produtos e receba via Pix.
+              Seus pedidos continuam aqui.
             </p>
           </div>
           <Button

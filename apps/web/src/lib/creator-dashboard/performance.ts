@@ -39,7 +39,6 @@ export interface CreatorPerformanceSnapshot {
     creatorEarningsCents: number;
     productSalesCount: number;
     askMePaidCount: number;
-    freeClaimsCount: number;
     askMeAnsweredCount: number;
     askMeResponseRatePercent: number | null;
   };
@@ -64,11 +63,6 @@ type AskMeRow = {
 type ProductRow = {
   id: string;
   title: string;
-};
-
-type FreeAccessRow = {
-  product_id: string;
-  granted_at: string | null;
 };
 
 function buildDayBuckets(
@@ -152,22 +146,6 @@ export async function getCreatorPerformance(
   const askMe = (askMeResult.data ?? []) as AskMeRow[];
   const products = (productsResult.data ?? []) as ProductRow[];
   const productTitleById = new Map(products.map((row) => [row.id, row.title]));
-
-  const productIds = products.map((row) => row.id);
-  let freeClaims: FreeAccessRow[] = [];
-
-  if (productIds.length > 0) {
-    const { data, error } = await admin
-      .from("product_accesses")
-      .select("product_id, granted_at")
-      .in("product_id", productIds)
-      .eq("source", "free")
-      .gte("granted_at", since)
-      .lte("granted_at", until);
-
-    if (error) throw new Error(error.message);
-    freeClaims = (data ?? []) as FreeAccessRow[];
-  }
 
   const earningsByDay = buildDayBuckets(period.fromDate, period.toDate);
   const topProductMap = new Map<
@@ -268,7 +246,6 @@ export async function getCreatorPerformance(
       creatorEarningsCents: productEarningsCents + askMeEarningsCents,
       productSalesCount,
       askMePaidCount,
-      freeClaimsCount: freeClaims.length,
       askMeAnsweredCount,
       askMeResponseRatePercent,
     },
