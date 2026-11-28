@@ -2,6 +2,8 @@
 
 import { Banknote, Loader2 } from "lucide-react";
 import Link from "next/link";
+
+import { PayoutDetailsNotice } from "@/components/creator/payout-details-notice";
 import { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@vippin/ui/button";
@@ -142,14 +144,7 @@ export function CreatorWithdrawCard() {
                 </p>
               </div>
             )}
-            {!balance.hasPixKey && (
-              <p className="text-sm font-medium">
-                <Link href="/profile/edit" className="underline">
-                  Cadastre sua chave PIX
-                </Link>{" "}
-                para sacar.
-              </p>
-            )}
+            {!balance.hasPixKey && <PayoutDetailsNotice action="sacar" />}
             {balance.hasPixKey &&
               balance.netCents > 0 &&
               balance.netCents < balance.minWithdrawalCents && (

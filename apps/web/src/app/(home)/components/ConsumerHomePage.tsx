@@ -19,7 +19,6 @@ import { isConsumer } from "@/lib/user-role";
 import { InstallAppButton } from "@/components/pwa/install-app-button";
 import { PublicNavBar } from "@/components/navigation/public-nav-bar";
 import { ContactEmailLink } from "@/components/ui/contact-email-link";
-import { clearOnboardingDraft } from "@/components/onboarding/types";
 
 const MENU_OPTIONS = [
   {
@@ -95,7 +94,6 @@ export default function ConsumerHomePage() {
 
     setBecomingCreator(true);
     try {
-      clearOnboardingDraft(user.id);
       await requestBecomeCreator();
       router.replace("/onboarding");
     } catch (error) {

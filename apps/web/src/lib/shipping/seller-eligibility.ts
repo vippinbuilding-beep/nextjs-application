@@ -14,12 +14,14 @@ import {
 import type { ShipmentDocumentType } from "@vippin/core/models/shipment";
 import type { ShipFromAddress } from "@vippin/core/models/shipping";
 import { canSellPhysical, documentRuleOptions, PF_LIMITS } from "@/lib/shipping/config";
+import { getProfileByUserId, hasPayoutDetails } from "@/lib/profile/server-profile";
 import { effectiveSellerProfile, getShipFrom } from "@/lib/shipping/ship-from";
 import { getOrderRepository } from "@vippin/supabase/factories/payment-factory";
 import { getServerSellerTermsRepository } from "@vippin/supabase/factories/shipping-factory";
 
 export type SellerBlockReason =
   | "not_enabled"
+  | "no_payout_details"
   | "no_ship_from"
   | "terms_not_accepted"
   | "no_document_type"
@@ -33,6 +35,8 @@ export interface SellerEligibility {
   shipFrom: ShipFromAddress | null;
   profile: SellerProfile | null;
   termsAccepted: boolean;
+  /** Nome legal, nascimento e PIX preenchidos (exigidos para vender). */
+  payoutDetailsComplete: boolean;
   /** Documents the label may carry for this seller. */
   allowedDocumentTypes: ShipmentDocumentType[];
   /** Only for PF. */
@@ -42,6 +46,7 @@ export interface SellerEligibility {
 /** pt-BR messages for the buyer (quote/checkout); never reveal seller details. */
 const BUYER_MESSAGES: Record<SellerBlockReason, string> = {
   not_enabled: "Este produto ainda não está disponível para compra.",
+  no_payout_details: "O criador ainda não pode receber pagamentos.",
   no_ship_from: "O criador ainda não configurou o envio deste produto.",
   terms_not_accepted: "Este produto ainda não está disponível para compra.",
   no_document_type: "Este produto ainda não está disponível para compra.",
@@ -62,10 +67,12 @@ export async function getSellerEligibility(
   creatorId: string,
   now: Date = new Date()
 ): Promise<SellerEligibility> {
-  const [shipFrom, acceptance] = await Promise.all([
+  const [shipFrom, acceptance, creatorProfile] = await Promise.all([
     getShipFrom(creatorId),
     getServerSellerTermsRepository().getAcceptance(creatorId, SELLER_TERMS_VERSION),
+    getProfileByUserId(creatorId),
   ]);
+  const payoutDetailsComplete = hasPayoutDetails(creatorProfile);
   const termsAccepted = Boolean(acceptance);
   const profile = shipFrom ? effectiveSellerProfile(shipFrom) : null;
   const documents = allowedDocumentTypes(profile, documentRuleOptions());
@@ -84,15 +91,17 @@ export async function getSellerEligibility(
 
   const blockReason: SellerBlockReason | undefined = !canSellPhysical(creatorId)
     ? "not_enabled"
-    : !shipFrom
-      ? "no_ship_from"
-      : !termsAccepted
-        ? "terms_not_accepted"
-        : documents.length === 0
-          ? "no_document_type"
-          : pfLimit?.status === "reached"
-            ? "pf_limit_reached"
-            : undefined;
+    : !payoutDetailsComplete
+      ? "no_payout_details"
+      : !shipFrom
+        ? "no_ship_from"
+        : !termsAccepted
+          ? "terms_not_accepted"
+          : documents.length === 0
+            ? "no_document_type"
+            : pfLimit?.status === "reached"
+              ? "pf_limit_reached"
+              : undefined;
 
   return {
     canSell: !blockReason,
@@ -100,6 +109,7 @@ export async function getSellerEligibility(
     shipFrom,
     profile,
     termsAccepted,
+    payoutDetailsComplete,
     allowedDocumentTypes: documents,
     pfLimit,
   };

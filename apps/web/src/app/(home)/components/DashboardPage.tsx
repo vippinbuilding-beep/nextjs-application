@@ -16,6 +16,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { CreatorLinkCard } from "@/app/(home)/components/creator-link-card";
 import { InstallAppButton } from "@/components/pwa/install-app-button";
+import { ProfileChecklist } from "@/components/creator/profile-checklist";
 import { CreatorModuleHeader } from "@/components/creator/creator-module-header";
 import { ProfileDefaultTabPicker } from "@/components/profile/profile-default-tab-picker";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -152,7 +153,7 @@ export default function DashboardPage() {
         return <ScreenLoading />;
     }
 
-    const displayName = user.name ?? user.creatorName ?? "Criador";
+    const displayName = user.creatorName ?? user.name ?? "Criador";
     const lessonCount = products.filter((p) => p.type === "single_lesson").length;
     const documentCount = products.filter((p) => p.type === "document").length;
     const availableTabs = getAvailableCreatorTabs({
@@ -202,6 +203,14 @@ export default function DashboardPage() {
             )}
 
             {user.slug && <CreatorLinkCard slug={user.slug} />}
+
+            {!productsLoading && !linksLoading && (
+                <ProfileChecklist
+                    user={user}
+                    productCount={products.filter((p) => p.status === "active").length}
+                    linkCount={linkCount}
+                />
+            )}
 
             <Section title="Seu negócio">
             <div className="grid gap-x-8 gap-y-1 sm:grid-cols-2">
