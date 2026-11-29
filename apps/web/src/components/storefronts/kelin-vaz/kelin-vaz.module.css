@@ -1,0 +1,80 @@
+/*
+ * Vitrine da Kelin Vaz: foge de propósito do visual "cartoon" da Vippin e usa
+ * a paleta da capa do livro "Uma vida que faz sentido". As cores ficam só aqui,
+ * como variáveis, para os componentes não espalharem hex.
+ */
+.root {
+  --kv-paper: #f5f2ed;
+  --kv-sand: #ede7df;
+  --kv-ink: #1c1c1c;
+  --kv-road: #262626;
+  --kv-text: #3d3935;
+  --kv-muted: #5a5550;
+  --kv-line: #e2dcd3;
+  --kv-field: #cfc6ba;
+  --kv-red: #c8452f;
+  --kv-red-text: #b53d29;
+  --kv-sun: #d9573f;
+  --kv-taupe: #8c7461;
+  --kv-slate: #707075;
+  --kv-stone: #a9a49c;
+  --kv-on-dark: #d8d2ca;
+
+  min-height: 100svh;
+  background: var(--kv-paper);
+  color: var(--kv-ink);
+  font-family: var(--kv-font-sans), ui-sans-serif, system-ui, sans-serif;
+  overflow-x: hidden;
+}
+
+.serif {
+  font-family: var(--kv-font-serif), Georgia, serif;
+  font-style: italic;
+}
+
+.cover {
+  mix-blend-mode: multiply;
+  filter: drop-shadow(0 30px 40px rgb(60 30 20 / 0.18));
+}
+
+/*
+ * O checkout é o componente real (`PhysicalCheckout`), com os primitivos do
+ * @vippin/ui. Aqui só trocamos os tokens dentro dele: vermelho da capa no lugar
+ * do amarelo, sem sombras nem o acento aurora.
+ */
+.checkout {
+  --background: #ffffff;
+  --foreground: #1c1c1c;
+  --card: #ffffff;
+  --card-foreground: #1c1c1c;
+  --popover: #ffffff;
+  --popover-foreground: #1c1c1c;
+  --primary: #c8452f;
+  --primary-foreground: #ffffff;
+  --secondary: #1c1c1c;
+  --secondary-foreground: #ffffff;
+  --muted: #f5f2ed;
+  --muted-foreground: #5a5550;
+  --accent: #f5f2ed;
+  --accent-foreground: #1c1c1c;
+  --border: #cfc6ba;
+  --input: #cfc6ba;
+  --ring: #c8452f;
+  --link: #b53d29;
+  --success: #2f7d4f;
+  --shadow-color: 30 20 10;
+  --radius: 0.125rem;
+
+  /* A vitrine é sempre clara, mesmo com o app no tema escuro. */
+  color-scheme: light;
+  color: var(--foreground);
+}
+
+.checkout :global([class*="shadow-"]) {
+  box-shadow: none !important;
+}
+
+.checkout :global([class*="aurora"]) {
+  background-image: none !important;
+  border-image: none !important;
+}
