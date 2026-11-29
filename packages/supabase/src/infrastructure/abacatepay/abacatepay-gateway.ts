@@ -18,6 +18,30 @@ import {
   isAbacatePayDevMode,
 } from "./abacatepay-dev";
 
+/**
+ * A AbacatePay recusa alguns caracteres tipográficos em `description`/`reason`
+ * ("Disallowed character in description: "—" (U+2014)"). Esses textos podem
+ * vir do criador (título do produto), então tudo passa por aqui antes de sair:
+ * travessões viram "-", aspas curvas viram retas, reticências viram "...",
+ * espaços especiais viram espaço comum e emojis/caracteres invisíveis saem.
+ * Letras acentuadas ficam.
+ */
+export function sanitizeAbacateText(value: string | null | undefined): string | undefined {
+  if (!value) return undefined;
+  const cleaned = value
+    .normalize("NFC")
+    .replace(/[‐-―−]/g, "-")
+    .replace(/[‘’‚‛′]/g, "'")
+    .replace(/[“”„‟″]/g, '"')
+    .replace(/…/g, "...")
+    .replace(/[  -   　]/g, " ")
+    .replace(/[​-‍⁠︎️﻿]/g, "")
+    .replace(/\p{Extended_Pictographic}/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned || undefined;
+}
+
 interface AbacateQRCode {
   id: string;
   amount: number;
@@ -114,7 +138,7 @@ export class AbacatePayGateway implements PaymentGateway {
         data: {
           amount: input.amountCents,
           expiresIn: input.expiresInSeconds,
-          description: input.description,
+          description: sanitizeAbacateText(input.description),
           customer: input.customer,
           metadata: input.metadata,
         },
@@ -146,12 +170,13 @@ export class AbacatePayGateway implements PaymentGateway {
       };
     }
 
+    const reason = sanitizeAbacateText(input.reason);
     const data = await this.request<{ refundPublicId: string }>(
       "POST",
       "/transparents/refund",
       {
         id: input.chargeId,
-        ...(input.reason ? { reason: input.reason } : {}),
+        ...(reason ? { reason } : {}),
       }
     );
 
@@ -173,7 +198,7 @@ export class AbacatePayGateway implements PaymentGateway {
     const data = await this.request<AbacatePixTransaction>("POST", "/pix/send", {
       amount: input.amountCents,
       externalId: input.externalId,
-      description: input.description,
+      description: sanitizeAbacateText(input.description),
       pix: {
         key: normalizePixKey(input.pixKey, input.pixKeyType),
         type: input.pixKeyType,

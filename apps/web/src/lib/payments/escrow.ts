@@ -307,7 +307,7 @@ export async function refundPhysicalOrder(
   try {
     const refund = await getPaymentGateway().refundPixCharge({
       chargeId: order.abacateChargeId,
-      reason: "Pedido de produto físico reembolsado — Vippin",
+      reason: "Pedido de produto físico reembolsado - Vippin",
     });
     const refunded = await orders.transitionFulfillment(order.id, ["refund_pending"], "refunded", {
       status: "refunded",
