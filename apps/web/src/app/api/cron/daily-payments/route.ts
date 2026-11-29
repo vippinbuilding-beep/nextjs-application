@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { isCronAuthorized } from "@/lib/cron/auth";
 import { runEmailOutbox } from "@/lib/email/notification-emails";
-import { runAskMeExpirations } from "@/lib/payments/ask-me-finalize";
+import { runAskMeDeadlineReminders, runAskMeExpirations } from "@/lib/payments/ask-me-finalize";
 import { runOpenReturnsReminder } from "@/lib/alerts/return-alert";
 import { runEscrowJobs } from "@/lib/payments/escrow";
 import { runRetryFailedPayments } from "@/lib/payments/retry-failed-payments";
@@ -14,7 +14,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 /**
- * Daily cron (Hobby-compatible): expires overdue Me Pergunte questions,
+ * Daily cron (Hobby-compatible): expires overdue Me Pergunte questions and
+ * reminds creators of questions due within 48h,
  * retries failed PIX refunds/repasses, syncs shipment tracking and applies the
  * physical-product escrow rules, and alerts the team on Discord when the
  * Melhor Carteira balance is low or while buyer returns are still open, and
@@ -29,6 +30,11 @@ export async function GET(request: NextRequest) {
     runAskMeExpirations(),
     runRetryFailedPayments(),
   ]);
+
+  // After expirations, so an already-refunded question is never reminded.
+  const askMeReminders = await runAskMeDeadlineReminders().catch((err) => ({
+    error: err instanceof Error ? err.message : String(err),
+  }));
 
   // Physical products: tracking sync first, then escrow rules (release/refund).
   const tracking = await runShippingSync().catch((err) => ({
@@ -51,7 +57,16 @@ export async function GET(request: NextRequest) {
     error: err instanceof Error ? err.message : String(err),
   }));
 
-  return Response.json({ expirations, retries, tracking, escrow, shippingBalance, openReturns, emails });
+  return Response.json({
+    expirations,
+    askMeReminders,
+    retries,
+    tracking,
+    escrow,
+    shippingBalance,
+    openReturns,
+    emails,
+  });
 }
 
 export async function POST(request: NextRequest) {

@@ -106,6 +106,9 @@ export const EMAIL_RULES: Partial<Record<NotificationType, EmailRule>> = {
   ask_me_new_question: {
     cta: "Responder pergunta",
   },
+  ask_me_deadline_soon: {
+    cta: "Responder pergunta",
+  },
   ask_me_answered: {
     cta: "Ver resposta",
   },
