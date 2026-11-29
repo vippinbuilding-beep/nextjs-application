@@ -64,3 +64,31 @@ export const getActiveCreatorProducts = cache(async (creatorId: string) => {
 export function parseCreatorSlug(raw: string): string {
   return decodeURIComponent(raw).replace(/^@/, "");
 }
+
+const MEMBER_AREA_COLUMNS = "id, creator_id, name, description, rules, cover_path, status";
+
+/**
+ * Área de membros do criador. A RLS devolve só a área publicada para o
+ * público e também o rascunho para o próprio dono.
+ */
+export const getCreatorMemberArea = cache(async (creatorId: string) => {
+  const supabase = await getRequestSupabase();
+  const { data } = await supabase
+    .from("member_areas")
+    .select(MEMBER_AREA_COLUMNS)
+    .eq("creator_id", creatorId)
+    .maybeSingle();
+  return data;
+});
+
+export const getActiveMemberPlans = cache(async (areaId: string) => {
+  const supabase = await getRequestSupabase();
+  const { data } = await supabase
+    .from("member_plans")
+    .select("id, name, price_cents, benefits")
+    .eq("area_id", areaId)
+    .eq("is_active", true)
+    .order("sort_order", { ascending: true })
+    .order("created_at", { ascending: true });
+  return data ?? [];
+});
