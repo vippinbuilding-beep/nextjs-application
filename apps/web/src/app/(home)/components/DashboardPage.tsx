@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { CreatorLinkCard } from "@/app/(home)/components/creator-link-card";
 import { InstallAppButton } from "@/components/pwa/install-app-button";
@@ -30,7 +30,6 @@ import { Section } from "@vippin/ui/page-shell";
 import { ScreenLoading } from "@vippin/ui/screen-loading";
 import type { Product } from "@vippin/core/models/product";
 import { getAvailableCreatorTabs } from "@/lib/creator-profile-tabs";
-import { supabase } from "@vippin/supabase/client/client";
 import { isCreator } from "@/lib/user-role";
 import { cn } from "@vippin/ui/lib/utils";
 import {
@@ -84,55 +83,16 @@ export default function DashboardPage() {
         }
     }, []);
 
-    const refreshDashboardRef = useRef<(creatorId: string) => void>(() => { });
-
+    // Produtos e links carregam uma vez ao entrar no painel. Antes eles eram
+    // recarregados a cada volta de foco da aba e a cada mudança em
+    // ask_me_questions (que nem afeta produtos/links). O contador de perguntas
+    // pendentes continua ao vivo no useCreatorPendingAskMe.
+    const userId = user?.id;
     useEffect(() => {
-        refreshDashboardRef.current = (creatorId: string) => {
-            void loadProducts(creatorId);
-            void loadLinks(creatorId);
-        };
-    }, [loadProducts, loadLinks]);
-
-    useEffect(() => {
-        if (!user?.id) return;
-        refreshDashboardRef.current(user.id);
-    }, [user?.id]);
-
-    useEffect(() => {
-        const creatorId = user?.id;
-        if (!creatorId) return;
-
-        const stableCreatorId = creatorId;
-
-        const channel = supabase
-            .channel(`dashboard-ask-me:${stableCreatorId}`)
-            .on(
-                "postgres_changes",
-                {
-                    event: "*",
-                    schema: "public",
-                    table: "ask_me_questions",
-                    filter: `creator_id=eq.${stableCreatorId}`,
-                },
-                () => {
-                    refreshDashboardRef.current(stableCreatorId);
-                }
-            )
-            .subscribe();
-
-        function handleVisibilityChange() {
-            if (document.visibilityState === "visible") {
-                refreshDashboardRef.current(stableCreatorId);
-            }
-        }
-
-        document.addEventListener("visibilitychange", handleVisibilityChange);
-
-        return () => {
-            document.removeEventListener("visibilitychange", handleVisibilityChange);
-            void supabase.removeChannel(channel);
-        };
-    }, [user?.id]);
+        if (!userId) return;
+        void loadProducts(userId);
+        void loadLinks(userId);
+    }, [userId, loadProducts, loadLinks]);
 
     if (loading || !user) {
         return <ScreenLoading />;
