@@ -118,6 +118,44 @@
   --glow-3: rgb(140 116 97 / 0.16);
 }
 
+/* Cores da ilustração do cabeçalho do perfil (paisagem e ramos da capa). */
+.tokens {
+  --kv-art-sun: #d9573f;
+  --kv-art-red: #c8452f;
+  --kv-art-ink: #2b2827;
+  --kv-art-taupe: #8c7461;
+  --kv-art-slate: #8a8a8f;
+  --kv-art-road: #2b2827;
+  --kv-art-dash: #f5f2ed;
+  --kv-art-stone: #b8b2aa;
+  --kv-art-grain: 0 0 0;
+}
+
+:global(.dark) .tokens {
+  --kv-art-sun: #c8452f;
+  --kv-art-red: #a83a28;
+  --kv-art-ink: #0e0d0c;
+  --kv-art-taupe: #5e4e41;
+  --kv-art-slate: #4a4a4f;
+  --kv-art-road: #0e0d0c;
+  --kv-art-dash: #6f6963;
+  --kv-art-stone: #5a554f;
+  --kv-art-grain: 255 255 255;
+}
+
+/* Tipografia da capa no perfil padrão: nome como o título do livro, bio em itálico. */
+.title {
+  font-family: var(--kv-font-sans), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+.bio {
+  font-family: var(--kv-font-serif), Georgia, serif;
+  font-style: italic;
+}
+
 /*
  * O checkout embutido é o componente real (`PhysicalCheckoutFlow`) com os
  * primitivos do @vippin/ui. Aqui só trocamos os tokens dentro dele: vermelho

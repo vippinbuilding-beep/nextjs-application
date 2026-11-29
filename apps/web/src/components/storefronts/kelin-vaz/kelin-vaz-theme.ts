@@ -7,3 +7,8 @@ export const KELIN_COVER_HEIGHT = 1294;
 
 /** Classe que troca os tokens do tema pelas cores da capa (claro e escuro). */
 export const kelinTokensClassName = styles.tokens;
+
+/** Nome no estilo do título do livro (Montserrat extra-negrito, caixa alta). */
+export const kelinTitleClassName = styles.title;
+/** Bio em Lora itálico, como as citações da página do livro. */
+export const kelinBioClassName = styles.bio;
