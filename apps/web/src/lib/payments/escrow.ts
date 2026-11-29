@@ -347,6 +347,12 @@ export interface EscrowJobsSummary {
 }
 
 const HOUR_MS = 60 * 60 * 1000;
+/**
+ * Lembrete de prazo (preparar/postar). O cron roda uma vez por dia, então a
+ * janela é de 48h: assim a primeira rodada que cai nela sempre deixa pelo
+ * menos ~24h de aviso (com 24h o aviso podia sair 1h antes do prazo).
+ */
+const DEADLINE_REMINDER_WINDOW_MS = 48 * HOUR_MS;
 
 /**
  * Runs every escrow rule once. Safe to call repeatedly (every step is an
@@ -397,7 +403,7 @@ export async function runEscrowJobs(now = new Date()): Promise<EscrowJobsSummary
           if (deadline && deadline <= now) {
             const result = await refundPhysicalOrder(order.id, "not_prepared");
             if (result?.fulfillmentStatus === "refunded") summary.refundedUnprepared += 1;
-          } else if (deadline && deadline.getTime() - now.getTime() <= 24 * HOUR_MS) {
+          } else if (deadline && deadline.getTime() - now.getTime() <= DEADLINE_REMINDER_WINDOW_MS) {
             await notifyShipmentDeadlineSoon(order, "prepare");
             summary.reminders += 1;
           }
@@ -410,7 +416,7 @@ export async function runEscrowJobs(now = new Date()): Promise<EscrowJobsSummary
           if (deadline && deadline.getTime() + 24 * HOUR_MS <= now.getTime()) {
             const result = await refundPhysicalOrder(order.id, "not_posted");
             if (result?.fulfillmentStatus === "refunded") summary.refundedUnposted += 1;
-          } else if (deadline && deadline.getTime() - now.getTime() <= 24 * HOUR_MS) {
+          } else if (deadline && deadline.getTime() - now.getTime() <= DEADLINE_REMINDER_WINDOW_MS) {
             await notifyShipmentDeadlineSoon(order, "post");
             summary.reminders += 1;
           }

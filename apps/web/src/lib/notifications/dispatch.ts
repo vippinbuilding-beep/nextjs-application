@@ -145,6 +145,50 @@ export async function notifyAskMeExpiredToCreator(input: {
   });
 }
 
+/**
+ * Lembrete único ao criador: a pergunta paga vence em breve e, sem resposta,
+ * o valor volta para quem perguntou. Chamado pelo cron diário.
+ */
+export async function notifyAskMeDeadlineSoon(input: {
+  creatorId: string;
+  questionId: string;
+  askerName: string;
+  amountCents: number;
+  deadline: Date;
+}): Promise<void> {
+  // O cron pode rodar de novo dentro da janela: um lembrete por pergunta.
+  const admin = createSupabaseAdminClient();
+  const { count } = await admin
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", input.creatorId)
+    .eq("type", "ask_me_deadline_soon")
+    .eq("metadata->>questionId", input.questionId);
+  if ((count ?? 0) > 0) return;
+
+  const when = new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "America/Sao_Paulo",
+  }).formatToParts(input.deadline);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    when.find((p) => p.type === type)?.value ?? "";
+
+  await createNotification({
+    userId: input.creatorId,
+    type: "ask_me_deadline_soon",
+    title: "Pergunta esperando resposta",
+    body:
+      `A pergunta de ${input.askerName} (${formatBRL(input.amountCents)}) vence em ` +
+      `${part("day")}/${part("month")} às ${part("hour")}:${part("minute")}. ` +
+      "Se não for respondida até lá, o valor é estornado.",
+    href: "/profile/ask-me",
+    metadata: { questionId: input.questionId },
+  });
+}
+
 // ── Produtos ────────────────────────────────────────────────────────────────
 
 export async function notifyProfileOnboardingComplete(input: {
