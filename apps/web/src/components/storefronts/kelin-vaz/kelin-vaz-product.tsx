@@ -10,12 +10,7 @@ import { cn } from "@vippin/ui/lib/utils";
 
 import { Branch } from "./kelin-vaz-art";
 import { kelinFontVariables } from "./kelin-vaz-fonts";
-import {
-  KELIN_COVER_HEIGHT,
-  KELIN_COVER_SRC,
-  KELIN_COVER_WIDTH,
-  KelinVazFooter,
-} from "./kelin-vaz-footer";
+import { KELIN_COVER_HEIGHT, KELIN_COVER_SRC, KELIN_COVER_WIDTH } from "./kelin-vaz-theme";
 import styles from "./kelin-vaz.module.css";
 
 interface KelinVazProductProps {
@@ -84,7 +79,7 @@ export function KelinVazProduct({
               className="absolute inset-0 size-full"
               aria-hidden="true"
             >
-              <polygon points="0,560 90,420 180,560" fill="var(--kv-ink)" opacity="0.9" />
+              <polygon points="0,560 90,420 180,560" fill="var(--kv-mountain)" opacity="0.9" />
               <polygon points="440,560 530,400 620,560" fill="var(--kv-taupe)" />
               <Branch transform="translate(80 560) scale(1.4) rotate(-10)" stroke="var(--kv-stone)" strokeWidth={1.5} />
               <Branch transform="translate(520 560) scale(1.5) rotate(12)" stroke="var(--kv-red)" strokeWidth={1.5} />
@@ -143,12 +138,12 @@ export function KelinVazProduct({
             </dl>
           </section>
 
-          <section className="flex flex-wrap gap-6 rounded-[4px] bg-[var(--kv-ink)] p-7 text-[var(--kv-paper)]">
+          <section className="flex flex-wrap gap-6 rounded-[4px] bg-[var(--kv-band)] p-7 text-[var(--kv-on-band)]">
             <div className="flex flex-[1_1_220px] items-start gap-3.5">
               <Package className="size-7 shrink-0 text-[var(--kv-sun)]" aria-hidden="true" />
               <div className="flex flex-col gap-1">
                 <p className="text-[15px] font-bold">Enviado pela autora</p>
-                <p className="text-sm leading-normal text-[var(--kv-on-dark)]">
+                <p className="text-sm leading-normal text-[var(--kv-on-band-muted)]">
                   Postado pelos Correios, com código de rastreio em Meus pedidos.
                 </p>
               </div>
@@ -157,7 +152,7 @@ export function KelinVazProduct({
               <Undo2 className="size-7 shrink-0 text-[var(--kv-sun)]" aria-hidden="true" />
               <div className="flex flex-col gap-1">
                 <p className="text-[15px] font-bold">7 dias para desistir</p>
-                <p className="text-sm leading-normal text-[var(--kv-on-dark)]">
+                <p className="text-sm leading-normal text-[var(--kv-on-band-muted)]">
                   Depois de receber, você ainda pode devolver.
                 </p>
               </div>
@@ -166,7 +161,7 @@ export function KelinVazProduct({
               <Lock className="size-7 shrink-0 text-[var(--kv-sun)]" aria-hidden="true" />
               <div className="flex flex-col gap-1">
                 <p className="text-[15px] font-bold">Compra protegida</p>
-                <p className="text-sm leading-normal text-[var(--kv-on-dark)]">
+                <p className="text-sm leading-normal text-[var(--kv-on-band-muted)]">
                   O valor só chega à autora depois da entrega.
                 </p>
               </div>
@@ -176,7 +171,7 @@ export function KelinVazProduct({
 
         <aside
           aria-label="Checkout"
-          className="flex min-w-0 flex-[1_1_380px] flex-col gap-6 rounded-[4px] border border-t-[6px] border-[var(--kv-line)] border-t-[var(--kv-red)] bg-white p-6 shadow-[0_24px_48px_-28px_rgb(60_30_20/0.35)] sm:p-7 lg:sticky lg:top-6"
+          className="flex min-w-0 flex-[1_1_380px] flex-col gap-6 rounded-[4px] border border-t-[6px] border-[var(--kv-line)] border-t-[var(--kv-red)] bg-[var(--kv-surface)] p-6 shadow-[0_24px_48px_-28px_rgb(var(--kv-shadow)/0.35)] sm:p-7 lg:sticky lg:top-6"
         >
           <div className="flex items-center gap-3.5 rounded-[4px] bg-[var(--kv-paper)] p-3.5">
             <Image
@@ -197,7 +192,7 @@ export function KelinVazProduct({
           {isOwner ? (
             <Link
               href={`/products/${productId}/edit`}
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-[2px] border-[1.5px] border-[var(--kv-ink)] text-sm font-bold tracking-[0.1em] text-[var(--kv-ink)] hover:bg-[var(--kv-ink)] hover:text-white"
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-[2px] border-[1.5px] border-[var(--kv-ink)] text-sm font-bold tracking-[0.1em] text-[var(--kv-ink)] hover:bg-[var(--kv-ink)] hover:text-[var(--kv-paper)]"
             >
               <Pencil className="size-4" aria-hidden="true" /> EDITAR PRODUTO
             </Link>
@@ -225,7 +220,6 @@ export function KelinVazProduct({
         </aside>
       </div>
 
-      <KelinVazFooter handle={creatorHandle} />
     </main>
   );
 }
