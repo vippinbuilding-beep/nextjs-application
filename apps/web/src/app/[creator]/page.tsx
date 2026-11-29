@@ -17,6 +17,8 @@ import { VisitTracker } from "@/components/visits/visit-tracker";
 import { PublicNavBar } from "@/components/navigation/public-nav-bar";
 import { CreatorOwnerToolbar } from "@/components/profile/creator-owner-toolbar";
 import { CreatorPageTabs } from "@/components/profile/creator-page-tabs";
+import { isStorefrontTheme } from "@/components/storefronts";
+import { KelinVazProfile } from "@/components/storefronts/kelin-vaz/kelin-vaz-profile";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { Button } from "@vippin/ui/button";
 import { LayoutBackground } from "@vippin/ui/layout-background";
@@ -133,6 +135,36 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
   const socials = Object.entries(
     (profile.socials as Record<string, string> | null) ?? {}
   ).filter(([key, value]) => value && SOCIAL_ICONS[key]);
+
+  if (isStorefrontTheme(profile.storefront_theme)) {
+    return (
+      <>
+        <VisitTracker scope="creator" targetId={profile.id} disabled={isOwner} />
+        <KelinVazProfile
+          profileId={profile.id}
+          slug={profile.slug}
+          handle={handle}
+          bio={bio}
+          avatarPath={profile.avatar_path}
+          avatarUrl={profile.avatar_url}
+          socials={socials.map(([key, url]) => ({
+            key,
+            url,
+            label: SOCIAL_LABELS[key] ?? key,
+            Icon: SOCIAL_ICONS[key] ?? Globe,
+          }))}
+          products={products.map((product) => ({
+            id: product.id,
+            title: product.title,
+            slug: product.slug,
+            priceCents: product.price_cents ?? 0,
+            type: product.type,
+          }))}
+          isOwner={isOwner}
+        />
+      </>
+    );
+  }
 
   const preferredDefaultTab =
     profile.profile_default_tab && isCreatorProfileTab(profile.profile_default_tab)
