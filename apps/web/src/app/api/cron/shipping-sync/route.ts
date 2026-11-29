@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { isCronAuthorized } from "@/lib/cron/auth";
+import { runEmailOutbox } from "@/lib/email/notification-emails";
 import { runEscrowJobs } from "@/lib/payments/escrow";
 import { runShippingSync } from "@/lib/shipping/sync-tracking";
 
@@ -21,7 +22,10 @@ export async function GET(request: NextRequest) {
 
   const tracking = await runShippingSync();
   const escrow = await runEscrowJobs();
-  return Response.json({ tracking, escrow });
+  const emails = await runEmailOutbox().catch((err) => ({
+    error: err instanceof Error ? err.message : String(err),
+  }));
+  return Response.json({ tracking, escrow, emails });
 }
 
 export async function POST(request: NextRequest) {
