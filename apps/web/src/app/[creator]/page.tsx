@@ -17,14 +17,22 @@ import { PublicNavBar } from "@/components/navigation/public-nav-bar";
 import { CreatorOwnerToolbar } from "@/components/profile/creator-owner-toolbar";
 import { CreatorPageTabs } from "@/components/profile/creator-page-tabs";
 import { UserAvatar } from "@/components/ui/user-avatar";
-import { Card, CardContent } from "@vippin/ui/card";
 import { LayoutBackground } from "@vippin/ui/layout-background";
+import { PageHeader, PageShell } from "@vippin/ui/page-shell";
 import type { ProductType } from "@vippin/core/models/product";
 import type { ProfileLink } from "@vippin/core/models/profile-link";
 import { resolveAskMePriceCents } from "@vippin/core/domain/ask-me";
 import { isCreatorProfileTab } from "@/lib/creator-profile-tabs";
-import { createCreatorMetadata } from "@/lib/metadata";
-import { createSupabaseServerClient } from "@vippin/supabase/client/server";
+import { createCreatorMetadata, toAbsoluteUrl } from "@/lib/metadata";
+import { JsonLd } from "@/components/seo/json-ld";
+import { creatorProfileJsonLd } from "@/lib/structured-data";
+import {
+  getActiveCreatorProducts,
+  getPublicProfile,
+  getRequestSupabase,
+  getRequestUser,
+  parseCreatorSlug,
+} from "@/lib/public-page-data";
 import Link from "next/link";
 
 interface CreatorPageProps {
@@ -35,29 +43,19 @@ export async function generateMetadata({
   params,
 }: CreatorPageProps): Promise<Metadata> {
   const { creator } = await params;
-  const creatorSlug = decodeURIComponent(creator).replace(/^@/, "");
-
-  const supabase = await createSupabaseServerClient();
-
-  const { data: profile } = await supabase
-    .from("public_profiles")
-    .select("id, creator_name, slug, avatar_path, avatar_url")
-    .eq("slug", creatorSlug)
-    .maybeSingle();
+  const profile = await getPublicProfile(parseCreatorSlug(creator));
 
   if (!profile) {
     return { title: "Criador não encontrado" };
   }
 
-  const { count } = await supabase
-    .from("products")
-    .select("id", { count: "exact", head: true })
-    .eq("creator_id", profile.id);
+  // Mesma lista da página (cache por request): conta só produtos ativos.
+  const products = await getActiveCreatorProducts(profile.id);
 
   return createCreatorMetadata({
     handle: profile.creator_name ?? profile.slug,
     slug: profile.slug,
-    productCount: count ?? 0,
+    productCount: products.length,
     userId: profile.id,
     avatarPath: profile.avatar_path,
     avatarUrl: profile.avatar_url,
@@ -84,39 +82,26 @@ const SOCIAL_LABELS: Record<string, string> = {
 
 export default async function CreatorPage({ params }: CreatorPageProps) {
   const { creator } = await params;
-  const creatorSlug = decodeURIComponent(creator).replace(/^@/, "");
 
-  const supabase = await createSupabaseServerClient();
-
-  const {
-    data: { user: authUser },
-  } = await supabase.auth.getUser();
-
-  const { data: profile } = await supabase
-    .from("public_profiles")
-    .select("id, creator_name, name, slug, socials, avatar_path, avatar_url, ask_me_enabled, ask_me_price_cents, bio, profile_default_tab")
-    .eq("slug", creatorSlug)
-    .maybeSingle();
+  // Perfil e usuário em paralelo; o perfil vem do cache do generateMetadata.
+  const [supabase, profile, authUser] = await Promise.all([
+    getRequestSupabase(),
+    getPublicProfile(parseCreatorSlug(creator)),
+    getRequestUser(),
+  ]);
 
   if (!profile) notFound();
 
-  const { data: rows } = await supabase
-    .from("products")
-    .select(
-      "id, type, title, description, price_cents, slug, thumbnail_path, thumbnail_width, thumbnail_height, media_width, media_height"
-    )
-    .eq("creator_id", profile.id)
-    .eq("status", "active")
-    .order("created_at", { ascending: false });
-
-  const products = rows ?? [];
-
-  const { data: linkRows } = await supabase
-    .from("profile_links")
-    .select("id, creator_id, title, url, image_path, image_mime, sort_order, created_at, updated_at")
-    .eq("creator_id", profile.id)
-    .order("sort_order", { ascending: true })
-    .order("created_at", { ascending: true });
+  // Produtos (já carregados pelo generateMetadata) e links em paralelo.
+  const [products, { data: linkRows }] = await Promise.all([
+    getActiveCreatorProducts(profile.id),
+    supabase
+      .from("profile_links")
+      .select("id, creator_id, title, url, image_path, image_mime, sort_order, created_at, updated_at")
+      .eq("creator_id", profile.id)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true }),
+  ]);
 
   const links: ProfileLink[] = (linkRows ?? []).map((row) => ({
     id: row.id,
@@ -155,13 +140,26 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
     >
       <PublicNavBar backFallback="/explore" sticky={false} />
       <VisitTracker scope="creator" targetId={profile.id} disabled={isOwner} />
-      <div className="flex flex-1 flex-col items-center p-4 py-6 sm:py-8">
-        <div className="w-full max-w-md sm:max-w-3xl">
-          {isOwner && <CreatorOwnerToolbar />}
+      <JsonLd
+        data={creatorProfileJsonLd({
+          name: profile.creator_name ?? profile.name ?? profile.slug,
+          slug: profile.slug,
+          bio,
+          imageUrl:
+            profile.avatar_path || profile.avatar_url
+              ? toAbsoluteUrl(`/api/profiles/${profile.id}/avatar`)
+              : null,
+          sameAs: socials.map(([, url]) => url).filter((url) => /^https?:\/\//.test(url)),
+        })}
+      />
+      <PageShell>
+        {isOwner && <CreatorOwnerToolbar />}
 
-          <Card className="w-full">
-            <CardContent className="flex flex-col gap-6">
-              <header className="flex flex-col items-center gap-3 text-center">
+        <PageHeader
+          glow
+          leading={
+            <span className="bg-aurora w-fit rounded-full p-[3px]">
+              <span className="border-background block rounded-full border-4">
                 <UserAvatar
                   userId={profile.id}
                   name={handle}
@@ -169,27 +167,26 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
                   avatarUrl={profile.avatar_url}
                   size="xl"
                 />
-
-                <div className="flex flex-col items-center gap-2">
-                  <h1 className="text-3xl font-bold tracking-tight">{handle}</h1>
-                  {bio && (
-                    <p className="text-muted-foreground max-w-prose text-sm leading-relaxed break-all">
-                      {bio}
-                    </p>
-                  )}
-                  {askMeEnabled && (
-                    <AskMeProfileButton
-                      creatorId={profile.id}
-                      creatorName={handle}
-                      priceCents={askMePriceCents}
-                      isAuthenticated={Boolean(authUser)}
-                      isOwner={isOwner}
-                    />
-                  )}
-                </div>
-
+              </span>
+            </span>
+          }
+          title={handle}
+          subtitle={`@${profile.slug}`}
+          description={bio ? <p className="break-words">{bio}</p> : undefined}
+          actions={
+            askMeEnabled || socials.length > 0 ? (
+              <div className="flex w-full flex-col gap-4 sm:w-auto sm:items-end">
+                {askMeEnabled && (
+                  <AskMeProfileButton
+                    creatorId={profile.id}
+                    creatorName={handle}
+                    priceCents={askMePriceCents}
+                    isAuthenticated={Boolean(authUser)}
+                    isOwner={isOwner}
+                  />
+                )}
                 {socials.length > 0 && (
-                  <ul className="flex flex-wrap items-center justify-center gap-2">
+                  <ul className="flex flex-wrap items-center gap-1">
                     {socials.map(([key, url]) => {
                       const Icon = SOCIAL_ICONS[key] ?? Globe;
                       return (
@@ -197,7 +194,7 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
                           <Link
                             href={url}
                             aria-label={SOCIAL_LABELS[key] ?? key}
-                            className="flex size-10 items-center justify-center rounded-xl border-2 border-border bg-background shadow-cartoon-sm transition-all hover:-translate-y-0.5 hover:bg-primary hover:shadow-cartoon"
+                            className="text-muted-foreground hover:bg-accent hover:text-foreground flex size-11 items-center justify-center rounded-full transition-colors"
                           >
                             <Icon className="size-5" />
                           </Link>
@@ -206,30 +203,31 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
                     })}
                   </ul>
                 )}
-              </header>
+              </div>
+            ) : undefined
+          }
+        />
 
-              <CreatorPageTabs
-                products={products.map((product) => ({
-                  id: product.id,
-                  title: product.title,
-                  description: product.description,
-                  thumbnailPath: product.thumbnail_path,
-                  thumbnailWidth: product.thumbnail_width,
-                  thumbnailHeight: product.thumbnail_height,
-                  mediaWidth: product.media_width,
-                  mediaHeight: product.media_height,
-                  slug: product.slug,
-                  type: product.type as ProductType,
-                }))}
-                links={links}
-                mode="public"
-                profile={profile}
-                defaultTab={preferredDefaultTab}
-              />
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+        <CreatorPageTabs
+          products={products.map((product) => ({
+            id: product.id,
+            title: product.title,
+            description: product.description,
+            thumbnailPath: product.thumbnail_path,
+            thumbnailWidth: product.thumbnail_width,
+            thumbnailHeight: product.thumbnail_height,
+            mediaWidth: product.media_width,
+            mediaHeight: product.media_height,
+            slug: product.slug,
+            type: product.type as ProductType,
+            priceCents: product.price_cents,
+          }))}
+          links={links}
+          mode="public"
+          profile={profile}
+          defaultTab={preferredDefaultTab}
+        />
+      </PageShell>
     </LayoutBackground>
   );
 }

@@ -31,22 +31,23 @@ export function CartoonBarChart({
 
   return (
     <div className={cn("flex flex-col gap-3", className)}>
-      {items.map((item) => {
+      {items.map((item, index) => {
         const widthPercent = Math.max(8, Math.round((item.value / maxValue) * 100));
 
         return (
           <div key={item.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] items-center gap-3">
-            <span className="truncate text-sm font-bold">{item.label}</span>
-            <div className="h-4 rounded-full border-2 border-border bg-muted">
+            <span className="truncate text-sm font-semibold">{item.label}</span>
+            <div className="h-4 rounded-full border border-border bg-muted">
+              {/* Cresce da esquerda ao aparecer, em cascata curta. */}
               <div
                 className={cn(
-                  "h-full rounded-full border-2 border-border shadow-cartoon-sm",
-                  item.colorClassName ?? "bg-primary"
+                  "h-full origin-left rounded-full border border-border [animation:grow-x_760ms_var(--spring-soft)_both]",
+                  item.colorClassName ?? "bg-chart-1"
                 )}
-                style={{ width: `${widthPercent}%` }}
+                style={{ width: `${widthPercent}%`, animationDelay: `${Math.min(index, 10) * 50}ms` }}
               />
             </div>
-            <span className="text-muted-foreground text-xs font-bold tabular-nums">
+            <span className="text-muted-foreground text-xs font-semibold tabular-nums">
               {valueFormatter(item.value)}
             </span>
           </div>
@@ -110,8 +111,11 @@ export function CartoonTimelineChart({
                 <div className="flex h-40 w-full items-end">
                   {total > 0 ? (
                     <div
-                      className="flex w-full flex-col justify-end overflow-hidden rounded-t-xl border-2 border-border shadow-cartoon-sm"
-                      style={{ height: `${heightPercent}%` }}
+                      className="flex w-full origin-bottom flex-col justify-end overflow-hidden rounded-t-xl border border-border [animation:grow-y_760ms_var(--spring-snappy)_both]"
+                      style={{
+                        height: `${heightPercent}%`,
+                        animationDelay: `${Math.min(index, 30) * 18}ms`,
+                      }}
                     >
                       {point.askMeCents > 0 && (
                         <div
@@ -123,7 +127,7 @@ export function CartoonTimelineChart({
                       )}
                       {point.productCents > 0 && (
                         <div
-                          className="w-full bg-primary"
+                          className="w-full bg-chart-1"
                           style={{
                             flexGrow: point.productCents,
                           }}
@@ -139,7 +143,7 @@ export function CartoonTimelineChart({
                     <div className="h-1.5 w-full rounded-full bg-muted" />
                   )}
                 </div>
-                <span className="text-muted-foreground text-[10px] font-bold">
+                <span className="text-muted-foreground text-[10px] font-semibold">
                   {showLabel ? point.label : ""}
                 </span>
               </div>
@@ -148,13 +152,13 @@ export function CartoonTimelineChart({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-4 text-xs font-bold">
+      <div className="flex flex-wrap items-center gap-4 text-xs font-semibold">
         <span className="inline-flex items-center gap-2">
-          <span className="size-3 rounded-sm border-2 border-border bg-primary" />
+          <span className="size-3 rounded-sm bg-chart-1" />
           Produtos
         </span>
         <span className="inline-flex items-center gap-2">
-          <span className="size-3 rounded-sm border-2 border-border bg-chart-4" />
+          <span className="size-3 rounded-sm border border-border bg-chart-4" />
           Me pergunte
         </span>
       </div>

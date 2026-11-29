@@ -1,13 +1,17 @@
 "use client";
 
-import { Printer, RefreshCw, Truck, XCircle } from "lucide-react";
+import { MapPin, Printer, RefreshCw, Truck, XCircle } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
   PrepareShipmentDialog,
   type PrepareTarget,
 } from "@/components/shipping/prepare-shipment-dialog";
-import { fetchShipFromStatus } from "@/components/shipping/ship-from-form";
+import {
+  fetchShipFromStatus,
+  PfLimitNotice,
+  type ShipFromStatus,
+} from "@/components/shipping/ship-from-form";
 import { Button } from "@vippin/ui/button";
 import {
   Card,
@@ -19,7 +23,11 @@ import {
 import { Loading } from "@vippin/ui/loading";
 import { formatBRL } from "@vippin/core/domain/money";
 import type { FulfillmentStatus } from "@vippin/core/models/order";
-import type { ShippingAddress, ShippingPackage } from "@vippin/core/models/shipping";
+import type {
+  ShipFromAddress,
+  ShippingAddress,
+  ShippingPackage,
+} from "@vippin/core/models/shipping";
 import { toast } from "@/lib/toast";
 import { cn } from "@vippin/ui/lib/utils";
 
@@ -78,7 +86,7 @@ export function CreatorShipmentsPanel() {
   const [filter, setFilter] = useState<Filter>("prepare");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [target, setTarget] = useState<PrepareTarget | null>(null);
-  const [dceAllowed, setDceAllowed] = useState(true);
+  const [sellerStatus, setSellerStatus] = useState<ShipFromStatus | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -98,7 +106,7 @@ export function CreatorShipmentsPanel() {
   useEffect(() => {
     void load();
     fetchShipFromStatus()
-      .then((status) => setDceAllowed(status.dceAllowed))
+      .then(setSellerStatus)
       .catch(() => undefined);
   }, [load]);
 
@@ -189,6 +197,7 @@ export function CreatorShipmentsPanel() {
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
+        <PfLimitNotice pfLimit={sellerStatus?.pfLimit ?? null} />
         <div className="flex flex-wrap gap-2">
           {FILTERS.map((f) => (
             <button
@@ -199,8 +208,8 @@ export function CreatorShipmentsPanel() {
                 setSelected(new Set());
               }}
               className={cn(
-                "rounded-full border-2 border-border px-3 py-1 text-xs font-bold cursor-pointer",
-                filter === f.id ? "bg-primary shadow-cartoon-sm" : "bg-background"
+                "rounded-full border border-border px-3 py-1 text-xs font-semibold cursor-pointer",
+                filter === f.id ? "bg-secondary text-secondary-foreground" : "bg-background"
               )}
             >
               {f.label}
@@ -238,7 +247,7 @@ export function CreatorShipmentsPanel() {
             {visible.map((item) => (
               <li
                 key={item.orderId}
-                className="flex flex-col gap-3 rounded-xl border-2 border-border bg-background p-4 shadow-cartoon-sm"
+                className="flex flex-col gap-3 rounded-xl border border-border bg-background p-4"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-start gap-2">
@@ -252,7 +261,7 @@ export function CreatorShipmentsPanel() {
                       />
                     )}
                     <div className="min-w-0">
-                      <p className="font-bold">{item.productTitle}</p>
+                      <p className="font-semibold">{item.productTitle}</p>
                       {item.shipTo && (
                         <p className="text-muted-foreground text-xs font-medium">
                           Para {item.shipTo.name} · {item.shipTo.city}/{item.shipTo.state}
@@ -264,7 +273,7 @@ export function CreatorShipmentsPanel() {
                       </p>
                     </div>
                   </div>
-                  <span className="shrink-0 rounded-full border-2 border-border bg-muted px-2 py-0.5 text-xs font-bold">
+                  <span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0.5 text-xs font-semibold">
                     {item.statusLabel}
                   </span>
                 </div>
@@ -315,6 +324,17 @@ export function CreatorShipmentsPanel() {
                       </a>
                     </Button>
                   )}
+                  {item.fulfillmentStatus === "label_ready" && sellerStatus?.shipFrom && (
+                    <Button type="button" size="sm" variant="outline" asChild>
+                      <a
+                        href={postingPlacesUrl(sellerStatus.shipFrom, item.company)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <MapPin className="size-4" /> Onde postar
+                      </a>
+                    </Button>
+                  )}
                   {item.canCancelLabel && item.shipmentId && (
                     <Button
                       type="button"
@@ -342,7 +362,12 @@ export function CreatorShipmentsPanel() {
 
       <PrepareShipmentDialog
         target={target}
-        dceAllowed={dceAllowed}
+        allowedDocumentTypes={sellerStatus?.allowedDocumentTypes ?? []}
+        sender={
+          sellerStatus?.shipFrom
+            ? { document: sellerStatus.shipFrom.document, state: sellerStatus.shipFrom.state }
+            : null
+        }
         onClose={() => setTarget(null)}
         onPrepared={() => {
           setTarget(null);
@@ -353,4 +378,18 @@ export function CreatorShipmentsPanel() {
       />
     </Card>
   );
+}
+
+/**
+ * Google Maps search for posting points of the label's carrier near the
+ * creator's ship-from CEP. The Melhor Envio agencies API only filters by
+ * city/state (no CEP or distance), so a maps search gives a better "near me".
+ */
+function postingPlacesUrl(shipFrom: ShipFromAddress, company: string | null): string {
+  const carrier =
+    !company || /correios/i.test(company) ? "Agência dos Correios" : `Ponto de postagem ${company}`;
+  const cep = shipFrom.postalCode.replace(/\D/g, "");
+  const where = cep.length === 8 ? `${cep.slice(0, 5)}-${cep.slice(5)}` : `${shipFrom.city} ${shipFrom.state}`;
+  const query = `${carrier} perto de ${where}`;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }

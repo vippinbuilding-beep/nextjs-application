@@ -1,8 +1,10 @@
-import { FileText, Package, PlayCircle } from "lucide-react";
+import { Package, type LucideIcon } from "lucide-react";
 import Image from "next/image";
 
 import type { ProductType } from "@vippin/core/models/product";
 import { cn } from "@vippin/ui/lib/utils";
+
+const TYPE_ICONS: Record<ProductType, LucideIcon> = { physical: Package };
 
 interface ProductThumbnailProps {
   type: ProductType;
@@ -16,6 +18,10 @@ interface ProductThumbnailProps {
   sizes?: string;
   /** When set, reserves the correct banner height before the image loads. */
   aspectRatio?: number;
+  /** Main image of the page (LCP): load it first instead of lazily. */
+  priority?: boolean;
+  /** Empty (decorative) by default; the product page passes the title. */
+  alt?: string;
 }
 
 /**
@@ -30,16 +36,18 @@ export function ProductThumbnail({
   rounded = "rounded-xl",
   sizes = "96px",
   aspectRatio,
+  priority = false,
+  alt = "",
 }: ProductThumbnailProps) {
-  const Icon =
-    type === "single_lesson" ? PlayCircle : type === "physical" ? Package : FileText;
+  // Fallback for legacy rows (digital types) still in the database.
+  const Icon = TYPE_ICONS[type] ?? Package;
   const aspectStyle = aspectRatio ? { aspectRatio } : undefined;
 
   if (thumbnailUrl) {
     return (
       <span
         className={cn(
-          "relative block shrink-0 overflow-hidden border-2 border-border bg-secondary",
+          "relative block shrink-0 overflow-hidden border border-border bg-secondary",
           rounded,
           className
         )}
@@ -47,8 +55,9 @@ export function ProductThumbnail({
       >
         <Image
           src={thumbnailUrl}
-          alt=""
+          alt={alt}
           fill
+          priority={priority}
           sizes={sizes}
           className="object-cover"
         />
@@ -59,7 +68,7 @@ export function ProductThumbnail({
   return (
     <span
       className={cn(
-        "flex shrink-0 items-center justify-center border-2 border-border bg-secondary text-secondary-foreground",
+        "flex shrink-0 items-center justify-center border border-border bg-secondary text-secondary-foreground",
         rounded,
         className
       )}

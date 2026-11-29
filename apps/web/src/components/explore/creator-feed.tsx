@@ -93,8 +93,8 @@ export function CreatorFeed({
     return (
       <section className="flex flex-col gap-3">
         <CreatorFeedHeader searching />
-        <div className="flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-border bg-muted/40 px-4 py-8 text-center">
-          <span className="flex size-12 items-center justify-center rounded-xl border-2 border-border bg-background shadow-cartoon-sm">
+        <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border bg-muted/40 px-4 py-8 text-center">
+          <span className="flex size-12 items-center justify-center rounded-xl border border-border bg-background">
             <Users className="text-muted-foreground size-6" />
           </span>
           <p className="text-muted-foreground text-sm font-medium">{emptyLabel}</p>
@@ -130,7 +130,7 @@ export function CreatorFeed({
             <Link
               href={`/@${creator.slug}`}
               draggable={false}
-              className="group flex w-28 flex-col items-center gap-2.5 rounded-2xl border-2 border-border bg-background p-3 shadow-cartoon-sm transition-all hover:-translate-y-1 hover:shadow-cartoon"
+              className="group flex w-28 flex-col items-center gap-2.5 rounded-2xl border border-border bg-background p-3 transition-[color,background-color,border-color,opacity,transform] hover:-translate-y-1"
             >
               <UserAvatar
                 userId={creator.id}
@@ -139,7 +139,7 @@ export function CreatorFeed({
                 avatarUrl={creator.avatarUrl}
                 size="lg"
               />
-              <span className="line-clamp-2 w-full text-center text-xs leading-snug font-bold">
+              <span className="line-clamp-2 w-full text-center text-xs leading-snug font-semibold">
                 {creator.handle}
               </span>
             </Link>
@@ -153,7 +153,7 @@ export function CreatorFeed({
 function CreatorFeedHeader({ searching }: { searching: boolean }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <h2 className="text-sm font-bold uppercase tracking-wide">Criadores</h2>
+      <h2 className="text-sm font-semibold">Criadores</h2>
       <p className="text-muted-foreground text-xs font-medium">
         {searching
           ? "Perfis que batem com a sua busca. Toque para ver a vitrine."

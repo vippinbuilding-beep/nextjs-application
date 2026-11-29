@@ -41,6 +41,11 @@ function mapWriteError(error: { code?: string; message: string }): Error {
       return new Error("Não foi possível gerar um link único. Tente novamente.");
     }
   }
+  if (error.message.includes("profiles_ask_me_requires_payout")) {
+    return new Error(
+      "Complete seus dados para receber (nome, data de nascimento e chave PIX) antes de ligar o Me pergunte."
+    );
+  }
   return new Error(error.message);
 }
 

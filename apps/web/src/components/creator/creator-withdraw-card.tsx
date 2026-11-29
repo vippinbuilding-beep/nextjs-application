@@ -2,6 +2,8 @@
 
 import { Banknote, Loader2 } from "lucide-react";
 import Link from "next/link";
+
+import { PayoutDetailsNotice } from "@/components/creator/payout-details-notice";
 import { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@vippin/ui/button";
@@ -102,7 +104,7 @@ export function CreatorWithdrawCard() {
           </p>
         ) : balance ? (
           <>
-            <p className="text-3xl font-bold tracking-tight">
+            <p className="text-3xl font-semibold tracking-tight">
               {formatBRL(balance.netCents)}
             </p>
             {balance.accruedCents > balance.netCents && (
@@ -127,8 +129,8 @@ export function CreatorWithdrawCard() {
               </p>
             )}
             {(balance.heldCents ?? 0) > 0 && (
-              <div className="rounded-xl border-2 border-dashed border-border bg-muted/40 px-3 py-2 text-sm">
-                <p className="font-bold">
+              <div className="rounded-xl border border-dashed border-border bg-muted/40 px-3 py-2 text-sm">
+                <p className="font-semibold">
                   {formatBRL(balance.heldCents!)} em retenção
                 </p>
                 <p className="text-muted-foreground text-xs">
@@ -142,14 +144,7 @@ export function CreatorWithdrawCard() {
                 </p>
               </div>
             )}
-            {!balance.hasPixKey && (
-              <p className="text-sm font-medium">
-                <Link href="/profile/edit" className="underline">
-                  Cadastre sua chave PIX
-                </Link>{" "}
-                para sacar.
-              </p>
-            )}
+            {!balance.hasPixKey && <PayoutDetailsNotice action="sacar" />}
             {balance.hasPixKey &&
               balance.netCents > 0 &&
               balance.netCents < balance.minWithdrawalCents && (

@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ChevronRight,
   ExternalLink,
   LogOut,
   Menu,
@@ -9,6 +8,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useLayoutEffect, useRef } from "react";
 
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { ContactEmailLink } from "@/components/ui/contact-email-link";
@@ -23,6 +23,7 @@ import {
   isCreatorNavItemActive,
 } from "@/lib/creator-dashboard/navigation";
 import { cn } from "@vippin/ui/lib/utils";
+import { ThemeToggle } from "@vippin/ui/theme-toggle";
 
 interface CreatorSidebarProps {
   className?: string;
@@ -31,6 +32,43 @@ interface CreatorSidebarProps {
 
 export function CreatorSidebar({ className, onNavigate }: CreatorSidebarProps) {
   const pathname = usePathname();
+  const navListRef = useRef<HTMLDivElement>(null);
+  const indicatorRef = useRef<HTMLSpanElement>(null);
+
+  // Posiciona o destaque no item ativo (recorte vertical em variáveis CSS).
+  // A transição só liga depois da primeira posição: no carregamento ele já
+  // nasce no lugar; trocar de página faz ele deslizar.
+  useLayoutEffect(() => {
+    const list = navListRef.current;
+    const indicator = indicatorRef.current;
+    if (!list || !indicator) return;
+    let frame = 0;
+    const update = () => {
+      const active = list.querySelector<HTMLElement>('a[aria-current="page"]');
+      if (!active) {
+        delete list.dataset.indicator;
+        return;
+      }
+      const height = list.offsetHeight;
+      const top = active.offsetTop;
+      indicator.style.height = `${height}px`;
+      indicator.style.setProperty("--nav-top", `${top}px`);
+      indicator.style.setProperty("--nav-bottom", `${Math.max(height - top - active.offsetHeight, 0)}px`);
+      if (list.dataset.indicator !== "ready") {
+        list.dataset.indicator = "ready";
+        frame = requestAnimationFrame(() => {
+          indicator.dataset.animate = "";
+        });
+      }
+    };
+    update();
+    const resize = new ResizeObserver(update);
+    resize.observe(list);
+    return () => {
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+    };
+  }, [pathname]);
   const router = useRouter();
   const { user, signOut } = useAuth();
   const pendingAskMe = useCreatorPendingAskMe(user?.id);
@@ -46,7 +84,7 @@ export function CreatorSidebar({ className, onNavigate }: CreatorSidebarProps) {
 
   return (
     <div className={cn("flex h-full min-h-0 flex-col", className)}>
-      <div className="flex shrink-0 items-center gap-3 border-b-2 border-border px-4 py-4">
+      <div className="flex shrink-0 items-center gap-3 px-4 py-4">
         <UserAvatar
           userId={user!.id}
           name={displayName}
@@ -56,7 +94,7 @@ export function CreatorSidebar({ className, onNavigate }: CreatorSidebarProps) {
           className="shrink-0"
         />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-bold">{displayName}</p>
+          <p className="truncate text-sm font-semibold">{displayName}</p>
           {user?.slug && (
             <p className="text-muted-foreground truncate text-xs font-medium">
               {user.slug}
@@ -66,11 +104,17 @@ export function CreatorSidebar({ className, onNavigate }: CreatorSidebarProps) {
       </div>
 
       <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
-        <div className="flex flex-col gap-5">
+        <div ref={navListRef} className="group/nav relative flex flex-col gap-5">
+          {/* Destaque único que desliza até o item ativo (clip-path com mola). */}
+          <span
+            ref={indicatorRef}
+            aria-hidden
+            className="bg-sidebar-accent pointer-events-none absolute inset-x-0 top-0 opacity-0 group-data-[indicator=ready]/nav:opacity-100 [clip-path:inset(var(--nav-top,0px)_0_var(--nav-bottom,100%)_0_round_0.75rem)] data-[animate]:transition-[clip-path] data-[animate]:duration-[460ms] data-[animate]:ease-spring"
+          />
           {CREATOR_NAV_SECTIONS.map((section) => (
             <div key={section.id} className="flex flex-col gap-1.5">
               {section.label && (
-                <p className="text-muted-foreground px-2 text-[11px] font-bold uppercase tracking-wide">
+                <p className="text-muted-foreground px-3 text-xs font-medium">
                   {section.label}
                 </p>
               )}
@@ -93,11 +137,12 @@ export function CreatorSidebar({ className, onNavigate }: CreatorSidebarProps) {
                         aria-label={
                           showAskMeDot ? askMeAriaLabel : undefined
                         }
+                        aria-current={active ? "page" : undefined}
                         className={cn(
-                          "group relative flex items-center gap-3 rounded-xl border-2 px-3 py-2.5 text-sm font-bold transition-all",
+                          "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors",
                           active
-                            ? "border-border bg-primary text-primary-foreground shadow-cartoon-sm"
-                            : "border-transparent bg-transparent hover:border-border hover:bg-muted/60"
+                            ? "bg-sidebar-accent text-foreground font-semibold group-data-[indicator=ready]/nav:bg-transparent"
+                            : "text-muted-foreground font-medium hover:bg-sidebar-accent/70 hover:text-foreground"
                         )}
                       >
                         <span className="relative shrink-0">
@@ -107,12 +152,9 @@ export function CreatorSidebar({ className, onNavigate }: CreatorSidebarProps) {
                           )}
                         </span>
                         <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                        <ChevronRight
-                          className={cn(
-                            "size-4 shrink-0 opacity-0 transition-opacity group-hover:opacity-60",
-                            active && "opacity-80"
-                          )}
-                        />
+                        {active && (
+                          <span aria-hidden className="bg-aurora size-1.5 shrink-0 rounded-full" />
+                        )}
                       </Link>
                     </li>
                   );
@@ -123,7 +165,11 @@ export function CreatorSidebar({ className, onNavigate }: CreatorSidebarProps) {
         </div>
       </nav>
 
-      <div className="flex shrink-0 flex-col gap-2 border-t-2 border-border px-3 py-4">
+      <div className="flex shrink-0 flex-col gap-2 border-t border-border px-3 py-4">
+        <div className="flex items-center justify-between px-1">
+          <span className="text-sm font-semibold text-muted-foreground">Tema escuro</span>
+          <ThemeToggle />
+        </div>
         {user?.slug && (
           <Button asChild variant="outline" size="sm" className="w-full justify-start">
             <Link href={`/@${user.slug}`} onClick={onNavigate}>
@@ -155,7 +201,7 @@ interface CreatorMobileTopBarProps {
 
 export function CreatorMobileTopBar({ title, onOpenMenu }: CreatorMobileTopBarProps) {
   return (
-    <header className="sticky top-0 z-40 flex items-center gap-3 border-b-2 border-border bg-background/95 px-4 py-3 backdrop-blur-md lg:hidden">
+    <header className="sticky top-0 z-40 flex items-center gap-3 border-b border-border bg-background/95 px-4 py-3 lg:hidden">
       <Button
         type="button"
         size="icon"
@@ -166,11 +212,12 @@ export function CreatorMobileTopBar({ title, onOpenMenu }: CreatorMobileTopBarPr
         <Menu className="size-4" />
       </Button>
       <div className="min-w-0 flex-1">
-        <p className="text-muted-foreground text-xs font-semibold uppercase tracking-wide">
+        <p className="text-muted-foreground text-xs">
           Painel do criador
         </p>
-        <p className="truncate text-sm font-bold">{title}</p>
+        <p className="truncate text-sm font-semibold">{title}</p>
       </div>
+      <ThemeToggle />
       <NotificationBell />
     </header>
   );
@@ -192,8 +239,8 @@ export function CreatorMobileSidebar({ open, onOpenChange }: CreatorMobileSideba
         aria-label="Fechar menu"
         onClick={() => onOpenChange(false)}
       />
-      <aside className="absolute inset-y-0 left-0 flex w-[min(100%,18rem)] flex-col border-r-2 border-border bg-background shadow-cartoon-lg">
-        <div className="flex shrink-0 items-center justify-between border-b-2 border-border px-4 py-3">
+      <aside className="absolute inset-y-0 left-0 flex w-[min(100%,18rem)] flex-col border-r border-border bg-background shadow-elevated-lg">
+        <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
           <SiteLogo size={28} nameClassName="text-base" />
           <Button
             type="button"

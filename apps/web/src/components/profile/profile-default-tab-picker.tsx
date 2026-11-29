@@ -85,10 +85,10 @@ export function ProfileDefaultTabPicker({
               disabled={!enabled || saving}
               onClick={() => void handleSelect(option.value)}
               className={cn(
-                "rounded-xl border-2 border-border px-3 py-2 text-sm font-bold shadow-cartoon-sm transition-all",
+                "rounded-xl border border-border px-3 py-2 text-sm font-semibold transition-[color,background-color,border-color,opacity,transform]",
                 "disabled:cursor-not-allowed disabled:opacity-40",
                 active
-                  ? "bg-primary text-primary-foreground"
+                  ? "bg-secondary text-secondary-foreground"
                   : "bg-background hover:bg-muted"
               )}
             >

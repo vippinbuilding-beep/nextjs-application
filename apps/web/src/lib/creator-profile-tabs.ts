@@ -8,8 +8,7 @@ export const CREATOR_PROFILE_TAB_OPTIONS: {
   value: CreatorProfileTab;
   label: string;
 }[] = [
-  { value: "lessons", label: "Aulas" },
-  { value: "documents", label: "Vips" },
+  { value: "products", label: "Produtos" },
   { value: "links", label: "Links" },
 ];
 
@@ -25,12 +24,10 @@ export function resolveCreatorDefaultTab(
 
 export function getAvailableCreatorTabs(input: {
   hasLinks: boolean;
-  hasLessons: boolean;
-  hasDocuments: boolean;
+  hasProducts: boolean;
 }): CreatorProfileTab[] {
   const tabs: CreatorProfileTab[] = [];
-  if (input.hasLessons) tabs.push("lessons");
-  if (input.hasDocuments) tabs.push("documents");
+  if (input.hasProducts) tabs.push("products");
   if (input.hasLinks) tabs.push("links");
   return tabs;
 }

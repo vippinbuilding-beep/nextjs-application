@@ -62,7 +62,7 @@ export default async function UsuariosPage({
   return (
     <div className="flex flex-col gap-6">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight">Usuários</h1>
+        <h1 className="text-3xl font-semibold tracking-[-0.025em] sm:text-4xl">Usuários</h1>
         <p className="text-muted-foreground text-sm font-medium">
           {result.total.toLocaleString("pt-BR")} usuários no total.
         </p>
@@ -85,7 +85,7 @@ export default async function UsuariosPage({
       </Card>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+        <h2 className="text-sm font-semibold text-muted-foreground">
           Visitas em perfis
         </h2>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -145,12 +145,12 @@ export default async function UsuariosPage({
           name="q"
           defaultValue={query}
           placeholder="Buscar por nome, e-mail ou handle"
-          className="flex-1 rounded-xl border-2 border-border bg-card px-3 py-2 text-sm font-medium"
+          className="flex-1 rounded-xl border border-border bg-card px-3 py-2 text-sm font-medium"
         />
         <select
           name="role"
           defaultValue={role ?? ""}
-          className="rounded-xl border-2 border-border bg-card px-3 py-2 text-sm font-semibold"
+          className="rounded-xl border border-border bg-card px-3 py-2 text-sm font-semibold"
         >
           <option value="">Todos</option>
           <option value="creator">Criadores</option>
@@ -158,7 +158,7 @@ export default async function UsuariosPage({
         </select>
         <button
           type="submit"
-          className="rounded-xl border-2 border-border bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-cartoon-sm"
+          className="rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground transition-transform duration-150 ease-spring active:scale-[.97]"
         >
           Buscar
         </button>
@@ -201,7 +201,7 @@ export default async function UsuariosPage({
           {page > 1 ? (
             <Link
               href={buildPageHref(page - 1)}
-              className="rounded-xl border-2 border-border bg-card px-3 py-1.5 text-sm font-semibold hover:bg-muted"
+              className="rounded-xl border border-border bg-card px-3 py-1.5 text-sm font-semibold hover:bg-muted"
             >
               Anterior
             </Link>
@@ -209,7 +209,7 @@ export default async function UsuariosPage({
           {page < totalPages ? (
             <Link
               href={buildPageHref(page + 1)}
-              className="rounded-xl border-2 border-border bg-card px-3 py-1.5 text-sm font-semibold hover:bg-muted"
+              className="rounded-xl border border-border bg-card px-3 py-1.5 text-sm font-semibold hover:bg-muted"
             >
               Próxima
             </Link>

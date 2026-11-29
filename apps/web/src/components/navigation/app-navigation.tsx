@@ -8,7 +8,7 @@ import { isCreatorShellPath } from "@/lib/creator-dashboard/paths";
 import { isCreator } from "@/lib/user-role";
 
 const APP_HEADER_PATTERN =
-  /^\/(my-products|my-questions|profile(\/|$)|products(\/|$))(\/.*)?$/;
+  /^\/(my-orders|my-questions|profile(\/|$)|products(\/|$))(\/.*)?$/;
 
 const HIDDEN_HEADER_PATTERN = /^\/(login|onboarding)(\/|$)/;
 

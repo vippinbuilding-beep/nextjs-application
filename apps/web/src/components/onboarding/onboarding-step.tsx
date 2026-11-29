@@ -24,11 +24,13 @@ export function OnboardingStep({
   return (
     <Card className="w-full max-w-md">
       <CardHeader>
-        <div className="mb-1 flex items-center gap-2">
-          <span className="rounded-full border-2 border-border bg-primary px-3 py-0.5 text-xs font-bold text-primary-foreground shadow-cartoon-sm">
-            {step} / {totalSteps}
-          </span>
-        </div>
+        {totalSteps > 1 && (
+          <div className="mb-1 flex items-center gap-2">
+            <span className="rounded-full bg-muted px-3 py-0.5 text-xs font-semibold text-primary-foreground shadow-elevated-sm">
+              {step} / {totalSteps}
+            </span>
+          </div>
+        )}
         <CardTitle>{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </CardHeader>

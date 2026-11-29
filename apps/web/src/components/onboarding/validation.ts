@@ -243,6 +243,12 @@ export function validateConsumerName(name: string): string | null {
   return null;
 }
 
+/**
+ * Valida o perfil do criador. Só o nome público é obrigatório; nome legal,
+ * data de nascimento e chave PIX são opcionais aqui (o criador preenche aos
+ * poucos), mas quando preenchidos precisam estar no formato certo. Eles são
+ * exigidos na hora de vender: veja `validateCreatorPayoutDetails`.
+ */
 export function validateCreatorProfileStep(form: OnboardingFormData): string | null {
   const normalizedForm = normalizeOnboardingForm(form);
 
@@ -251,10 +257,6 @@ export function validateCreatorProfileStep(form: OnboardingFormData): string | n
 
   const creatorNameAtSignError = validateNoAtSign(normalizedForm.creatorName);
   if (creatorNameAtSignError) return creatorNameAtSignError;
-
-  if (!isBetween(normalizedForm.name, ONBOARDING_LIMITS.name.min, ONBOARDING_LIMITS.name.max)) {
-    return `O nome precisa ter entre ${ONBOARDING_LIMITS.name.min} e ${ONBOARDING_LIMITS.name.max} caracteres`;
-  }
 
   if (
     !isBetween(
@@ -266,33 +268,48 @@ export function validateCreatorProfileStep(form: OnboardingFormData): string | n
     return `O nome público precisa ter entre ${ONBOARDING_LIMITS.creatorName.min} e ${ONBOARDING_LIMITS.creatorName.max} caracteres`;
   }
 
+  if (
+    normalizedForm.name &&
+    !isBetween(normalizedForm.name, ONBOARDING_LIMITS.name.min, ONBOARDING_LIMITS.name.max)
+  ) {
+    return `O nome precisa ter entre ${ONBOARDING_LIMITS.name.min} e ${ONBOARDING_LIMITS.name.max} caracteres`;
+  }
+
   if (normalizedForm.bio.length > ONBOARDING_LIMITS.bio.max) {
     return `A bio pode ter no máximo ${ONBOARDING_LIMITS.bio.max} caracteres`;
   }
 
-  if (!normalizedForm.birthDate) {
-    return "Selecione sua data de nascimento";
+  if (normalizedForm.birthDate) {
+    const birthDateError = validateBirthDateAge(normalizedForm.birthDate);
+    if (birthDateError) return birthDateError;
   }
 
-  const birthDateError = validateBirthDateAge(normalizedForm.birthDate);
-  if (birthDateError) return birthDateError;
-
-  if (!inferPixKeyType(normalizedForm.pixKey)) {
+  if (normalizedForm.pixKey && !inferPixKeyType(normalizedForm.pixKey)) {
     return "Informe um CPF ou CNPJ válido";
   }
 
   return null;
 }
 
+/**
+ * Dados para receber: obrigatórios só para vender (publicar produto, ligar o
+ * "Me pergunte") e sacar. Retorna a mensagem do primeiro que falta.
+ */
+export function validateCreatorPayoutDetails(
+  form: Pick<OnboardingFormData, "name" | "birthDate" | "pixKey">
+): string | null {
+  if (!form.name.trim()) return "Informe seu nome completo";
+  if (!form.birthDate) return "Informe sua data de nascimento";
+  if (!inferPixKeyType(form.pixKey.trim())) return "Informe sua chave PIX (CPF ou CNPJ)";
+  return null;
+}
+
 /** @deprecated Use validateCreatorProfileStep */
 export const validateProfileStep = validateCreatorProfileStep;
 
+/** Redes sociais são opcionais; as preenchidas precisam ser válidas. */
 export function validateSocialsStep(socials: Partial<UserSocials>): string | null {
   const entries = Object.entries(socials).filter(([, value]) => value?.trim());
-
-  if (entries.length === 0) {
-    return "Preencha pelo menos uma rede social";
-  }
 
   const invalidSocial = entries.find(
     ([key, value]) => normalizeSocialValue(key as keyof UserSocials, value?.trim() ?? "") === null

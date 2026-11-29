@@ -6,6 +6,7 @@ import { useCurrentReturnPath } from "@/hooks/use-current-return-path";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { LoginRolePicker } from "@/components/auth/login-role-picker";
+import { DevSimulatePaymentButton } from "@/components/payments/dev-simulate-payment-button";
 import { Button } from "@vippin/ui/button";
 import {
   Dialog,
@@ -165,10 +166,10 @@ export function AskMeDialog({
       <DialogContent className="max-w-md">
         {phase === "paid" ? (
           <div className="flex flex-col items-center gap-3 py-4 text-center">
-            <span className="flex size-12 items-center justify-center rounded-xl border-2 border-border bg-primary shadow-cartoon-sm">
+            <span className="flex size-12 items-center justify-center rounded-full bg-success text-background">
               <Check className="size-6" />
             </span>
-            <p className="font-bold">Pergunta enviada!</p>
+            <p className="font-semibold">Pergunta enviada!</p>
             <p className="text-muted-foreground text-sm">
               O criador tem até {ASK_ME_LIMITS.responseDeadlineHours}h para responder.
               Acompanhe em Minhas perguntas.
@@ -262,14 +263,14 @@ function AskMeQrPanel({
       <img
         src={imgSrc}
         alt="QR Code PIX"
-        className="mx-auto w-full max-w-56 rounded-xl border-2 border-border bg-white p-2"
+        className="mx-auto w-full max-w-56 rounded-xl border border-border bg-white p-2"
       />
       <div className="flex w-full min-w-0 flex-col gap-2">
         <p className="text-muted-foreground text-xs font-medium">
           Ou copie o código PIX:
         </p>
         <div className="flex w-full min-w-0 items-start gap-2">
-          <code className="min-w-0 flex-1 break-all rounded-xl border-2 border-border bg-muted px-3 py-2 text-left text-[10px] leading-snug sm:text-xs">
+          <code className="min-w-0 flex-1 break-all rounded-xl border border-border bg-muted px-3 py-2 text-left text-[10px] leading-snug sm:text-xs">
             {checkout.brCode}
           </code>
           <Button type="button" variant="outline" size="icon" onClick={onCopy}>
@@ -280,6 +281,7 @@ function AskMeQrPanel({
       <p className="text-muted-foreground flex items-center gap-2 text-sm">
         <Loading /> Aguardando confirmação do pagamento...
       </p>
+      <DevSimulatePaymentButton kind="ask_me" id={checkout.questionId} />
     </div>
   );
 }
@@ -303,10 +305,10 @@ export function AskMeProfileButton({
 
   if (isOwner) {
     return (
-      <Button size="sm" variant="outline" asChild>
+      <Button size="lg" variant="outline" asChild>
         <Link href="/profile/ask-me">
-          <MessageCircleQuestion className="size-4" />
-          Me pergunte
+          <MessageCircleQuestion className="size-5" />
+          Configurar perguntas
         </Link>
       </Button>
     );
@@ -314,9 +316,9 @@ export function AskMeProfileButton({
 
   return (
     <>
-      <Button size="sm" onClick={() => setOpen(true)}>
-        <MessageCircleQuestion className="size-4" />
-        Me pergunte · {formatBRL(priceCents)}
+      <Button size="lg" onClick={() => setOpen(true)}>
+        <MessageCircleQuestion className="size-5" />
+        Fazer uma pergunta por {formatBRL(priceCents)}
       </Button>
       <AskMeDialog
         creatorId={creatorId}

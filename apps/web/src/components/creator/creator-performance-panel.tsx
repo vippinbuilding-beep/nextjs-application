@@ -24,6 +24,7 @@ import {
 } from "@/lib/creator-dashboard/performance-period";
 import { formatBRL } from "@vippin/core/domain/money";
 import { cn } from "@vippin/ui/lib/utils";
+import { RollingNumber } from "@vippin/ui/rolling-number";
 
 function KpiCard({
   label,
@@ -37,12 +38,14 @@ function KpiCard({
   className?: string;
 }) {
   return (
-    <Card className={cn("shadow-cartoon-sm", className)}>
+    <Card className={cn("shadow-elevated-sm", className)}>
       <CardContent className="flex flex-col gap-1 pt-6">
-        <p className="text-muted-foreground text-xs font-semibold uppercase tracking-wide">
+        <p className="text-muted-foreground text-xs font-semibold">
           {label}
         </p>
-        <p className="text-2xl font-bold tracking-tight">{value}</p>
+        <p className="text-2xl font-semibold tracking-tight">
+          <RollingNumber value={value} />
+        </p>
         {hint && (
           <p className="text-muted-foreground text-xs font-medium">{hint}</p>
         )}
@@ -53,9 +56,9 @@ function KpiCard({
 
 function getPeriodDescription(snapshot: CreatorPerformanceSnapshot): string {
   if (snapshot.periodKind === "custom") {
-    return `Resumo consolidado de ${snapshot.periodLabel}: vendas, Me pergunte e adesões gratuitas.`;
+    return `Resumo consolidado de ${snapshot.periodLabel}: vendas e Me pergunte.`;
   }
-  return `Resumo consolidado dos ${snapshot.periodLabel}: vendas, Me pergunte e adesões gratuitas.`;
+  return `Resumo consolidado dos ${snapshot.periodLabel}: vendas e Me pergunte.`;
 }
 
 export function CreatorPerformancePanel() {
@@ -130,7 +133,7 @@ export function CreatorPerformancePanel() {
       <div className="flex flex-col gap-6">
         <CreatorModuleHeader
           title="Desempenho"
-          description="Resumo consolidado de vendas, Me pergunte e adesões gratuitas."
+          description="Resumo consolidado de vendas e Me pergunte."
         >
           <PerformancePeriodPicker
             period={period}
@@ -199,9 +202,9 @@ export function CreatorPerformancePanel() {
           hint={`${summary.askMeAnsweredCount} respondida${summary.askMeAnsweredCount === 1 ? "" : "s"}`}
         />
         <KpiCard
-          label="Adesões gratuitas"
-          value={String(summary.freeClaimsCount)}
-          hint={`Taxa de resposta: ${responseRateLabel}`}
+          label="Taxa de resposta"
+          value={responseRateLabel}
+          hint="Perguntas do Me pergunte respondidas"
         />
       </section>
 
@@ -261,7 +264,7 @@ export function CreatorPerformancePanel() {
                   item.status === "answered"
                     ? "bg-chart-4"
                     : item.status === "awaiting_response"
-                      ? "bg-primary"
+                      ? "bg-chart-1"
                       : item.status === "declined" || item.status === "expired"
                         ? "bg-chart-3"
                         : "bg-muted",
