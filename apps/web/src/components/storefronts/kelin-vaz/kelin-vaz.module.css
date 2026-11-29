@@ -1,30 +1,52 @@
 /*
- * Vitrine da Kelin Vaz: foge de propósito do visual "cartoon" da Vippin e usa
- * a paleta da capa do livro "Uma vida que faz sentido". As cores ficam só aqui,
- * como variáveis, para os componentes não espalharem hex.
+ * Vitrine da Kelin Vaz: paleta da capa do livro "Uma vida que faz sentido",
+ * em versão clara (papel, tinta e vermelho) e escura (o asfalto da estrada da
+ * capa como fundo). As cores ficam só aqui, como variáveis por função, e trocam
+ * com a classe `dark` que o ThemeToggle põe no <html>.
  */
 .root {
   --kv-paper: #f5f2ed;
+  --kv-surface: #ffffff;
   --kv-sand: #ede7df;
   --kv-ink: #1c1c1c;
-  --kv-road: #262626;
   --kv-text: #3d3935;
   --kv-muted: #5a5550;
   --kv-line: #e2dcd3;
-  --kv-field: #cfc6ba;
   --kv-red: #c8452f;
   --kv-red-text: #b53d29;
+  --kv-on-red: #ffffff;
+  --kv-band: #1c1c1c;
+  --kv-on-band: #f5f2ed;
+  --kv-on-band-muted: #d8d2ca;
   --kv-sun: #d9573f;
   --kv-taupe: #8c7461;
-  --kv-slate: #707075;
   --kv-stone: #a9a49c;
-  --kv-on-dark: #d8d2ca;
+  --kv-mountain: #1c1c1c;
+  --kv-shadow: 60 30 20;
 
   min-height: 100svh;
   background: var(--kv-paper);
   color: var(--kv-ink);
   font-family: var(--kv-font-sans), ui-sans-serif, system-ui, sans-serif;
   overflow-x: hidden;
+}
+
+:global(.dark) .root {
+  --kv-paper: #171514;
+  --kv-surface: #211e1c;
+  --kv-sand: #2a2623;
+  --kv-ink: #f2ede6;
+  --kv-text: #d9d2c8;
+  --kv-muted: #a8a097;
+  --kv-line: #36312d;
+  --kv-red: #c8452f;
+  --kv-red-text: #ef7a63;
+  --kv-band: #2a2623;
+  --kv-on-band: #f2ede6;
+  --kv-on-band-muted: #c9c1b6;
+  --kv-stone: #6f6963;
+  --kv-mountain: #0e0d0c;
+  --kv-shadow: 0 0 0;
 }
 
 .serif {
@@ -34,16 +56,15 @@
 
 /* Capa recortada (WebP com fundo transparente): a sombra segue o livro. */
 .cover {
-  filter: drop-shadow(0 30px 40px rgb(60 30 20 / 0.18));
+  filter: drop-shadow(0 30px 40px rgb(var(--kv-shadow) / 0.22));
 }
 
 /*
  * Tela padrão da Vippin (perfil) com as cores da capa: troca os tokens do tema
- * no elemento raiz da página, então LayoutBackground, Card, Button e a aurora
- * mudam juntos sem reescrever o layout. Sempre clara.
+ * no elemento raiz da página, então LayoutBackground, Card, Button, a aurora e
+ * o brilho do cabeçalho mudam juntos sem reescrever o layout.
  */
 .tokens {
-  color-scheme: light;
   --background: #f5f2ed;
   --foreground: #1c1c1c;
   --card: #ffffff;
@@ -65,13 +86,80 @@
   --grid: rgb(28 28 28 / 0.035);
   --shadow-color: 60 30 20;
   --aurora: linear-gradient(120deg, #c8452f, #d9573f, #8c7461);
+  --glow-1: rgb(200 69 47 / 0.16);
+  --glow-2: rgb(217 87 63 / 0.12);
+  --glow-3: rgb(140 116 97 / 0.14);
   color: var(--foreground);
 }
 
+:global(.dark) .tokens {
+  --background: #171514;
+  --foreground: #f2ede6;
+  --card: #211e1c;
+  --card-foreground: #f2ede6;
+  --popover: #262220;
+  --popover-foreground: #f2ede6;
+  --primary: #c8452f;
+  --primary-foreground: #ffffff;
+  --secondary: #f2ede6;
+  --secondary-foreground: #171514;
+  --muted: #2a2623;
+  --muted-foreground: #a8a097;
+  --accent: #2a2623;
+  --accent-foreground: #f2ede6;
+  --link: #ef7a63;
+  --border: #36312d;
+  --input: #7a726a;
+  --ring: #ef7a63;
+  --grid: rgb(255 255 255 / 0.03);
+  --shadow-color: 0 0 0;
+  --glow-1: rgb(200 69 47 / 0.22);
+  --glow-2: rgb(217 87 63 / 0.14);
+  --glow-3: rgb(140 116 97 / 0.16);
+}
+
+/* Cores da ilustração do cabeçalho do perfil (paisagem e ramos da capa). */
+.tokens {
+  --kv-art-sun: #d9573f;
+  --kv-art-red: #c8452f;
+  --kv-art-ink: #2b2827;
+  --kv-art-taupe: #8c7461;
+  --kv-art-slate: #8a8a8f;
+  --kv-art-road: #2b2827;
+  --kv-art-dash: #f5f2ed;
+  --kv-art-stone: #b8b2aa;
+  --kv-art-grain: 0 0 0;
+}
+
+:global(.dark) .tokens {
+  --kv-art-sun: #c8452f;
+  --kv-art-red: #a83a28;
+  --kv-art-ink: #0e0d0c;
+  --kv-art-taupe: #5e4e41;
+  --kv-art-slate: #4a4a4f;
+  --kv-art-road: #0e0d0c;
+  --kv-art-dash: #6f6963;
+  --kv-art-stone: #5a554f;
+  --kv-art-grain: 255 255 255;
+}
+
+/* Tipografia da capa no perfil padrão: nome como o título do livro, bio em itálico. */
+.title {
+  font-family: var(--kv-font-sans), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+.bio {
+  font-family: var(--kv-font-serif), Georgia, serif;
+  font-style: italic;
+}
+
 /*
- * O checkout é o componente real (`PhysicalCheckout`), com os primitivos do
- * @vippin/ui. Aqui só trocamos os tokens dentro dele: vermelho da capa no lugar
- * do amarelo, sem sombras nem o acento aurora.
+ * O checkout embutido é o componente real (`PhysicalCheckoutFlow`) com os
+ * primitivos do @vippin/ui. Aqui só trocamos os tokens dentro dele: vermelho
+ * da capa no lugar do amarelo, cantos retos, sem sombras nem aurora.
  */
 .checkout {
   --background: #ffffff;
@@ -89,16 +177,34 @@
   --accent: #f5f2ed;
   --accent-foreground: #1c1c1c;
   --border: #cfc6ba;
-  --input: #cfc6ba;
+  --input: #8c8278;
   --ring: #c8452f;
   --link: #b53d29;
   --success: #2f7d4f;
   --shadow-color: 30 20 10;
   --radius: 0.125rem;
-
-  /* A vitrine é sempre clara, mesmo com o app no tema escuro. */
-  color-scheme: light;
   color: var(--foreground);
+}
+
+:global(.dark) .checkout {
+  --background: #211e1c;
+  --foreground: #f2ede6;
+  --card: #211e1c;
+  --card-foreground: #f2ede6;
+  --popover: #262220;
+  --popover-foreground: #f2ede6;
+  --secondary: #f2ede6;
+  --secondary-foreground: #171514;
+  --muted: #2a2623;
+  --muted-foreground: #a8a097;
+  --accent: #2a2623;
+  --accent-foreground: #f2ede6;
+  --border: #36312d;
+  --input: #7a726a;
+  --ring: #ef7a63;
+  --link: #ef7a63;
+  --success: #5fbf86;
+  --shadow-color: 0 0 0;
 }
 
 .checkout :global([class*="shadow-"]) {

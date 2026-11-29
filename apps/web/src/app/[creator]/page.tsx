@@ -17,10 +17,13 @@ import { PublicNavBar } from "@/components/navigation/public-nav-bar";
 import { CreatorOwnerToolbar } from "@/components/profile/creator-owner-toolbar";
 import { CreatorPageTabs } from "@/components/profile/creator-page-tabs";
 import { isStorefrontTheme } from "@/components/storefronts";
+import { kelinFontVariables } from "@/components/storefronts/kelin-vaz/kelin-vaz-fonts";
+import { KelinVazHeaderArt } from "@/components/storefronts/kelin-vaz/kelin-vaz-header-art";
 import {
-  KelinVazFooter,
+  kelinBioClassName,
+  kelinTitleClassName,
   kelinTokensClassName,
-} from "@/components/storefronts/kelin-vaz/kelin-vaz-footer";
+} from "@/components/storefronts/kelin-vaz/kelin-vaz-theme";
 import { cn } from "@vippin/ui/lib/utils";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { LayoutBackground } from "@vippin/ui/layout-background";
@@ -144,7 +147,7 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
   return (
     <LayoutBackground
       element="main"
-      className={cn("flex min-h-svh flex-col", kelinTheme && kelinTokensClassName)}
+      className={cn("flex min-h-svh flex-col", kelinTheme && [kelinTokensClassName, kelinFontVariables])}
     >
       <PublicNavBar backFallback="/explore" sticky={false} />
       <VisitTracker scope="creator" targetId={profile.id} disabled={isOwner} />
@@ -163,11 +166,14 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
       <PageShell>
         {isOwner && <CreatorOwnerToolbar />}
 
+        {kelinTheme && <KelinVazHeaderArt />}
+
         <PageHeader
-          glow
+          glow={!kelinTheme}
+          className={cn(kelinTheme && "z-10 -mt-14 px-4 sm:-mt-16 sm:px-8")}
           leading={
-            <span className="bg-aurora w-fit rounded-full p-[3px]">
-              <span className="border-background block rounded-full border-4">
+            <span className="bg-aurora flex w-fit rounded-full p-[3px]">
+              <span className="border-background flex rounded-full border-4">
                 <UserAvatar
                   userId={profile.id}
                   name={handle}
@@ -178,9 +184,11 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
               </span>
             </span>
           }
-          title={handle}
+          title={kelinTheme ? <span className={kelinTitleClassName}>{handle}</span> : handle}
           subtitle={`@${profile.slug}`}
-          description={bio ? <p className="break-words">{bio}</p> : undefined}
+          description={
+            bio ? <p className={cn("break-words", kelinTheme && kelinBioClassName)}>{bio}</p> : undefined
+          }
           actions={
             askMeEnabled || socials.length > 0 ? (
               <div className="flex w-full flex-col gap-4 sm:w-auto sm:items-end">
@@ -236,7 +244,6 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
           defaultTab={preferredDefaultTab}
         />
       </PageShell>
-      {kelinTheme && <KelinVazFooter handle={handle} />}
     </LayoutBackground>
   );
 }
