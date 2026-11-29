@@ -8,9 +8,14 @@ import { formatBRL } from "@vippin/core/domain/money";
 import type { ShippingMode } from "@vippin/core/models/product";
 import { cn } from "@vippin/ui/lib/utils";
 
-import { Branch, KelinMark } from "./kelin-vaz-art";
+import { Branch } from "./kelin-vaz-art";
 import { kelinFontVariables } from "./kelin-vaz-fonts";
-import { KELIN_COVER_SRC } from "./kelin-vaz-profile";
+import {
+  KELIN_COVER_HEIGHT,
+  KELIN_COVER_SRC,
+  KELIN_COVER_WIDTH,
+  KelinVazFooter,
+} from "./kelin-vaz-footer";
 import styles from "./kelin-vaz.module.css";
 
 interface KelinVazProductProps {
@@ -56,9 +61,11 @@ export function KelinVazProduct({
   return (
     <main className={cn(styles.root, kelinFontVariables)}>
       <header className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-4 px-5 py-6 sm:px-8 sm:py-7">
-        <Link href={profileHref} className="flex items-center gap-3 text-[var(--kv-ink)]">
-          <KelinMark className="size-[30px]" />
-          <span className="text-xl font-extrabold tracking-[0.08em] uppercase">{creatorHandle}</span>
+        <Link
+          href={profileHref}
+          className="text-xl font-extrabold tracking-[0.08em] text-[var(--kv-ink)] uppercase"
+        >
+          {creatorHandle}
         </Link>
         <Link
           href={profileHref}
@@ -85,8 +92,8 @@ export function KelinVazProduct({
             <Image
               src={KELIN_COVER_SRC}
               alt={`Capa do livro ${title}, de ${creatorHandle}`}
-              width={1036}
-              height={1518}
+              width={KELIN_COVER_WIDTH}
+              height={KELIN_COVER_HEIGHT}
               priority
               sizes="(max-width: 768px) 62vw, 380px"
               className={cn(styles.cover, "relative h-auto w-[62%] max-w-[380px]")}
@@ -101,10 +108,7 @@ export function KelinVazProduct({
             <p className="text-base font-medium tracking-[0.24em] text-[var(--kv-text)]">
               EQUILÍBRIO, PROPÓSITO E LEVEZA NO CAMINHO
             </p>
-            <p className="text-4xl font-extrabold">
-              {formatBRL(priceCents)}{" "}
-              <span className="text-[15px] font-medium text-[var(--kv-muted)]">no PIX</span>
-            </p>
+            <p className="text-4xl font-extrabold">{formatBRL(priceCents)}</p>
           </div>
 
           {lead && (
@@ -180,7 +184,7 @@ export function KelinVazProduct({
               alt=""
               width={56}
               height={76}
-              className="h-[76px] w-14 object-cover mix-blend-multiply"
+              className="h-[76px] w-14 object-contain"
             />
             <div className="flex min-w-0 flex-col gap-1">
               <h2 className="text-xl font-extrabold tracking-[0.04em] uppercase">Finalizar compra</h2>
@@ -221,15 +225,7 @@ export function KelinVazProduct({
         </aside>
       </div>
 
-      <footer className="bg-[var(--kv-red)] text-white">
-        <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-6 px-5 py-10 sm:px-8">
-          <div className="flex items-center gap-3">
-            <KelinMark className="size-7" outer="#fff" inner="#fff" />
-            <span className="text-xl font-extrabold tracking-[0.08em] uppercase">{creatorHandle}</span>
-          </div>
-          <p className="text-sm tracking-[0.04em]">Pagamento via PIX e entrega pelos Correios</p>
-        </div>
-      </footer>
+      <KelinVazFooter handle={creatorHandle} />
     </main>
   );
 }

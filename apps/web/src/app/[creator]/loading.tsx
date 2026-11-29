@@ -1,5 +1,5 @@
-import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { StorefrontLoading } from "@/components/storefronts/storefront-loading";
 
 export default function Loading() {
-  return <PageSkeleton variant="storefront" />;
+  return <StorefrontLoading variant="profile" />;
 }
