@@ -5,7 +5,7 @@ import { PublicNavBar } from "@/components/navigation/public-nav-bar";
 import { ProductLanding } from "@/components/products/product-landing";
 import { isStorefrontTheme } from "@/components/storefronts";
 import { KelinVazProduct } from "@/components/storefronts/kelin-vaz/kelin-vaz-product";
-import { KELIN_COVER_SRC } from "@/components/storefronts/kelin-vaz/kelin-vaz-profile";
+import { KELIN_COVER_SRC } from "@/components/storefronts/kelin-vaz/kelin-vaz-footer";
 import { VisitTracker } from "@/components/visits/visit-tracker";
 import { JsonLd } from "@/components/seo/json-ld";
 import { productJsonLd } from "@/lib/structured-data";
