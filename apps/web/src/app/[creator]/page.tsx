@@ -6,6 +6,7 @@ import {
   Music2,
   Twitch,
   Twitter,
+  Users,
   Youtube,
 } from "lucide-react";
 import type { Metadata } from "next";
@@ -17,6 +18,7 @@ import { PublicNavBar } from "@/components/navigation/public-nav-bar";
 import { CreatorOwnerToolbar } from "@/components/profile/creator-owner-toolbar";
 import { CreatorPageTabs } from "@/components/profile/creator-page-tabs";
 import { UserAvatar } from "@/components/ui/user-avatar";
+import { Button } from "@vippin/ui/button";
 import { LayoutBackground } from "@vippin/ui/layout-background";
 import { PageHeader, PageShell } from "@vippin/ui/page-shell";
 import type { ProductType } from "@vippin/core/models/product";
@@ -28,6 +30,7 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { creatorProfileJsonLd } from "@/lib/structured-data";
 import {
   getActiveCreatorProducts,
+  getCreatorMemberArea,
   getPublicProfile,
   getRequestSupabase,
   getRequestUser,
@@ -93,8 +96,9 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
   if (!profile) notFound();
 
   // Produtos (já carregados pelo generateMetadata) e links em paralelo.
-  const [products, { data: linkRows }] = await Promise.all([
+  const [products, memberArea, { data: linkRows }] = await Promise.all([
     getActiveCreatorProducts(profile.id),
+    getCreatorMemberArea(profile.id),
     supabase
       .from("profile_links")
       .select("id, creator_id, title, url, image_path, image_mime, sort_order, created_at, updated_at")
@@ -123,6 +127,8 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
     askMeEnabled,
     profile.ask_me_price_cents
   );
+
+  const hasMemberArea = memberArea?.status === "active";
 
   const socials = Object.entries(
     (profile.socials as Record<string, string> | null) ?? {}
@@ -174,8 +180,16 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
           subtitle={`@${profile.slug}`}
           description={bio ? <p className="break-words">{bio}</p> : undefined}
           actions={
-            askMeEnabled || socials.length > 0 ? (
+            askMeEnabled || hasMemberArea || socials.length > 0 ? (
               <div className="flex w-full flex-col gap-4 sm:w-auto sm:items-end">
+                {hasMemberArea && (
+                  <Button asChild variant="outline" size="lg">
+                    <Link href={`/@${profile.slug}/membros`}>
+                      <Users className="size-4" />
+                      Área de membros
+                    </Link>
+                  </Button>
+                )}
                 {askMeEnabled && (
                   <AskMeProfileButton
                     creatorId={profile.id}
