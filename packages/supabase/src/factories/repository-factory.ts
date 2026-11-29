@@ -1,7 +1,6 @@
 import type { CreatorRepository } from "@vippin/core/repositories/creator-repository";
 import type { AskMeQuestionRepository } from "@vippin/core/repositories/ask-me-repository";
 import type { AuthRepository } from "@vippin/core/repositories/auth-repository";
-import type { MemberAreaRepository } from "@vippin/core/repositories/member-area-repository";
 import type { NotificationRepository } from "@vippin/core/repositories/notification-repository";
 import type { ProfileLinkRepository } from "@vippin/core/repositories/profile-link-repository";
 import type { ProductProgressRepository } from "@vippin/core/repositories/product-progress-repository";
@@ -12,7 +11,6 @@ import { SupabaseAskMeQuestionRepository } from "../infrastructure/supabase/supa
 import { SupabaseAuthRepository } from "../infrastructure/supabase/supabase-auth-repository";
 import { SupabaseCreatorRepository } from "../infrastructure/supabase/supabase-creator-repository";
 import { supabase } from "../client/client";
-import { SupabaseMemberAreaRepository } from "../infrastructure/supabase/supabase-member-area-repository";
 import { SupabaseNotificationRepository } from "../infrastructure/supabase/supabase-notification-repository";
 import { SupabaseProfileLinkRepository } from "../infrastructure/supabase/supabase-profile-link-repository";
 import { SupabaseProductProgressRepository } from "../infrastructure/supabase/supabase-product-progress-repository";
@@ -42,5 +40,3 @@ export const notificationRepository: NotificationRepository =
   new SupabaseNotificationRepository();
 export const sellerTermsRepository: SellerTermsRepository =
   new SupabaseSellerTermsRepository(supabase);
-export const memberAreaRepository: MemberAreaRepository =
-  new SupabaseMemberAreaRepository();

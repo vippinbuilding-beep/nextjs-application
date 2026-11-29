@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, Compass, LogOut, MessageCircleQuestion, Pencil, ShoppingBag, Sparkles, Users } from "lucide-react";
+import { ChevronRight, Compass, LogOut, MessageCircleQuestion, Pencil, ShoppingBag, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -26,12 +26,6 @@ const MENU_OPTIONS = [
     icon: ShoppingBag,
     title: "Meus pedidos",
     description: "O que você comprou, com rastreio da entrega.",
-  },
-  {
-    href: "/my-memberships",
-    icon: Users,
-    title: "Minhas áreas de membros",
-    description: "As comunidades de que você participa.",
   },
   {
     href: "/my-questions",

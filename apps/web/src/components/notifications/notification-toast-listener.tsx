@@ -6,7 +6,6 @@ import { useAuth } from "@/components/providers/auth-provider";
 import type { AppNotification } from "@vippin/core/models/notification";
 import { getNotificationTone } from "@/lib/notifications/appearance";
 import { subscribeToNotificationInserts } from "@/lib/notifications/realtime";
-import { playSaleSound } from "@/lib/notifications/sale-sound";
 import { toast } from "@/lib/toast";
 import { notificationRepository } from "@vippin/supabase/factories/repository-factory";
 
@@ -21,7 +20,6 @@ function showNotificationToast(notification: AppNotification): void {
     href: notification.href,
     notificationTone: getNotificationTone(notification.type),
   });
-  void playSaleSound(notification);
 }
 
 /**

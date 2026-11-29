@@ -9,7 +9,6 @@ import {
   ShoppingBag,
   Truck,
   User,
-  Users,
   type LucideIcon,
 } from "lucide-react";
 
@@ -56,11 +55,6 @@ export const CREATOR_NAV_SECTIONS: CreatorNavSection[] = [
         badgeKey: "pendingAskMe",
       },
       {
-        href: "/painel/membros",
-        label: "Área de membros",
-        icon: Users,
-      },
-      {
         href: "/profile/links",
         label: "Links",
         icon: Link2,
@@ -95,11 +89,6 @@ export const CREATOR_NAV_SECTIONS: CreatorNavSection[] = [
         href: "/my-orders",
         label: "Meus pedidos",
         icon: ShoppingBag,
-      },
-      {
-        href: "/my-memberships",
-        label: "Minhas áreas",
-        icon: Users,
       },
       {
         href: "/explore",

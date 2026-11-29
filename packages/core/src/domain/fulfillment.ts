@@ -190,49 +190,6 @@ export function releaseAfterDelivery(deliveredAt: Date, config: EscrowConfig): D
   return addDays(deliveredAt, config.disputeBufferDays);
 }
 
-/** Soma dias úteis (seg–sex), sem contar feriados. */
-export function addBusinessDays(date: Date, days: number): Date {
-  const result = new Date(date.getTime());
-  let added = 0;
-  while (added < days) {
-    result.setTime(result.getTime() + DAY_MS);
-    const weekday = result.getUTCDay();
-    if (weekday !== 0 && weekday !== 6) added += 1;
-  }
-  return result;
-}
-
-/**
- * Previsão de entrega para o comprador: o prazo da transportadora (dias úteis)
- * contado da postagem. Antes de postar, conta do prazo-limite de postagem (ou de
- * preparo), então é o pior caso ("até").
- */
-export function estimatedDeliveryAt(input: {
-  status: FulfillmentStatus;
-  deliveryDays: number | null | undefined;
-  postedAt?: Date | null;
-  postDeadlineAt?: Date | null;
-  prepareDeadlineAt?: Date | null;
-}): Date | null {
-  if (!input.deliveryDays || input.deliveryDays <= 0) return null;
-  let base: Date | null | undefined = null;
-  switch (input.status) {
-    case "awaiting_shipment":
-      base = input.prepareDeadlineAt;
-      break;
-    case "label_ready":
-      base = input.postDeadlineAt ?? input.prepareDeadlineAt;
-      break;
-    case "posted":
-    case "in_transit":
-      base = input.postedAt ?? input.postDeadlineAt;
-      break;
-    default:
-      return null;
-  }
-  return base ? addBusinessDays(base, input.deliveryDays) : null;
-}
-
 /** pt-BR labels for UI. */
 export const FULFILLMENT_LABELS: Record<FulfillmentStatus, string> = {
   none: "—",

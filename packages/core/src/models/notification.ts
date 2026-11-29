@@ -24,9 +24,7 @@ export type NotificationType =
   | "shipment_problem"
   | "order_released"
   | "order_refunded"
-  | "order_return_requested"
-  /** Para os donos da Vippin (admin_users): toda venda da plataforma. */
-  | "platform_sale";
+  | "order_return_requested";
 
 export interface AppNotification {
   id: string;

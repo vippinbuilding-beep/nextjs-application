@@ -10,7 +10,6 @@ const FINANCIAL_SUCCESS_TYPES = new Set<NotificationType>([
   "ask_me_new_question",
   "physical_sale",
   "order_released",
-  "platform_sale",
 ]);
 
 /** Visual tone for in-app notification surfaces (bell list + toast). */

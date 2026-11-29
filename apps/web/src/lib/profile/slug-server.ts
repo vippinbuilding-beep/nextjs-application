@@ -28,12 +28,6 @@ export async function claimProfileSlug(
   }
 }
 
-/**
- * Product slugs that would collide with static routes under `/@{slug}/...`
- * (área de membros). Mirrors the `products_slug_not_reserved` CHECK.
- */
-const RESERVED_PRODUCT_SLUGS = new Set(["membros", "eventos"]);
-
 /** Mirrors `private.claim_product_slug` — server-only, uses service role. */
 export async function claimProductSlug(
   userId: string,
@@ -45,12 +39,6 @@ export async function claimProductSlug(
   let suffix = 1;
 
   while (true) {
-    if (RESERVED_PRODUCT_SLUGS.has(candidate)) {
-      suffix += 1;
-      candidate = slugWithNumericSuffix(base, suffix);
-      continue;
-    }
-
     const { count, error } = await admin
       .from("products")
       .select("id", { count: "exact", head: true })
