@@ -17,6 +17,20 @@ function formatDate(date: Date): string {
   }).format(date);
 }
 
+/** "04/12 às 10:57" (Brasília): usado nos lembretes, em que a hora importa. */
+function formatDateTime(date: Date): string {
+  const parts = new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "America/Sao_Paulo",
+  }).formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("day")}/${get("month")} às ${get("hour")}:${get("minute")}`;
+}
+
 /**
  * Creates a notification at most once per (user, type, order). Webhooks and
  * crons repeat; this keeps the inbox clean without extra state.
@@ -99,8 +113,8 @@ export async function notifyShipmentDeadlineSoon(
     title: kind === "prepare" ? "Prepare o envio" : "Poste o pacote",
     body:
       kind === "prepare"
-        ? `O prazo para preparar o envio de "${title}" termina ${deadline ? `em ${formatDate(deadline)}` : "em breve"}. Depois disso o comprador é reembolsado.`
-        : `A etiqueta de "${title}" vence ${deadline ? `em ${formatDate(deadline)}` : "em breve"}. Poste o pacote para não perder a venda.`,
+        ? `O prazo para preparar o envio de "${title}" termina ${deadline ? `em ${formatDateTime(deadline)}` : "em breve"}. Depois disso o comprador é reembolsado.`
+        : `A etiqueta de "${title}" vence ${deadline ? `em ${formatDateTime(deadline)}` : "em breve"}. Poste o pacote para não perder a venda.`,
     href: CREATOR_SHIPMENTS_PATH,
   });
 }

@@ -8,6 +8,7 @@ import {
 } from "@vippin/supabase/infrastructure/supabase/supabase-ask-me-repository";
 import { ASK_ME_LIMITS } from "@vippin/core/domain/ask-me";
 import {
+  notifyAskMeDeadlineSoon,
   notifyAskMeNewQuestion,
   notifyAskMePaymentConfirmed,
   notifyAskMeExpiredToCreator,
@@ -194,6 +195,57 @@ export async function runAskMeExpirations(): Promise<AskMeExpirationsSummary> {
   }
 
   return summary;
+}
+
+/**
+ * Janela do lembrete. O cron roda uma vez por dia: com 48h, a primeira rodada
+ * que pega a pergunta ainda deixa pelo menos ~24h para responder.
+ */
+const ASK_ME_REMINDER_WINDOW_MS = 48 * 60 * 60 * 1000;
+const ASK_ME_REMINDER_BATCH = 200;
+
+export interface AskMeRemindersSummary {
+  candidates: number;
+}
+
+/** Cron: lembra o criador (app + e-mail) das perguntas pagas perto de vencer. */
+export async function runAskMeDeadlineReminders(now = new Date()): Promise<AskMeRemindersSummary> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from("ask_me_questions")
+    .select("id, creator_id, asker_id, amount_cents, response_deadline_at")
+    .eq("status", "awaiting_response")
+    .gt("response_deadline_at", now.toISOString())
+    .lte("response_deadline_at", new Date(now.getTime() + ASK_ME_REMINDER_WINDOW_MS).toISOString())
+    .limit(ASK_ME_REMINDER_BATCH);
+  if (error) throw new Error(error.message);
+
+  const rows = (data ?? []) as {
+    id: string;
+    creator_id: string;
+    asker_id: string;
+    amount_cents: number;
+    response_deadline_at: string;
+  }[];
+  if (rows.length === 0) return { candidates: 0 };
+
+  const { data: askers } = await admin
+    .from("profiles")
+    .select("id, name, display_name, consumer_name")
+    .in("id", [...new Set(rows.map((r) => r.asker_id))]);
+  const askerById = new Map((askers ?? []).map((a) => [a.id as string, a]));
+
+  for (const row of rows) {
+    const asker = askerById.get(row.asker_id);
+    await notifyAskMeDeadlineSoon({
+      creatorId: row.creator_id,
+      questionId: row.id,
+      askerName: asker?.consumer_name ?? asker?.name ?? asker?.display_name ?? "Alguém",
+      amountCents: row.amount_cents,
+      deadline: new Date(row.response_deadline_at),
+    });
+  }
+  return { candidates: rows.length };
 }
 
 export { ASK_ME_LIMITS };

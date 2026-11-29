@@ -3,6 +3,7 @@ import "server-only";
 import type { NotificationType } from "@vippin/core/models/notification";
 import { formatBRL } from "@vippin/core/domain/money";
 import { ABACATEPAY_PIX_SEND_FEE_CENTS } from "@/lib/payments/platform-fee";
+import { sendNotificationEmail } from "@/lib/email/notification-emails";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 
 export interface CreateNotificationInput {
@@ -14,21 +15,42 @@ export interface CreateNotificationInput {
   metadata?: Record<string, unknown>;
 }
 
+/**
+ * Grava a notificação in-app e, para os tipos importantes (lista em
+ * `EMAIL_RULES`, lib/email/notification-emails.ts), manda o e-mail pela Resend.
+ * O e-mail nunca lança nem bloqueia a notificação.
+ */
 export async function createNotification(
   input: CreateNotificationInput
 ): Promise<void> {
   const admin = createSupabaseAdminClient();
-  const { error } = await admin.from("notifications").insert({
-    user_id: input.userId,
+  const metadata = input.metadata ?? {};
+  const { data, error } = await admin
+    .from("notifications")
+    .insert({
+      user_id: input.userId,
+      type: input.type,
+      title: input.title,
+      body: input.body,
+      href: input.href ?? null,
+      metadata,
+    })
+    .select("id")
+    .single();
+  if (error) {
+    console.error("[notifications] failed to create:", error.message);
+    return;
+  }
+
+  await sendNotificationEmail({
+    notificationId: (data as { id: string }).id,
+    userId: input.userId,
     type: input.type,
     title: input.title,
     body: input.body,
-    href: input.href ?? null,
-    metadata: input.metadata ?? {},
+    href: input.href,
+    metadata,
   });
-  if (error) {
-    console.error("[notifications] failed to create:", error.message);
-  }
 }
 
 export function productPublicPath(
@@ -118,6 +140,50 @@ export async function notifyAskMeExpiredToCreator(input: {
     type: "ask_me_expired",
     title: "Prazo do Me pergunte esgotado",
     body: `A pergunta de ${input.askerName} (${formatBRL(input.amountCents)}) expirou sem resposta. O valor foi estornado automaticamente.`,
+    href: "/profile/ask-me",
+    metadata: { questionId: input.questionId },
+  });
+}
+
+/**
+ * Lembrete único ao criador: a pergunta paga vence em breve e, sem resposta,
+ * o valor volta para quem perguntou. Chamado pelo cron diário.
+ */
+export async function notifyAskMeDeadlineSoon(input: {
+  creatorId: string;
+  questionId: string;
+  askerName: string;
+  amountCents: number;
+  deadline: Date;
+}): Promise<void> {
+  // O cron pode rodar de novo dentro da janela: um lembrete por pergunta.
+  const admin = createSupabaseAdminClient();
+  const { count } = await admin
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", input.creatorId)
+    .eq("type", "ask_me_deadline_soon")
+    .eq("metadata->>questionId", input.questionId);
+  if ((count ?? 0) > 0) return;
+
+  const when = new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "America/Sao_Paulo",
+  }).formatToParts(input.deadline);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    when.find((p) => p.type === type)?.value ?? "";
+
+  await createNotification({
+    userId: input.creatorId,
+    type: "ask_me_deadline_soon",
+    title: "Pergunta esperando resposta",
+    body:
+      `A pergunta de ${input.askerName} (${formatBRL(input.amountCents)}) vence em ` +
+      `${part("day")}/${part("month")} às ${part("hour")}:${part("minute")}. ` +
+      "Se não for respondida até lá, o valor é estornado.",
     href: "/profile/ask-me",
     metadata: { questionId: input.questionId },
   });
