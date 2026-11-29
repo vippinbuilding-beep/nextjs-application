@@ -17,7 +17,11 @@ import { PublicNavBar } from "@/components/navigation/public-nav-bar";
 import { CreatorOwnerToolbar } from "@/components/profile/creator-owner-toolbar";
 import { CreatorPageTabs } from "@/components/profile/creator-page-tabs";
 import { isStorefrontTheme } from "@/components/storefronts";
-import { KelinVazProfile } from "@/components/storefronts/kelin-vaz/kelin-vaz-profile";
+import {
+  KelinVazFooter,
+  kelinTokensClassName,
+} from "@/components/storefronts/kelin-vaz/kelin-vaz-footer";
+import { cn } from "@vippin/ui/lib/utils";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { LayoutBackground } from "@vippin/ui/layout-background";
 import { PageHeader, PageShell } from "@vippin/ui/page-shell";
@@ -130,35 +134,7 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
     (profile.socials as Record<string, string> | null) ?? {}
   ).filter(([key, value]) => value && SOCIAL_ICONS[key]);
 
-  if (isStorefrontTheme(profile.storefront_theme)) {
-    return (
-      <>
-        <VisitTracker scope="creator" targetId={profile.id} disabled={isOwner} />
-        <KelinVazProfile
-          profileId={profile.id}
-          slug={profile.slug}
-          handle={handle}
-          bio={bio}
-          avatarPath={profile.avatar_path}
-          avatarUrl={profile.avatar_url}
-          socials={socials.map(([key, url]) => ({
-            key,
-            url,
-            label: SOCIAL_LABELS[key] ?? key,
-            Icon: SOCIAL_ICONS[key] ?? Globe,
-          }))}
-          products={products.map((product) => ({
-            id: product.id,
-            title: product.title,
-            slug: product.slug,
-            priceCents: product.price_cents ?? 0,
-            type: product.type,
-          }))}
-          isOwner={isOwner}
-        />
-      </>
-    );
-  }
+  const kelinTheme = isStorefrontTheme(profile.storefront_theme);
 
   const preferredDefaultTab =
     profile.profile_default_tab && isCreatorProfileTab(profile.profile_default_tab)
@@ -168,7 +144,7 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
   return (
     <LayoutBackground
       element="main"
-      className="flex min-h-svh flex-col"
+      className={cn("flex min-h-svh flex-col", kelinTheme && kelinTokensClassName)}
     >
       <PublicNavBar backFallback="/explore" sticky={false} />
       <VisitTracker scope="creator" targetId={profile.id} disabled={isOwner} />
@@ -260,6 +236,7 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
           defaultTab={preferredDefaultTab}
         />
       </PageShell>
+      {kelinTheme && <KelinVazFooter handle={handle} />}
     </LayoutBackground>
   );
 }
