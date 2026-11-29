@@ -17,8 +17,9 @@ additional_redirect_urls = ["http://localhost:3000/**"]
 
 [auth.external.google]
 enabled = true
-client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
-secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+# Segredos da branch: `supabase secrets set` não aceita nomes começando com SUPABASE_
+client_id = "env(GOOGLE_CLIENT_ID)"
+secret = "env(GOOGLE_CLIENT_SECRET)"
 # Vazio = usa o callback do próprio projeto/branch (https://<ref>.supabase.co/auth/v1/callback)
 redirect_uri = ""
 skip_nonce_check = false
