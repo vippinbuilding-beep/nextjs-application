@@ -1,17 +1,22 @@
 import type { AppNotification, NotificationType } from "@vippin/core/models/notification";
 
 /**
- * Som tocado quando o criador vende com a plataforma aberta.
+ * Som tocado quando o criador vende (ou, para os donos, quando a plataforma
+ * vende) com a Vippin aberta.
  * Troque o arquivo em `apps/web/public/sounds/sale.mp3` (ou este caminho).
  */
 export const SALE_SOUND_SRC = "/sounds/sale.mp3";
 const SALE_SOUND_VOLUME = 0.6;
 
-/** Notificações que, para o criador, significam "você vendeu". */
+/**
+ * Notificações que significam "vendeu": para o criador, a venda dele; para os
+ * donos da Vippin (`platform_sale`, ver `owner-sales.ts`), qualquer venda.
+ */
 const SALE_NOTIFICATION_TYPES = new Set<NotificationType>([
   "product_sale",
   "physical_sale",
   "ask_me_new_question",
+  "platform_sale",
 ]);
 
 /** Venda mais antiga que isso (ex.: reaparecendo ao voltar para a aba) não toca. */

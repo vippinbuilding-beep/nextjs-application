@@ -13,6 +13,7 @@ import {
   notifyAskMeExpiredToCreator,
   notifyAskMeRefunded,
 } from "@/lib/notifications/dispatch";
+import { notifyOwnersOfAskMeSale } from "@/lib/notifications/owner-sales";
 import { pixSendGrossCents } from "@/lib/payments/split";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import { getPaymentGateway } from "@vippin/supabase/factories/payment-factory";
@@ -47,7 +48,7 @@ export async function finalizeAskMeQuestion(
 
   const paid = await repo.transitionToAwaitingResponse(questionId);
   if (paid) {
-    await sendAskMePaidNotifications(paid);
+    await Promise.all([sendAskMePaidNotifications(paid), notifyOwnersOfAskMeSale(paid)]);
   }
   return paid ?? repo.getById(questionId);
 }
