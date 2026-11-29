@@ -39,10 +39,16 @@ export function CreatorProductsPanel() {
     }
   }, []);
 
+  // Carrega uma vez ao entrar na tela. Depende só do id (e do papel), não do
+  // objeto `user`: o Supabase reemite o usuário a cada refresh de token e a
+  // cada volta de foco da aba, e isso refazia a consulta sem parar. Depois de
+  // criar/editar, o formulário volta para /painel/produtos e a tela monta de novo.
+  const userId = user?.id;
+  const canSell = user ? isCreator(user) : false;
   useEffect(() => {
-    if (!user?.id || !isCreator(user)) return;
-    void loadProducts(user.id);
-  }, [user, loadProducts]);
+    if (!userId || !canSell) return;
+    void loadProducts(userId);
+  }, [userId, canSell, loadProducts]);
 
   if (loading || !user) {
     return <ScreenLoading />;
