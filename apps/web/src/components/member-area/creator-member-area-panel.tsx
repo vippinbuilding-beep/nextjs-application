@@ -1,15 +1,17 @@
 "use client";
 
-import { ExternalLink, Users } from "lucide-react";
+import { ExternalLink, MessagesSquare, Users } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import { CommunityChannelsEditor } from "@/components/community/community-channels-editor";
 import { CreatorModuleHeader } from "@/components/creator/creator-module-header";
 import { MemberAreaForm } from "@/components/member-area/member-area-form";
 import { MemberAreaMembers } from "@/components/member-area/member-area-members";
 import { MemberPlansEditor } from "@/components/member-area/member-plans-editor";
 import { useAuth } from "@/components/providers/auth-provider";
 import { toast } from "@/lib/toast";
+import { communityPath } from "@vippin/core/domain/community";
 import { memberAreaPublicPath } from "@vippin/core/domain/member-area";
 import type { MemberArea, MemberPlan } from "@vippin/core/models/member-area";
 import { memberAreaRepository } from "@vippin/supabase/factories/repository-factory";
@@ -122,6 +124,14 @@ export function CreatorMemberAreaPanel() {
       >
         {area && (
           <div className="flex flex-wrap gap-2">
+            {user.slug && (
+              <Button asChild variant="outline">
+                <Link href={communityPath(user.slug)}>
+                  <MessagesSquare className="size-4" />
+                  Abrir comunidade
+                </Link>
+              </Button>
+            )}
             {isPublished && user.slug && (
               <Button asChild variant="outline">
                 <Link href={memberAreaPublicPath(user.slug)}>
@@ -158,6 +168,7 @@ export function CreatorMemberAreaPanel() {
             plans={plans}
             onChange={() => loadPlans(area.id)}
           />
+          <CommunityChannelsEditor areaId={area.id} plans={plans} />
           <MemberAreaMembers plans={plans} />
         </>
       )}

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { MemberAreaCover } from "@/components/member-area/member-area-cover";
-import { memberAreaPublicPath } from "@vippin/core/domain/member-area";
+import { communityPath } from "@vippin/core/domain/community";
 import type { MyMembership } from "@vippin/core/models/member-area";
 import { memberAreaRepository } from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
@@ -73,7 +73,7 @@ export function MyMembershipsList({ userId }: MyMembershipsListProps) {
     <ul className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
       {items.map((item) => {
         const href = item.area.creatorSlug
-          ? memberAreaPublicPath(item.area.creatorSlug)
+          ? communityPath(item.area.creatorSlug)
           : null;
         const content = (
           <>

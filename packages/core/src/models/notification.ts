@@ -24,7 +24,10 @@ export type NotificationType =
   | "shipment_problem"
   | "order_released"
   | "order_refunded"
-  | "order_return_requested";
+  | "order_return_requested"
+  | "community_mention"
+  | "community_reply"
+  | "community_announcement";
 
 export interface AppNotification {
   id: string;

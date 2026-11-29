@@ -25,7 +25,7 @@ export class MemberAreaApiError extends Error {
 }
 
 const MEMBERSHIP_COLUMNS =
-  "id, area_id, plan_id, user_id, status, active_until, source, added_by, canceled_at, created_at, updated_at";
+  "id, area_id, plan_id, user_id, status, active_until, source, added_by, canceled_at, muted_until, created_at, updated_at";
 
 type MembershipRow = {
   id: string;
@@ -37,6 +37,7 @@ type MembershipRow = {
   source: string;
   added_by: string | null;
   canceled_at: string | null;
+  muted_until: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -104,6 +105,7 @@ function toMemberJson(
     source: row.source as MemberAreaMemberJson["source"],
     addedBy: row.added_by ?? undefined,
     canceledAt: row.canceled_at,
+    mutedUntil: row.muted_until,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     planName,
@@ -323,6 +325,39 @@ export async function changeAreaMemberPlan(
     .update({ plan_id: planId })
     .eq("id", membershipId);
   if (error) throw new MemberAreaApiError(error.message, 500);
+}
+
+/** Silencia (não publica na comunidade até `until`) ou tira o silêncio (null). */
+export async function setAreaMemberMute(
+  area: OwnedArea,
+  membershipId: string,
+  until: Date | null
+): Promise<void> {
+  const admin = createSupabaseAdminClient();
+  await requireMembershipOfArea(admin, area.id, membershipId);
+
+  const { error } = await admin
+    .from("memberships")
+    .update({ muted_until: until ? until.toISOString() : null })
+    .eq("id", membershipId);
+  if (error) throw new MemberAreaApiError(error.message, 500);
+}
+
+/** Membership de um usuário na área (para a moderação a partir de um post). */
+export async function findAreaMembershipIdByUser(
+  area: OwnedArea,
+  userId: string
+): Promise<string> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from("memberships")
+    .select("id")
+    .eq("area_id", area.id)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new MemberAreaApiError(error.message, 500);
+  if (!data) throw new MemberAreaApiError("Membro não encontrado.", 404);
+  return data.id as string;
 }
 
 export function memberAreaErrorResponse(error: unknown): Response {

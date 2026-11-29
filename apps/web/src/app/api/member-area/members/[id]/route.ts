@@ -6,6 +6,7 @@ import {
   reactivateAreaMember,
   removeAreaMember,
   requireOwnedArea,
+  setAreaMemberMute,
 } from "@/lib/member-area/members-server";
 
 export const runtime = "nodejs";
@@ -16,9 +17,13 @@ type Params = { params: Promise<{ id: string }> };
 interface PatchBody {
   planId?: unknown;
   reactivate?: unknown;
+  mutedUntil?: unknown;
 }
 
-/** Troca o plano de um membro ou devolve o acesso (`reactivate: true`). */
+/**
+ * Troca o plano de um membro, devolve o acesso (`reactivate: true`) ou muda o
+ * silêncio na comunidade (`mutedUntil`: data ISO, ou null para desfazer).
+ */
 export async function PATCH(request: NextRequest, { params }: Params) {
   const { id } = await params;
 
@@ -28,6 +33,21 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   } catch {
     return Response.json({ error: "Requisição inválida." }, { status: 400 });
   }
+  if ("mutedUntil" in body) {
+    const until =
+      typeof body.mutedUntil === "string" ? new Date(body.mutedUntil) : null;
+    if (body.mutedUntil !== null && (!until || Number.isNaN(until.getTime()))) {
+      return Response.json({ error: "Data inválida." }, { status: 400 });
+    }
+    try {
+      const area = await requireOwnedArea();
+      await setAreaMemberMute(area, id, until);
+      return Response.json({ ok: true });
+    } catch (error) {
+      return memberAreaErrorResponse(error);
+    }
+  }
+
   const planId = typeof body.planId === "string" && body.planId ? body.planId : undefined;
   const reactivate = body.reactivate === true;
   if (!reactivate && !planId) {
