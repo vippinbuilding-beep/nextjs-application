@@ -3,6 +3,7 @@ import "server-only";
 import type { NotificationType } from "@vippin/core/models/notification";
 import { formatBRL } from "@vippin/core/domain/money";
 import { ABACATEPAY_PIX_SEND_FEE_CENTS } from "@/lib/payments/platform-fee";
+import { sendNotificationEmail } from "@/lib/email/notification-emails";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 
 export interface CreateNotificationInput {
@@ -14,21 +15,42 @@ export interface CreateNotificationInput {
   metadata?: Record<string, unknown>;
 }
 
+/**
+ * Grava a notificação in-app e, para os tipos importantes (lista em
+ * `EMAIL_RULES`, lib/email/notification-emails.ts), manda o e-mail pela Resend.
+ * O e-mail nunca lança nem bloqueia a notificação.
+ */
 export async function createNotification(
   input: CreateNotificationInput
 ): Promise<void> {
   const admin = createSupabaseAdminClient();
-  const { error } = await admin.from("notifications").insert({
-    user_id: input.userId,
+  const metadata = input.metadata ?? {};
+  const { data, error } = await admin
+    .from("notifications")
+    .insert({
+      user_id: input.userId,
+      type: input.type,
+      title: input.title,
+      body: input.body,
+      href: input.href ?? null,
+      metadata,
+    })
+    .select("id")
+    .single();
+  if (error) {
+    console.error("[notifications] failed to create:", error.message);
+    return;
+  }
+
+  await sendNotificationEmail({
+    notificationId: (data as { id: string }).id,
+    userId: input.userId,
     type: input.type,
     title: input.title,
     body: input.body,
-    href: input.href ?? null,
-    metadata: input.metadata ?? {},
+    href: input.href,
+    metadata,
   });
-  if (error) {
-    console.error("[notifications] failed to create:", error.message);
-  }
 }
 
 export function productPublicPath(
