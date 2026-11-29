@@ -14,10 +14,11 @@
 -- Estoque começa em 0 (produto aparece como esgotado) até a autora informar a
 -- quantidade real no painel do produto.
 --
--- Pré-requisito do cadastro do livro: o perfil dela precisa ter nome legal,
--- data de nascimento e chave PIX (trigger products_require_payout_details).
--- Sem isso a migration liga só o tema e avisa; depois de completar o perfil,
--- rode o bloco `do $$ … $$` de novo (é idempotente).
+-- Pré-requisitos do cadastro do livro: o perfil dela precisa ter nome legal,
+-- data de nascimento e chave PIX (trigger products_require_payout_details) e
+-- ela precisa ter aceitado os Termos do vendedor (require_seller_terms_for_physical).
+-- Sem isso a migration liga só o tema e avisa; depois, rode o bloco
+-- `do $$ … $$` de novo (é idempotente).
 
 alter table public.profiles
   add column if not exists storefront_theme text;
@@ -82,6 +83,18 @@ begin
   -- ainda não tem nome legal, data de nascimento e chave PIX.
   if not public.creator_has_payout_details(v_creator_id) then
     raise notice 'kelin-vaz: perfil sem dados para receber (nome, nascimento, chave PIX); livro não cadastrado.';
+    return;
+  end if;
+
+  -- O trigger require_seller_terms_for_physical (20261129) recusa produto
+  -- físico ativo de quem não aceitou a versão atual dos Termos do vendedor.
+  -- O aceite é dela (registro legal), então aqui só esperamos por ele.
+  if not exists (
+    select 1 from public.seller_terms_acceptances sta
+     where sta.user_id = v_creator_id
+       and sta.terms_version = public.current_seller_terms_version()
+  ) then
+    raise notice 'kelin-vaz: Termos do vendedor ainda não aceitos; livro não cadastrado.';
     return;
   end if;
 
