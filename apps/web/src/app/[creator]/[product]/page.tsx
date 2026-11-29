@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 
 import { PublicNavBar } from "@/components/navigation/public-nav-bar";
 import { ProductLanding } from "@/components/products/product-landing";
+import { isStorefrontTheme } from "@/components/storefronts";
+import { KelinVazProduct } from "@/components/storefronts/kelin-vaz/kelin-vaz-product";
+import { KELIN_COVER_SRC } from "@/components/storefronts/kelin-vaz/kelin-vaz-profile";
 import { VisitTracker } from "@/components/visits/visit-tracker";
 import { JsonLd } from "@/components/seo/json-ld";
 import { productJsonLd } from "@/lib/structured-data";
@@ -90,6 +93,41 @@ export default async function ProductPage({ params }: ProductPageProps) {
     thumbnailWidth: row.thumbnail_width,
     thumbnailHeight: row.thumbnail_height,
   });
+
+  if (isStorefrontTheme(profile.storefront_theme)) {
+    return (
+      <>
+        <VisitTracker scope="product" targetId={row.id} disabled={isOwner} />
+        <JsonLd
+          data={productJsonLd({
+            name: row.title,
+            description: row.description,
+            priceCents: row.price_cents ?? 0,
+            imageUrl: toAbsoluteUrl(KELIN_COVER_SRC),
+            creatorName: profile.creator_name ?? profile.slug,
+            creatorSlug: profile.slug,
+            productSlug: row.slug,
+            inStock: (row.stock ?? 0) > 0 && available,
+          })}
+        />
+        <KelinVazProduct
+          productId={row.id}
+          title={row.title}
+          description={row.description}
+          priceCents={row.price_cents ?? 0}
+          weightGrams={row.weight_grams ?? null}
+          shippingMode={row.shipping_mode === "free" ? "free" : "buyer_pays"}
+          inStock={(row.stock ?? 0) > 0}
+          available={available}
+          seller={seller}
+          creatorSlug={profile.slug}
+          creatorHandle={profile.creator_name ?? profile.slug}
+          isAuthenticated={Boolean(user)}
+          isOwner={isOwner}
+        />
+      </>
+    );
+  }
 
   // Everyone (owner included) sees the sales page; buyers track their orders
   // in "Meus pedidos".

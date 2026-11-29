@@ -12,7 +12,7 @@ import { createSupabaseServerClient } from "@vippin/supabase/client/server";
  */
 
 const PROFILE_COLUMNS =
-  "id, creator_name, name, slug, socials, avatar_path, avatar_url, ask_me_enabled, ask_me_price_cents, bio, profile_default_tab";
+  "id, creator_name, name, slug, socials, avatar_path, avatar_url, ask_me_enabled, ask_me_price_cents, bio, profile_default_tab, storefront_theme";
 
 const STOREFRONT_PRODUCT_COLUMNS =
   "id, type, title, description, price_cents, slug, thumbnail_path, thumbnail_width, thumbnail_height, media_width, media_height";
