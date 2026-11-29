@@ -18,10 +18,7 @@ import { PublicNavBar } from "@/components/navigation/public-nav-bar";
 import { CreatorOwnerToolbar } from "@/components/profile/creator-owner-toolbar";
 import { CreatorPageTabs } from "@/components/profile/creator-page-tabs";
 import { isStorefrontTheme } from "@/components/storefronts";
-import {
-  KelinVazFooter,
-  kelinTokensClassName,
-} from "@/components/storefronts/kelin-vaz/kelin-vaz-footer";
+import { kelinTokensClassName } from "@/components/storefronts/kelin-vaz/kelin-vaz-theme";
 import { cn } from "@vippin/ui/lib/utils";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { Button } from "@vippin/ui/button";
@@ -172,8 +169,8 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
         <PageHeader
           glow
           leading={
-            <span className="bg-aurora w-fit rounded-full p-[3px]">
-              <span className="border-background block rounded-full border-4">
+            <span className="bg-aurora flex w-fit rounded-full p-[3px]">
+              <span className="border-background flex rounded-full border-4">
                 <UserAvatar
                   userId={profile.id}
                   name={handle}
@@ -250,7 +247,6 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
           defaultTab={preferredDefaultTab}
         />
       </PageShell>
-      {kelinTheme && <KelinVazFooter handle={handle} />}
     </LayoutBackground>
   );
 }

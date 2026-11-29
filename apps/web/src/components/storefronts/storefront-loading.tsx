@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 
 import { STOREFRONT_THEME_BY_SLUG } from ".";
-import { kelinTokensClassName } from "./kelin-vaz/kelin-vaz-footer";
+import { kelinTokensClassName } from "./kelin-vaz/kelin-vaz-theme";
 import { KelinVazSkeleton } from "./kelin-vaz/kelin-vaz-skeleton";
 
 /**
