@@ -101,8 +101,8 @@ export async function refundAskMeQuestion(
   const now = new Date();
   const refundReason =
     reason === "declined"
-      ? "Pergunta recusada pelo criador — Me Pergunte Vippin"
-      : "Prazo de 72h expirado — Me Pergunte Vippin";
+      ? "Pergunta recusada pelo criador - Me Pergunte Vippin"
+      : "Prazo de 72h expirado - Me Pergunte Vippin";
 
   try {
     let refundId: string;
@@ -129,7 +129,7 @@ export async function refundAskMeQuestion(
       const transfer = await gateway.sendPix({
         amountCents: pixSendGrossCents(question.amountCents),
         externalId: `ask-me-refund-${questionId}`,
-        description: "Estorno Me Pergunte — Vippin",
+        description: "Estorno Me Pergunte - Vippin",
         pixKey: legacy.refundPixKey,
         pixKeyType: legacy.refundPixKeyType.toUpperCase() as PixKeyType,
       });

@@ -134,7 +134,7 @@ export async function POST(
   try {
     const charge = await gateway.createPixCharge({
       amountCents: split.amountCents,
-      description: "Me Pergunte — Vippin",
+      description: "Me Pergunte - Vippin",
       expiresInSeconds: CHARGE_TTL_SECONDS,
       metadata: { askMeQuestionId: question.id },
     });
