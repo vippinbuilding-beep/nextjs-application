@@ -18,7 +18,7 @@ import { CreatorOwnerToolbar } from "@/components/profile/creator-owner-toolbar"
 import { CreatorPageTabs } from "@/components/profile/creator-page-tabs";
 import { isStorefrontTheme } from "@/components/storefronts";
 import { kelinFontVariables } from "@/components/storefronts/kelin-vaz/kelin-vaz-fonts";
-import { KelinVazHeaderArt } from "@/components/storefronts/kelin-vaz/kelin-vaz-header-art";
+import { KelinVazScatteredArt } from "@/components/storefronts/kelin-vaz/kelin-vaz-scattered-art";
 import {
   kelinBioClassName,
   kelinTitleClassName,
@@ -163,14 +163,12 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
           sameAs: socials.map(([, url]) => url).filter((url) => /^https?:\/\//.test(url)),
         })}
       />
-      <PageShell>
+      {kelinTheme && <KelinVazScatteredArt />}
+      <PageShell className={cn(kelinTheme && "pb-36 sm:pb-52")}>
         {isOwner && <CreatorOwnerToolbar />}
-
-        {kelinTheme && <KelinVazHeaderArt />}
 
         <PageHeader
           glow={!kelinTheme}
-          className={cn(kelinTheme && "z-10 -mt-14 px-4 sm:-mt-16 sm:px-8")}
           leading={
             <span className="bg-aurora flex w-fit rounded-full p-[3px]">
               <span className="border-background flex rounded-full border-4">
