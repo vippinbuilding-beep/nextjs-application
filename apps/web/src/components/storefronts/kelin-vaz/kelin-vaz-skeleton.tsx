@@ -28,8 +28,8 @@ export function KelinVazSkeleton({ handle = "Kelin Vaz" }: { handle?: string }) 
         <Block className="h-4 w-32" />
       </header>
 
-        <div className="mx-auto flex max-w-[1240px] flex-wrap items-start gap-12 px-5 pt-2 pb-24 sm:px-8">
-          <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-10">
+        <div className="mx-auto flex max-w-[1240px] flex-col gap-12 px-5 pt-2 pb-24 sm:px-8 lg:flex-row lg:items-start">
+          <div className="flex min-w-0 flex-col gap-10 lg:flex-[999_1_560px]">
             <Block className="min-h-[420px] sm:min-h-[520px]" />
             <div className="flex flex-col gap-4">
               <Block className="h-3 w-48 bg-[var(--kv-red)] opacity-40" />
@@ -38,7 +38,7 @@ export function KelinVazSkeleton({ handle = "Kelin Vaz" }: { handle?: string }) 
               <Block className="h-9 w-40" />
             </div>
           </div>
-          <div className="flex min-w-0 flex-[1_1_380px] flex-col gap-5 rounded-[4px] border border-t-[6px] border-[var(--kv-line)] border-t-[var(--kv-red)] bg-[var(--kv-surface)] p-6 sm:p-7">
+          <div className="flex min-w-0 flex-col gap-5 lg:flex-[1_1_380px] rounded-[4px] border border-t-[6px] border-[var(--kv-line)] border-t-[var(--kv-red)] bg-[var(--kv-surface)] p-6 sm:p-7">
             <Block className="h-[104px]" />
             <Block className="h-4 w-1/3" />
             <Block className="h-12" />

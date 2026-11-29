@@ -9,9 +9,13 @@ import type { ShippingMode } from "@vippin/core/models/product";
 import { cn } from "@vippin/ui/lib/utils";
 
 import { Branch } from "./kelin-vaz-art";
+import { KelinVazBuyButton } from "./kelin-vaz-buy-button";
 import { kelinFontVariables } from "./kelin-vaz-fonts";
 import { KELIN_COVER_HEIGHT, KELIN_COVER_SRC, KELIN_COVER_WIDTH } from "./kelin-vaz-theme";
 import styles from "./kelin-vaz.module.css";
+
+/** Âncora do checkout, alvo do "Comprar" ao lado do preço no celular. */
+const CHECKOUT_ID = "finalizar-compra";
 
 interface KelinVazProductProps {
   productId: string;
@@ -52,6 +56,7 @@ export function KelinVazProduct({
 }: KelinVazProductProps) {
   const profileHref = `/@${creatorSlug}`;
   const [lead, ...rest] = (description ?? "").split(/\n{2,}/);
+  const canBuy = !isOwner && inStock && available;
 
   return (
     <main className={cn(styles.root, kelinFontVariables)}>
@@ -70,8 +75,8 @@ export function KelinVazProduct({
         </Link>
       </header>
 
-      <div className="mx-auto flex max-w-[1240px] flex-wrap items-start gap-12 px-5 pt-2 pb-24 sm:px-8">
-        <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-12">
+      <div className="mx-auto flex max-w-[1240px] flex-col gap-12 px-5 pt-2 pb-24 sm:px-8 lg:flex-row lg:items-start">
+        <div className="flex min-w-0 flex-col gap-12 lg:flex-[999_1_560px]">
           <div className="relative flex min-h-[420px] items-center justify-center overflow-hidden rounded-[4px] bg-[var(--kv-sand)] px-6 pt-14 pb-10 sm:min-h-[520px]">
             <svg
               viewBox="0 0 600 560"
@@ -103,7 +108,10 @@ export function KelinVazProduct({
             <p className="text-base font-medium tracking-[0.24em] text-[var(--kv-text)]">
               EQUILÍBRIO, PROPÓSITO E LEVEZA NO CAMINHO
             </p>
-            <p className="text-4xl font-extrabold">{formatBRL(priceCents)}</p>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <p className="text-4xl font-extrabold">{formatBRL(priceCents)}</p>
+              {canBuy && <KelinVazBuyButton targetId={CHECKOUT_ID} />}
+            </div>
           </div>
 
           {lead && (
@@ -170,8 +178,10 @@ export function KelinVazProduct({
         </div>
 
         <aside
+          id={CHECKOUT_ID}
+          tabIndex={-1}
           aria-label="Checkout"
-          className="flex min-w-0 flex-[1_1_380px] flex-col gap-6 rounded-[4px] border border-t-[6px] border-[var(--kv-line)] border-t-[var(--kv-red)] bg-[var(--kv-surface)] p-6 shadow-[0_24px_48px_-28px_rgb(var(--kv-shadow)/0.35)] sm:p-7 lg:sticky lg:top-6"
+          className="flex min-w-0 scroll-mt-4 flex-col focus:outline-none lg:flex-[1_1_380px] gap-6 rounded-[4px] border border-t-[6px] border-[var(--kv-line)] border-t-[var(--kv-red)] bg-[var(--kv-surface)] p-6 shadow-[0_24px_48px_-28px_rgb(var(--kv-shadow)/0.35)] sm:p-7 lg:sticky lg:top-6"
         >
           <div className="flex items-center gap-3.5 rounded-[4px] bg-[var(--kv-paper)] p-3.5">
             <Image

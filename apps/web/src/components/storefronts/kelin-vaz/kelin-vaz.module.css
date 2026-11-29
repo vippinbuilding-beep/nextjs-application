@@ -118,7 +118,7 @@
   --glow-3: rgb(140 116 97 / 0.16);
 }
 
-/* Cores da ilustração do cabeçalho do perfil (paisagem e ramos da capa). */
+/* Cores dos elementos da capa espalhados pelo perfil (sol, montanhas, ramos). */
 .tokens {
   --kv-art-sun: #d9573f;
   --kv-art-red: #c8452f;
