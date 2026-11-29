@@ -3,7 +3,7 @@ import { Branch } from "./kelin-vaz-art";
 type Mountain = { points: string; fill: string; grain?: boolean };
 
 // Montanhas da capa no pé da página: um trio à esquerda (tinta e vermelho) e
-// outro à direita (taupe e ardósia), com a estrada subindo entre eles. Cores de
+// outro à direita (taupe e ardósia). Cores de
 // --kv-art-* (claro/escuro) em `.tokens` do módulo CSS.
 const LEFT_MOUNTAINS: Mountain[] = [
   { points: "-40,200 40,110 120,200", fill: "var(--kv-art-ink)" },
@@ -16,8 +16,10 @@ const RIGHT_MOUNTAINS: Mountain[] = [
   { points: "320,200 380,125 440,200", fill: "var(--kv-art-taupe)" },
 ];
 
-// Caixa do <svg> de um ramo (base em 0,0 crescendo para cima, ~150 de altura).
-const BRANCH_VIEWBOX = "-50 -175 110 185";
+// Caixa do <svg> de cada ramo já girado (base em 0,0 crescendo para cima), com
+// folga para o traço: as folhas ficam inteiras, sem corte nas bordas do <svg>.
+const BRANCH_LEFT_VIEWBOX = "-6 -162 116 168"; // rotate(24)
+const BRANCH_RIGHT_VIEWBOX = "-50 -192 64 198"; // rotate(-16)
 
 function Mountains({ items, grainId }: { items: Mountain[]; grainId: string }) {
   return (
@@ -40,8 +42,8 @@ function Mountains({ items, grainId }: { items: Mountain[]; grainId: string }) {
 
 /**
  * Elementos da capa espalhados pelo perfil da Kelin (no lugar da antiga faixa):
- * o sol no alto à direita, ramos de folhas saindo das bordas e as montanhas com
- * a estrada no pé da página. Fica atrás do conteúdo (-z-10 dentro do `isolate`
+ * o sol no alto à direita, dois ramos de folhas inteiros nas margens e as
+ * montanhas no pé da página. Fica atrás do conteúdo (-z-10 dentro do `isolate`
  * do LayoutBackground) e só nas margens, para não passar sob texto. Estático.
  */
 export function KelinVazScatteredArt() {
@@ -66,49 +68,24 @@ export function KelinVazScatteredArt() {
 
       {/* Ramo cinza no alto à esquerda, como no topo da capa (só com margem livre). */}
       <svg
-        viewBox={BRANCH_VIEWBOX}
-        className="absolute top-40 -left-10 hidden h-60 xl:block 2xl:left-[3%]"
+        viewBox={BRANCH_LEFT_VIEWBOX}
+        className="absolute top-40 left-4 hidden h-52 xl:block 2xl:left-[3%]"
       >
         <Branch transform="rotate(24)" stroke="var(--kv-art-stone)" strokeWidth={2} />
       </svg>
 
       {/* Ramo vermelho na borda direita, no meio da página. */}
       <svg
-        viewBox={BRANCH_VIEWBOX}
-        className="absolute top-[48%] -right-16 h-52 sm:-right-8 sm:h-72 xl:right-[2%]"
+        viewBox={BRANCH_RIGHT_VIEWBOX}
+        className="absolute top-[48%] right-2 h-44 sm:right-4 sm:h-64 xl:right-[2%]"
       >
         <Branch transform="rotate(-16)" stroke="var(--kv-art-red)" strokeWidth={1.8} />
       </svg>
 
-      {/* Ramo de tinta preenchido, mais abaixo à esquerda (só com margem livre). */}
-      <svg
-        viewBox={BRANCH_VIEWBOX}
-        className="absolute top-[64%] -left-10 hidden h-56 xl:block 2xl:left-[3%]"
-      >
-        <Branch
-          transform="rotate(12)"
-          stroke="var(--kv-art-ink)"
-          fill="var(--kv-art-ink)"
-          strokeWidth={1.6}
-        />
-      </svg>
-
-      {/* Montanhas e a estrada no pé da página. */}
+      {/* Montanhas no pé da página. */}
       <div className="absolute inset-x-0 bottom-0 flex h-24 items-end justify-between sm:h-36">
         <svg viewBox="0 0 340 200" preserveAspectRatio="xMinYMax meet" className="h-full">
           <Mountains items={LEFT_MOUNTAINS} grainId="kv-grain-left" />
-        </svg>
-        <svg viewBox="0 0 220 200" preserveAspectRatio="xMidYMax meet" className="hidden h-full md:block">
-          <polygon points="100,20 120,20 220,200 0,200" fill="var(--kv-art-road)" />
-          <line
-            x1="110"
-            y1="26"
-            x2="110"
-            y2="200"
-            stroke="var(--kv-art-dash)"
-            strokeWidth="3"
-            strokeDasharray="10 9"
-          />
         </svg>
         <svg viewBox="0 0 440 200" preserveAspectRatio="xMaxYMax meet" className="h-full">
           <Mountains items={RIGHT_MOUNTAINS} grainId="kv-grain-right" />
