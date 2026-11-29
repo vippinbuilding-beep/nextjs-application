@@ -1,6 +1,6 @@
 import "server-only";
 
-import { FULFILLMENT_LABELS } from "@vippin/core/domain/fulfillment";
+import { estimatedDeliveryAt, FULFILLMENT_LABELS } from "@vippin/core/domain/fulfillment";
 import { carrierTrackingUrl } from "@vippin/core/domain/shipping";
 import {
   canRequestReturn,
@@ -42,6 +42,9 @@ export interface PhysicalOrderView {
   paidAt: string | null;
   prepareDeadlineAt: string | null;
   postDeadlineAt: string | null;
+  postedAt: string | null;
+  /** Previsão de entrega (pior caso antes da postagem); null depois de entregue. */
+  estimatedDeliveryAt: string | null;
   deliveredAt: string | null;
   error: string | null;
   canPrepare: boolean;
@@ -151,6 +154,15 @@ async function buildViews(orders: Order[], audience: "creator" | "buyer"): Promi
       paidAt: order.paidAt?.toISOString() ?? null,
       prepareDeadlineAt: order.prepareDeadlineAt?.toISOString() ?? null,
       postDeadlineAt: order.postDeadlineAt?.toISOString() ?? null,
+      postedAt: shipment?.postedAt?.toISOString() ?? null,
+      estimatedDeliveryAt:
+        estimatedDeliveryAt({
+          status,
+          deliveryDays: order.shippingQuote?.deliveryDays,
+          postedAt: shipment?.postedAt,
+          postDeadlineAt: order.postDeadlineAt,
+          prepareDeadlineAt: order.prepareDeadlineAt,
+        })?.toISOString() ?? null,
       deliveredAt: shipment?.deliveredAt?.toISOString() ?? null,
       error: audience === "creator" ? (shipment?.error ?? null) : null,
       canPrepare:
