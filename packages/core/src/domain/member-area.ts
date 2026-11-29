@@ -1,0 +1,100 @@
+import type { Membership } from "../models/member-area";
+
+/**
+ * Limites da área de membros. Espelham as CHECK constraints de
+ * `20261205_member_areas.sql`, `20261206_member_plans.sql` e
+ * `20261207_memberships.sql` (o banco é a garantia; aqui é só UX).
+ * Valores provisórios até a decisão D7 da issue #25.
+ */
+export const MEMBER_AREA_LIMITS = {
+  name: { min: 2, max: 80 },
+  descriptionMax: 2000,
+  rulesMax: 4000,
+  coverMaxBytes: 5 * 1024 * 1024,
+} as const;
+
+export const MEMBER_PLAN_LIMITS = {
+  maxActivePlans: 5,
+  name: { min: 2, max: 60 },
+  benefitsMax: 2000,
+  priceMinCents: 500,
+  priceMaxCents: 100_000,
+} as const;
+
+export const MEMBER_AREA_COVER_ACCEPT = "image/png,image/jpeg,image/webp,image/gif";
+
+/** Caminho público da área no perfil do criador. */
+export function memberAreaPublicPath(creatorSlug: string): string {
+  return `/@${creatorSlug}/membros`;
+}
+
+/**
+ * Mesma regra de `private.has_membership_access` (sem o filtro de plano):
+ * status `ativa` e `active_until` nulo ou no futuro.
+ */
+export function isMembershipActive(
+  membership: Pick<Membership, "status" | "activeUntil">,
+  now: Date = new Date()
+): boolean {
+  if (membership.status !== "ativa") return false;
+  if (!membership.activeUntil) return true;
+  return membership.activeUntil.getTime() > now.getTime();
+}
+
+export function validateMemberAreaName(name: string): string | null {
+  const length = name.trim().length;
+  if (length < MEMBER_AREA_LIMITS.name.min) {
+    return `O nome precisa ter pelo menos ${MEMBER_AREA_LIMITS.name.min} caracteres.`;
+  }
+  if (length > MEMBER_AREA_LIMITS.name.max) {
+    return `O nome pode ter no máximo ${MEMBER_AREA_LIMITS.name.max} caracteres.`;
+  }
+  return null;
+}
+
+export function validateMemberPlanName(name: string): string | null {
+  const length = name.trim().length;
+  if (length < MEMBER_PLAN_LIMITS.name.min) {
+    return `O nome do plano precisa ter pelo menos ${MEMBER_PLAN_LIMITS.name.min} caracteres.`;
+  }
+  if (length > MEMBER_PLAN_LIMITS.name.max) {
+    return `O nome do plano pode ter no máximo ${MEMBER_PLAN_LIMITS.name.max} caracteres.`;
+  }
+  return null;
+}
+
+export function validateMemberPlanPrice(priceCents: number): string | null {
+  if (
+    !Number.isInteger(priceCents) ||
+    priceCents < MEMBER_PLAN_LIMITS.priceMinCents ||
+    priceCents > MEMBER_PLAN_LIMITS.priceMaxCents
+  ) {
+    return "Informe um preço mensal entre R$ 5,00 e R$ 1.000,00.";
+  }
+  return null;
+}
+
+export type MemberIdentifier =
+  | { kind: "email"; value: string }
+  | { kind: "slug"; value: string };
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Interpreta o campo "e-mail ou @" do painel. `@fulano` (ou `fulano`) vira
+ * slug; algo com `@` no meio vira e-mail. Retorna null se for inválido.
+ */
+export function parseMemberIdentifier(input: string): MemberIdentifier | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+
+  if (EMAIL_PATTERN.test(trimmed)) {
+    return { kind: "email", value: trimmed.toLowerCase() };
+  }
+
+  const slug = trimmed.replace(/^@/, "").toLowerCase();
+  if (/^[a-z0-9][a-z0-9._-]{0,59}$/.test(slug)) {
+    return { kind: "slug", value: slug };
+  }
+  return null;
+}
