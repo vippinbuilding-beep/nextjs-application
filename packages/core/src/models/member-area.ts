@@ -41,6 +41,8 @@ export interface Membership {
   source: MembershipSource;
   addedBy?: string;
   canceledAt?: Date;
+  /** Silenciado na comunidade até esta data (não publica). */
+  mutedUntil?: Date;
   createdAt: Date;
   updatedAt: Date;
 }

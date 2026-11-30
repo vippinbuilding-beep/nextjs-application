@@ -48,6 +48,8 @@ export interface MemberAreaRepository {
   removeMember(membershipId: string): Promise<void>;
   /** Devolve o acesso a quem foi removido. */
   reactivateMember(membershipId: string): Promise<void>;
+  /** Silencia na comunidade até a data (null tira o silêncio). */
+  setMemberMute(membershipId: string, until: Date | null): Promise<void>;
   changeMemberPlan(membershipId: string, planId: string): Promise<void>;
 
   /** Áreas de que o usuário participa (só memberships com acesso valendo). */

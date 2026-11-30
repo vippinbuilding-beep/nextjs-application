@@ -11,6 +11,11 @@
 
 begin;
 
+-- Projetos novos do Supabase não dão permissão de tabela a anon/authenticated
+-- por padrão. Aqui damos as permissões antigas só dentro desta transação (o
+-- ROLLBACK desfaz), para testar a RLS em qualquer projeto.
+grant select, insert, update, delete on all tables in schema public to anon, authenticated, service_role;
+
 -- ── Dados de teste (como postgres, sem RLS) ─────────────────────────────────
 
 insert into auth.users (id, email) values

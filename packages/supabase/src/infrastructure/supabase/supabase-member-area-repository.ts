@@ -57,6 +57,7 @@ export type MembershipRow = {
   source: string;
   added_by: string | null;
   canceled_at: string | null;
+  muted_until?: string | null;
   created_at: string | null;
   updated_at: string | null;
 };
@@ -258,6 +259,15 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
     }
   }
 
+  async setMemberMute(membershipId: string, until: Date | null): Promise<void> {
+    const response = await fetch(`/api/member-area/members/${membershipId}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mutedUntil: until ? until.toISOString() : null }),
+    });
+    if (!response.ok) throw await readApiError(response, "Não foi possível mudar o silêncio.");
+  }
+
   async changeMemberPlan(membershipId: string, planId: string): Promise<void> {
     const response = await fetch(`/api/member-area/members/${membershipId}`, {
       method: "PATCH",
@@ -337,10 +347,11 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
 /** Formato JSON das rotas `/api/member-area/members` (datas como string). */
 export type MemberAreaMemberJson = Omit<
   MemberAreaMember,
-  "activeUntil" | "canceledAt" | "createdAt" | "updatedAt"
+  "activeUntil" | "canceledAt" | "mutedUntil" | "createdAt" | "updatedAt"
 > & {
   activeUntil: string | null;
   canceledAt: string | null;
+  mutedUntil: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -350,6 +361,7 @@ function fromMemberJson(json: MemberAreaMemberJson): MemberAreaMember {
     ...json,
     activeUntil: json.activeUntil ? new Date(json.activeUntil) : undefined,
     canceledAt: json.canceledAt ? new Date(json.canceledAt) : undefined,
+    mutedUntil: json.mutedUntil ? new Date(json.mutedUntil) : undefined,
     createdAt: new Date(json.createdAt),
     updatedAt: new Date(json.updatedAt),
   };
@@ -395,6 +407,7 @@ export function toMembership(row: MembershipRow): Membership {
     source: row.source as MembershipSource,
     addedBy: row.added_by ?? undefined,
     canceledAt: row.canceled_at ? new Date(row.canceled_at) : undefined,
+    mutedUntil: row.muted_until ? new Date(row.muted_until) : undefined,
     createdAt: row.created_at ? new Date(row.created_at) : new Date(),
     updatedAt: row.updated_at ? new Date(row.updated_at) : new Date(),
   };

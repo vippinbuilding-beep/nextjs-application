@@ -2,8 +2,8 @@ import type { Membership } from "../models/member-area";
 
 /**
  * Limites da área de membros. Espelham as CHECK constraints de
- * `20261205_member_areas.sql`, `20261206_member_plans.sql` e
- * `20261207_memberships.sql` (o banco é a garantia; aqui é só UX).
+ * `20261207_member_areas.sql`, `20261208_member_plans.sql` e
+ * `20261209_memberships.sql` (o banco é a garantia; aqui é só UX).
  * Valores provisórios até a decisão D7 da issue #25.
  */
 export const MEMBER_AREA_LIMITS = {
