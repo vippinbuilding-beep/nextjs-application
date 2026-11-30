@@ -1,0 +1,38 @@
+# Supabase config (CLI local + Branching via integração GitHub).
+#
+# Como funciona com Branching:
+# - Branches de preview/develop recebem este arquivo a cada push.
+# - Produção (main) IGNORA as configs de Auth daqui ("Deploy to production" só
+#   aplica migrations, Edge Functions e buckets declarados). A URL Configuration
+#   da main continua sendo a do painel.
+# - Os blocos [remotes.<nome>] sobrescrevem a config base só para aquela branch.
+
+project_id = "vippin-systems"
+
+# ── Base: local (`supabase start`) e branches de preview efêmeras ───────────
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/**"]
+
+[auth.external.google]
+enabled = true
+# Segredos da branch: `supabase secrets set` não aceita nomes começando com SUPABASE_
+client_id = "env(GOOGLE_CLIENT_ID)"
+secret = "env(GOOGLE_CLIENT_SECRET)"
+# Vazio = usa o callback do próprio projeto/branch (https://<ref>.supabase.co/auth/v1/callback)
+redirect_uri = ""
+skip_nonce_check = false
+
+# ── Develop (branch persistente do Supabase ligada à git branch "develop") ──
+# project_id = BRANCH PROJECT ID (`supabase --experimental branches list`).
+# Se a branch for recriada, o ref muda e este valor precisa ser atualizado.
+[remotes.develop]
+project_id = "vhfbguthcgwrovgaeksr"
+
+[remotes.develop.auth]
+site_url = "https://development.vippin.com.br"
+additional_redirect_urls = [
+  "https://development.vippin.com.br/**",
+  "http://localhost:3000/**",
+]

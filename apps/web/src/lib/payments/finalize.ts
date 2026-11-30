@@ -2,6 +2,7 @@ import "server-only";
 
 import type { Order } from "@vippin/core/models/order";
 import { announceSale } from "@/lib/alerts/sale-alert";
+import { notifyOwnersOfOrderSale } from "@/lib/notifications/owner-sales";
 import { onPhysicalOrderPaid } from "@/lib/payments/escrow";
 import { getOrderRepository, getPaymentGateway } from "@vippin/supabase/factories/payment-factory";
 
@@ -41,8 +42,9 @@ export async function finalizeOrder(orderId: string): Promise<Order | null> {
   const paidOrder = await orders.transitionToPaid(orderId);
   if (!paidOrder) return orders.getById(orderId);
 
-  // Team's Discord sales channel; runs once per order (atomic transition above).
-  await announceSale(paidOrder);
+  // Team's Discord sales channel and the owners' in-app "plim plim"
+  // (platform_sale); both run once per order (atomic transition above).
+  await Promise.all([announceSale(paidOrder), notifyOwnersOfOrderSale(paidOrder)]);
 
   // Physical product: enter escrow and wait for the creator to ship (see
   // lib/payments/escrow.ts). Digital products no longer exist; a legacy order
