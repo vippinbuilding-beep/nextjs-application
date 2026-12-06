@@ -1,0 +1,99 @@
+/**
+ * Limites e regras da comunidade da área de membros. Espelham as CHECK
+ * constraints e triggers de `20261211_community_channels.sql`,
+ * `20261212_community_posts.sql` e `20261213_community_reactions.sql`
+ * (o banco é a garantia; aqui é só UX). Valores da decisão D7 da issue #25.
+ */
+export const COMMUNITY_LIMITS = {
+  maxChannels: 30,
+  channelNameMax: 32,
+  channelDescriptionMax: 200,
+  postBodyMax: 4000,
+  attachmentsMax: 10,
+  imageMaxBytes: 10 * 1024 * 1024,
+  mentionsMax: 20,
+  pageSize: 30,
+} as const;
+
+export const COMMUNITY_IMAGE_ACCEPT = "image/png,image/jpeg,image/webp,image/gif";
+
+/** Mesma lista do CHECK `community_reactions_emoji_valid`. */
+export const COMMUNITY_REACTIONS = ["👍", "❤️", "😂", "🎉", "🔥", "👀"] as const;
+
+export type CommunityReactionEmoji = (typeof COMMUNITY_REACTIONS)[number];
+
+export function isCommunityReaction(value: string): value is CommunityReactionEmoji {
+  return (COMMUNITY_REACTIONS as readonly string[]).includes(value);
+}
+
+/** Caminho da comunidade no perfil do criador (sem canal = primeiro canal). */
+export function communityPath(creatorSlug: string, channelName?: string): string {
+  const base = `/@${creatorSlug}/membros/comunidade`;
+  return channelName ? `${base}/${channelName}` : base;
+}
+
+const CHANNEL_NAME_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/**
+ * Converte o que a pessoa digitou em nome de canal: minúsculas, sem acento,
+ * espaços viram hífen. "Bate-papo Geral" → "bate-papo-geral".
+ */
+export function normalizeChannelName(input: string): string {
+  return input
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/^#/, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, COMMUNITY_LIMITS.channelNameMax)
+    .replace(/-+$/g, "");
+}
+
+export function validateChannelName(name: string): string | null {
+  if (!name) return "Dê um nome ao canal.";
+  if (name.length > COMMUNITY_LIMITS.channelNameMax) {
+    return `O nome do canal pode ter no máximo ${COMMUNITY_LIMITS.channelNameMax} caracteres.`;
+  }
+  if (!CHANNEL_NAME_PATTERN.test(name)) {
+    return "Use só letras, números e hífen no nome do canal.";
+  }
+  return null;
+}
+
+export function validatePostBody(body: string, attachmentCount: number): string | null {
+  if (body.length > COMMUNITY_LIMITS.postBodyMax) {
+    return `A mensagem pode ter no máximo ${COMMUNITY_LIMITS.postBodyMax} caracteres.`;
+  }
+  if (!body.trim() && attachmentCount === 0) {
+    return "Escreva algo ou anexe uma imagem.";
+  }
+  if (attachmentCount > COMMUNITY_LIMITS.attachmentsMax) {
+    return `Você pode anexar até ${COMMUNITY_LIMITS.attachmentsMax} imagens.`;
+  }
+  return null;
+}
+
+/** Membro silenciado não publica até `mutedUntil`. */
+export function isMutedNow(mutedUntil: Date | undefined, now: Date = new Date()): boolean {
+  return Boolean(mutedUntil && mutedUntil.getTime() > now.getTime());
+}
+
+/** Opções de silenciar no menu de moderação (em horas; null = até desfazer). */
+export const COMMUNITY_MUTE_OPTIONS = [
+  { label: "Por 24 horas", hours: 24 },
+  { label: "Por 7 dias", hours: 24 * 7 },
+  { label: "Até eu desfazer", hours: null },
+] as const;
+
+/** "Até eu desfazer" grava uma data bem distante. */
+export const COMMUNITY_MUTE_FOREVER_YEARS = 100;
+
+export function muteUntilFromHours(hours: number | null, now: Date = new Date()): Date {
+  if (hours === null) {
+    const forever = new Date(now);
+    forever.setFullYear(forever.getFullYear() + COMMUNITY_MUTE_FOREVER_YEARS);
+    return forever;
+  }
+  return new Date(now.getTime() + hours * 60 * 60 * 1000);
+}

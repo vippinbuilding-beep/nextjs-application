@@ -1,10 +1,12 @@
 "use client";
 
-import { RotateCcw, UserPlus, UserX } from "lucide-react";
+import { RotateCcw, UserPlus, UserX, Volume2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { UserAvatar } from "@/components/ui/user-avatar";
+import { formatDateTime } from "@/lib/community/format";
 import { toast } from "@/lib/toast";
+import { COMMUNITY_MUTE_FOREVER_YEARS, isMutedNow } from "@vippin/core/domain/community";
 import { parseMemberIdentifier } from "@vippin/core/domain/member-area";
 import type { MemberAreaMember, MemberPlan } from "@vippin/core/models/member-area";
 import { memberAreaRepository } from "@vippin/supabase/factories/repository-factory";
@@ -278,6 +280,19 @@ function MemberRow({
     }
   }
 
+  async function handleUnmute() {
+    setBusy(true);
+    try {
+      await memberAreaRepository.setMemberMute(member.id, null);
+      toast.success(`${member.user.name} pode publicar de novo.`);
+      await onChanged();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Não foi possível tirar o silêncio.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handlePlanChange(planId: string) {
     if (planId === member.planId) return;
     setBusy(true);
@@ -293,6 +308,11 @@ function MemberRow({
   }
 
   const secondary = member.user.slug ? `@${member.user.slug}` : member.user.maskedEmail;
+  const muted = isActive && isMutedNow(member.mutedUntil);
+  // "Até eu desfazer" grava uma data décadas à frente.
+  const mutedForever =
+    muted &&
+    member.mutedUntil!.getFullYear() - new Date().getFullYear() > COMMUNITY_MUTE_FOREVER_YEARS / 2;
 
   return (
     <li className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:gap-4">
@@ -308,6 +328,24 @@ function MemberRow({
         <div className="min-w-0">
           <p className="truncate font-medium">{member.user.name}</p>
           {secondary && <p className="text-muted-foreground truncate text-sm">{secondary}</p>}
+          {muted && (
+            <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-sm">
+              <span>
+                {mutedForever
+                  ? "Silenciado na comunidade"
+                  : `Silenciado até ${formatDateTime(member.mutedUntil!)}`}
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleUnmute()}
+                disabled={busy}
+                className="text-link inline-flex items-center gap-1 font-medium hover:underline"
+              >
+                <Volume2 className="size-3.5" aria-hidden />
+                Tirar silêncio
+              </button>
+            </p>
+          )}
         </div>
       </div>
 

@@ -25,6 +25,9 @@ export type NotificationType =
   | "order_released"
   | "order_refunded"
   | "order_return_requested"
+  | "community_mention"
+  | "community_reply"
+  | "community_announcement";
   /** Para os donos da Vippin (admin_users): toda venda da plataforma. */
   | "platform_sale";
 

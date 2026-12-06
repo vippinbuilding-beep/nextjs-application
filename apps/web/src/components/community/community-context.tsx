@@ -1,0 +1,33 @@
+"use client";
+
+import { createContext, useContext } from "react";
+
+import type { CommunityChannel, CommunityPerson } from "@vippin/core/models/community";
+
+export interface CommunityContextValue {
+  areaId: string;
+  areaName: string;
+  creatorId: string;
+  creatorSlug: string;
+  userId: string;
+  isOwner: boolean;
+  /** Até quando o usuário logado está silenciado (indefinido = não está). */
+  mutedUntil?: Date;
+  channels: CommunityChannel[];
+  /** Perfis já carregados (autores, menções). */
+  people: Map<string, CommunityPerson>;
+  /** Busca os perfis que ainda não estão em `people` (em lote). */
+  ensurePeople: (userIds: string[]) => void;
+  /** Guarda perfis vindos do autocomplete. */
+  rememberPeople: (people: CommunityPerson[]) => void;
+  /** Canal aberto agora: zera o badge e não soma não lidas dele. */
+  setActiveChannelId: (channelId: string | null) => void;
+}
+
+export const CommunityContext = createContext<CommunityContextValue | null>(null);
+
+export function useCommunity(): CommunityContextValue {
+  const value = useContext(CommunityContext);
+  if (!value) throw new Error("useCommunity precisa estar dentro do CommunityShell.");
+  return value;
+}
