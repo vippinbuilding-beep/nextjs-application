@@ -3,6 +3,10 @@
 -- que toca o mesmo "plim plim" do criador. Criada só pelo servidor (service
 -- role, ver apps/web/src/lib/notifications/owner-sales.ts); a RLS de leitura da
 -- tabela já restringe cada linha ao próprio usuário.
+--
+-- Roda depois de 20261215_community_notifications, que recria a mesma
+-- constraint: a lista aqui precisa ter todos os tipos (inclusive os da
+-- comunidade), senão um apaga o tipo do outro.
 
 alter table public.notifications
   drop constraint if exists notifications_type_valid;
@@ -35,6 +39,9 @@ alter table public.notifications
     'order_released',
     'order_refunded',
     'order_return_requested',
+    'community_mention',
+    'community_reply',
+    'community_announcement',
     'platform_sale'
   ));
 
