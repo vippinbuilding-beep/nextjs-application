@@ -60,15 +60,16 @@ As do PR 1 foram renumeradas no merge (conflito com `20261205`/`06` da develop).
 | `20261208_member_plans.sql` | 1 ✅ |
 | `20261209_memberships.sql` (+ `has_membership_access`) | 1 ✅ |
 | `20261210_reserved_product_slugs.sql` (reserva `membros`, `eventos`) | 1 ✅ |
-| `20261211_community_channels.sql` | 2 |
-| `20261212_community_posts.sql` (+ `memberships.muted_until`, bucket `community`) | 2 |
-| `20261213_community_reactions.sql` | 2 |
-| `20261214_community_reads.sql` | 2 |
-| `20261215_community_notifications.sql` | 2 |
-| `20261216_events.sql` | 3 |
-| `20261217_event_notification_types.sql` | 3 |
-| `20261218_event_recordings.sql` (+ bucket `recordings`) | 4 |
-| `20261219_recording_purchases.sql` | 5 |
+| `20261211_community_channels.sql` | 2 ✅ |
+| `20261212_community_posts.sql` (+ `memberships.muted_until`, bucket `community`) | 2 ✅ |
+| `20261213_community_reactions.sql` | 2 ✅ |
+| `20261214_community_reads.sql` | 2 ✅ |
+| `20261215_community_notifications.sql` | 2 ✅ |
+| `20261216_platform_sale_notification.sql` (develop, PR #40) | — |
+| `20261217_events.sql` | 3 |
+| `20261218_event_notification_types.sql` | 3 |
+| `20261219_event_recordings.sql` (+ bucket `recordings`) | 4 |
+| `20261220_recording_purchases.sql` | 5 |
 
 Se as datas já estiverem ocupadas quando o PR sair, avance para o próximo dia
 livre — nunca dois arquivos com o mesmo `YYYYMMDD`. Confira a `develop` antes

@@ -14,7 +14,7 @@
 -- notificações (`update ... where *_sent_at is null returning`), então rodar
 -- duas vezes não duplica. O link do Meet nunca vai na notificação.
 --
--- Inclui `platform_sale` (develop, `20261211_platform_sale_notification.sql`):
+-- Inclui `platform_sale` (develop, `20261216_platform_sale_notification.sql`):
 -- a lista do CHECK é sempre a completa.
 
 alter table public.notifications

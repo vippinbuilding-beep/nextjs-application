@@ -42,12 +42,12 @@ lista de tipos do PR 2).
 ## Feito
 
 ### Banco
-- [x] `20261216_events.sql`: `events` (CHECKs de título, descrição, duração
+- [x] `20261217_events.sql`: `events` (CHECKs de título, descrição, duração
       15–600, slug, status; trigger com planos da mesma área, capa na pasta do
       criador, cancelado final, remarcar zera lembretes), RLS (lê com
       `has_membership_access(area, plan_ids)`, escreve só o dono, sem delete),
       `event_private_links` (só o dono lê/escreve; CHECK do `meet.google.com`).
-- [x] `20261217_event_notification_types.sql`: tipos `event_created`,
+- [x] `20261218_event_notification_types.sql`: tipos `event_created`,
       `event_cancelled`, `event_reminder_24h`, `event_reminder_15m`,
       `event_recording_ready` (+ `platform_sale` da develop na lista),
       triggers de criado/cancelado, `send_event_reminders` + `pg_cron`.

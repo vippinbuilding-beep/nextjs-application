@@ -2,7 +2,7 @@ import type { MemberEvent, MemberEventPhase } from "../models/member-event";
 
 /**
  * Limites e regras dos eventos da área de membros. Espelham as CHECK
- * constraints e triggers de `20261216_events.sql` (o banco é a garantia; aqui
+ * constraints e triggers de `20261217_events.sql` (o banco é a garantia; aqui
  * é só UX) e a janela do link em `GET /api/member-events/[id]/meet`.
  */
 export const MEMBER_EVENT_LIMITS = {
