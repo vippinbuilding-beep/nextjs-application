@@ -15,6 +15,7 @@ import {
   parseCreatorSlug,
 } from "@/lib/public-page-data";
 import { communityPath } from "@vippin/core/domain/community";
+import { memberAgendaPath } from "@vippin/core/domain/member-event";
 import { isMembershipActive } from "@vippin/core/domain/member-area";
 import { formatBRL } from "@vippin/core/domain/money";
 import type { MembershipStatus } from "@vippin/core/models/member-area";
@@ -110,9 +111,14 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
             title={area.name}
             actions={
               isMember || isOwner ? (
-                <Button asChild size="lg">
-                  <Link href={communityPath(profile.slug)}>Entrar na comunidade</Link>
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button asChild size="lg">
+                    <Link href={communityPath(profile.slug)}>Entrar na comunidade</Link>
+                  </Button>
+                  <Button asChild size="lg" variant="outline">
+                    <Link href={memberAgendaPath(profile.slug)}>Ver agenda</Link>
+                  </Button>
+                </div>
               ) : undefined
             }
             subtitle={

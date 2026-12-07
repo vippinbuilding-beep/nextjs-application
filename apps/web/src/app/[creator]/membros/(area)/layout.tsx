@@ -8,12 +8,12 @@ import {
   parseCreatorSlug,
 } from "@/lib/public-page-data";
 
-interface CommunityLayoutProps {
+interface MemberAreaLayoutProps {
   children: React.ReactNode;
   params: Promise<{ creator: string }>;
 }
 
-export async function generateMetadata({ params }: CommunityLayoutProps): Promise<Metadata> {
+export async function generateMetadata({ params }: MemberAreaLayoutProps): Promise<Metadata> {
   const { creator } = await params;
   const profile = await getPublicProfile(parseCreatorSlug(creator));
   const area = profile ? await getCreatorMemberArea(profile.id) : null;
@@ -25,11 +25,11 @@ export async function generateMetadata({ params }: CommunityLayoutProps): Promis
 }
 
 /**
- * Comunidade da área de membros. O servidor só resolve a área (pública se
- * publicada; o dono vê o rascunho pela RLS); canais e posts chegam no
- * cliente, já filtrados pela RLS de quem está logado.
+ * Casca da área do membro (comunidade e agenda). O servidor só resolve a área
+ * (pública se publicada; o dono vê o rascunho pela RLS); canais, posts e
+ * eventos chegam no cliente, já filtrados pela RLS de quem está logado.
  */
-export default async function CommunityLayout({ children, params }: CommunityLayoutProps) {
+export default async function MemberAreaLayout({ children, params }: MemberAreaLayoutProps) {
   const { creator } = await params;
   const profile = await getPublicProfile(parseCreatorSlug(creator));
   if (!profile?.slug) notFound();
