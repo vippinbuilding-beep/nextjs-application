@@ -28,6 +28,11 @@ export type NotificationType =
   | "community_mention"
   | "community_reply"
   | "community_announcement"
+  | "event_created"
+  | "event_cancelled"
+  | "event_reminder_24h"
+  | "event_reminder_15m"
+  | "event_recording_ready"
   /** Para os donos da Vippin (admin_users): toda venda da plataforma. */
   | "platform_sale";
 
