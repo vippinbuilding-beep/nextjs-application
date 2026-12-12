@@ -14,13 +14,14 @@ que devem sair. Marque os checkboxes conforme avançar.
 | 4 | [04-gravacoes.md](04-gravacoes.md) | Upload TUS, bucket privado, player restaurado, replay | 3 |
 | 5 | [05-venda-avulsa.md](05-venda-avulsa.md) | Página pública do evento, Pix, "Minhas compras", CTA | 4 |
 | 6 | [06-testes-e-aceite.md](06-testes-e-aceite.md) | Testes de RLS e roteiro dos critérios de aceite | todos |
+| 7 | [07-assinatura-cartao.md](07-assinatura-cartao.md) | Assinatura mensal e anual no cartão, pelas assinaturas nativas da AbacatePay (base: issue #43) | 1 + liberação de assinaturas |
+| 8 | [08-assinatura-pix.md](08-assinatura-pix.md) | Pix Automático na mesma assinatura do 7 | 7 + liberação do Pix Automático |
 
 PRs 2 e 3 podem andar em paralelo depois do 1.
 
 ## Fora do escopo (não implementar)
 
-- Assinatura / cobrança recorrente (depende do cartão de crédito, D1). Só
-  deixar `memberships.active_until` pronto.
+- ~~Assinatura / cobrança recorrente~~: retomada nos PRs 7 (cartão, issue #43) e 8 (Pix Automático) (D1).
 - Voz, vídeo ao vivo na plataforma, DMs, cargos personalizados, app nativo,
   cupons, teste grátis.
 - Textos de taxa ou `CreatorPayoutPreview` nas telas de plano e gravação.

@@ -1,0 +1,449 @@
+# 07. Assinatura da área de membros com cartão (assinaturas da AbacatePay)
+
+**Objetivo:** o fã assina um plano da área de membros, **mensal** ou
+**anual**, pagando com cartão no **checkout de assinatura da AbacatePay**. A
+AbacatePay guarda o cartão, cobra a cada ciclo e tenta de novo quando falha;
+a Vippin só reage aos webhooks, mantém a `membership` em dia e repassa ao
+criador pelo saque.
+
+Resolve a **D1** (cobrança recorrente). Usa como base a issue
+[#43](https://github.com/vippinbuilding-beep/nextjs-application/issues/43),
+mas troca o desenho dela (cobrança transparente com `cardToken` e
+recorrência feita por nós) pelo **sistema de assinaturas nativo**. O que muda
+em relação à #43 está na seção 1.
+
+O Pix Automático é o mesmo fluxo com `PIX` nos métodos e entra no
+[08](08-assinatura-pix.md), quando a AbacatePay liberar.
+
+## 0. Como funcionam as assinaturas da AbacatePay (doc v2, lida em 12/12/2026)
+
+Fontes: `pages/cobrar/assinaturas`, `pages/subscriptions/{create,get,list,cancel}`,
+`pages/products/create`, `pages/webhooks/events/subscriptions`,
+`pages/notificacoes/webhooks`, `pages/notificacoes/seguranca`,
+`pages/customer-portal/create`, `pages/vender/reembolsos`,
+`pages/comecar/modo-teste`, `pages/comecar/taxas`.
+
+- **Produto com ciclo** (`POST /v2/products/create`): `externalId` único,
+  `name`, `price` (centavos), `currency: "BRL"`, `cycle` (`MONTHLY`,
+  `ANNUALLY`, ...). **Não tem update**: preço novo = produto novo
+  (`POST /v2/products/delete` apaga de vez: testado, ver seção 6; **não
+  apagamos** produto de plano).
+- **Cliente** (`POST /v2/customers/create`): só `email` é obrigatório; casa
+  por CPF, e-mail ou celular e devolve o existente.
+- **Checkout de assinatura** (`POST /v2/subscriptions/create`): `items`
+  (**um** produto com ciclo, `quantity: 1`), `methods: ["CARD"]`,
+  `customerId`, `externalId`, `metadata`, `completionUrl`, `returnUrl`,
+  `retryPolicy` `{ maxRetry 1–10, retryEvery 1–30 dias }` (só pela API),
+  `card.maxInstallments` (1–12, só semestral/anual). Devolve um `bill_...`
+  com **`url` hospedada**: o cartão é digitado na página da AbacatePay, nunca
+  na nossa. Pago o 1º ciclo, nasce a assinatura `subs_...`.
+- **Ciclo de vida**: `ACTIVE` → `CANCELLED` (final, não reativa; assinar de
+  novo = checkout novo). Falha de cobrança **não muda o status**: a
+  assinatura segue `ACTIVE` durante as novas tentativas.
+- **Renovação**: automática no cartão salvo, na data fixada na contratação.
+  Cada tentativa que falha → `subscription.payment_failed`; acabaram as
+  tentativas → `subscription.cancelled` (`max_payment_retries_exceeded`).
+- **Cancelar pela API** (`POST /v2/subscriptions/cancel { id }`): sempre
+  **imediato** (`NOW`). Pelo **portal do cliente** o pagador cancela para o
+  fim do ciclo (`NEXT_CYCLE`), troca o cartão e pede reembolso.
+- **Portal do cliente** (`POST /v2/customer-portal/create { customerId,
+  checkoutId }`): devolve uma `url`; o pagador entra com código por e-mail.
+  **Trocar o cartão só existe pelo portal** (e, se houver cobrança em nova
+  tentativa, ela já sai no cartão novo).
+- **Webhooks** (`{ id: "log_...", event, devMode, data: { subscription,
+  customer, checkout, payment, payerInformation } }`):
+  `subscription.completed` (1º pagamento), `subscription.renewed` (cada ciclo
+  pago), `subscription.payment_failed`, `subscription.cancelled`
+  (`cancelledDueTo`: `null` = lojista; `"Cancelada pelo cliente no portal…"`
+  = `NEXT_CYCLE`; `"Cancelada pelo reembolso pedido pelo cliente no portal"`,
+  `max_payment_retries_exceeded`, `dispute_opened`, `"Conta encerrada"` =
+  `NOW`), `subscription.plan_changed`. Cada ciclo pago **também** dispara
+  `checkout.completed` com `frequency: "SUBSCRIPTION"`: a doc manda tratar só
+  o `subscription.*`. Sem ordem garantida; deduplicar pelo `id` do evento.
+  O `data.checkout.id` (`bill_`) e o `externalId` são os mesmos em todas as
+  renovações.
+- **Segurança do webhook**: secret em `X-Webhook-Secret` (e na query) **e**
+  `X-Webhook-Signature` = base64(HMAC-SHA256(corpo bruto, chave pública fixa
+  da AbacatePay)). A rota de hoje só confere o secret.
+- **Reembolso**: "cobranças de assinatura não podem ser reembolsadas pela API
+  de reembolso". Caminhos: o pagador pede no portal (cancela na hora) ou a
+  equipe estorna pelo painel. Cartão já liquidado só volta por Pix manual.
+- **Liberação**: em produção, sem a liberação da conta a API responde
+  "Subscription is not available for this store". Em modo de teste funciona.
+- **Modo de teste**: cartão `4242 4242 4242 4242` aprova; `…0002`, `…0069`,
+  `…0127` recusam.
+- **Sem SDK com assinaturas atualizadas**: o `@abacatepay/types` 2.0.3
+  instalado tem um modelo antigo. Seguimos com `fetch` no gateway, como o
+  resto.
+
+## 1. O que muda em relação à issue #43
+
+| Na #43 | Aqui | Por quê |
+|---|---|---|
+| Cobrança transparente (`/transparents/create`, `method: "CARD"`) e `abacatepay.js` na nossa tela | **Checkout de assinatura hospedado** | O cartão não passa pela Vippin; não há formulário de cartão para manter nem tema do iframe. |
+| Recorrência própria: `cardToken` salvo + cron que cobra | **A AbacatePay cobra** e avisa por webhook | Sem `card_token` no banco, sem cron de cobrança, sem risco de cobrar duas vezes. |
+| `retry` D+1/D+3/D+7 feito por nós | `retryPolicy` da AbacatePay (`maxRetry: 4`, `retryEvery: 2`) | Mesmo efeito, configurado na criação. |
+| Plano anual em 2x a 12x, juros calculados por nós (`card-fees`, `installmentOptions`) | **Anual sem parcelamento** (`card.maxInstallments: 1`) | Decisão do produto. Cai o cálculo de juros, o seletor de parcelas e as decisões 2 e 3 da #43. |
+| Anual não renova sozinho no MVP | **Anual renova sozinho** (produto `ANNUALLY`) | Vem pronto da assinatura nativa. |
+| Trocar cartão com o nosso painel de cartão | **Portal do cliente da AbacatePay** | É o único jeito de trocar o cartão de uma assinatura nativa. |
+| Reembolso do arrependimento pela API | **Pelo portal** (o membro pede lá) ou pela equipe no painel | A API de reembolso não aceita cobrança de assinatura. Reagimos ao `subscription.cancelled`. |
+| `membership_charges` com `installment_count`, `buyer_interest_cents` | Sem essas colunas; uma linha por ciclo pago, chave `abacate_payment_id` | Não há parcela nem juros. |
+| `has_membership_access` "não muda" | **Muda**: `status in ('ativa', 'inadimplente')` | Para o inadimplente manter acesso durante as novas tentativas. |
+| `GET /transparents/check` para status | `GET /v2/subscriptions/get` e `/list` | O `check` é só Pix. |
+| Painel genérico de cartão para reaproveitar no físico | Fora daqui | O físico ainda vai precisar do checkout transparente; isso fica na issue dele. |
+
+Continuam valendo da #43: D+30 no cartão, reembolso só total, liquidado =
+Pix manual pelo painel, taxa perdida no estorno fica com a plataforma no
+MVP, chargeback semiautomático (repasse trava, time avisado), 7 dias de
+arrependimento antes de liberar o repasse, avisos pela `email_outbox` e
+notificações.
+
+## 2. Decisões
+
+| ID | Tema | Decisão / proposta |
+|---|---|---|
+| D8 | Formas de pagamento | Cartão em mensal e anual, **sem parcelamento**. Pix Automático no 08. |
+| D9 | Anual no Pix à vista (pergunta 3 da #43) | **Proposta: não no v1.** O anual nativo é recorrente; Pix à vista seria uma compra avulsa de 12 meses com outro fluxo. Entra com o Pix Automático (08), que cobre mensal e anual. |
+| D10 | Faixa do preço anual (pergunta 2 da #43) | Entre 10× e 12× o mensal (desconto de até 2 meses), dentro da D7 vezes 12. Mostrado como "economize X%". |
+| D11 | Taxa do cartão (pergunta 1 da #43) | Sai da parte do criador, como a taxa fixa do Pix. Usar o `data.payment.platformFee` do webhook (testado: vem em toda cobrança). Sem tabela de taxas no código. |
+| D12 | Taxa da plataforma (pergunta 4 da #43) | A mesma porcentagem de hoje (`splitAmount`). |
+| D13 | Cancelamento pelo membro | Botão "Cancelar assinatura" na Vippin chama a API (imediato na AbacatePay, para de cobrar), **mas o acesso fica até o fim do período pago** (`active_until`). Quem cancela pelo portal (`NEXT_CYCLE`) tem o mesmo resultado. |
+| D14 | Falha na renovação | `retryPolicy: { maxRetry: 4, retryEvery: 2 }` (cerca de 6 dias). Durante as tentativas: `inadimplente`, aviso com "Trocar cartão" (portal), acesso até `active_until + 7 dias` de carência. Esgotou: a AbacatePay cancela, a membership expira. |
+| D15 | Preço do plano mudou | Quem já assina mantém o valor (o produto antigo continua ligado à assinatura); só novos assinantes pagam o novo. Avisar no editor. Sem `change-plan` no v1. O produto antigo **não é apagado** na AbacatePay (só marcado `archived_at` no nosso banco): apagar some com ele ("Product not found") e não sabemos se a renovação de quem já assina continua. |
+| D16 | Criador remove membro pagante / tira a área do ar | Cancela a assinatura na AbacatePay (confirmação explicando). Arquivar plano não cancela quem já assina. |
+| D17 | Arrependimento (7 dias) | O membro pede pelo portal ("Pedir reembolso" em `/my-memberships` abre o portal). O `cancelled` com motivo de reembolso corta o acesso na hora e estorna o lançamento do criador. Validar com o jurídico se o caminho pelo portal basta. |
+| D18 | Troca de mensal ↔ anual | Fora do v1 (pede `change-plan`, que só aplica no próximo ciclo). Cancelar e assinar de novo. |
+
+## 3. Banco
+
+Datas `20261219`/`20261220` estão reservadas no [README](README.md) para as
+gravações (PRs 4 e 5). Quem sair primeiro fica com a data; os outros avançam.
+**Nunca dois arquivos com o mesmo `YYYYMMDD`**; conferir a `develop` antes.
+
+### `…_member_plan_billing.sql`
+- [ ] `member_plans.annual_price_cents int null` (nulo = sem anual) + CHECK de
+      faixa (D10, comparado com `price_cents` por trigger ou CHECK).
+- [ ] `member_plan_products` (só service role): `id`, `plan_id`, `interval`
+      (`month` | `year`), `price_cents`, `abacate_product_id` (único),
+      `created_at`, `archived_at`. Único parcial `(plan_id, interval) where
+      archived_at is null`: um produto vigente por plano e intervalo.
+
+### `…_member_subscriptions.sql`
+- [ ] `memberships.source in ('manual','subscription')`; `status` ganha
+      `'inadimplente'`; ajustar `memberships_canceled_at_matches_status`.
+- [ ] `member_subscriptions`: `id` (vai como `externalId`), `membership_id`
+      (nulo até o 1º pagamento), `area_id`, `plan_id`, `user_id`,
+      `creator_id`, `interval`, `amount_cents` (travado na contratação, D15),
+      `product_id` (→ `member_plan_products`), `status` (`pendente` | `ativa` |
+      `inadimplente` | `cancelada` | `expirada`), `abacate_checkout_id`
+      (único), `abacate_subscription_id` (único), `abacate_customer_id`
+      (o da **assinatura**, lido do `subscriptions/get`: pode ser diferente
+      de qualquer cliente que a gente crie, ver seção 6), `checkout_url`,
+      `checkout_expires_at`, `current_period_end`, `cancel_reason`,
+      `canceled_by` (`membro` | `criador` | `sistema` | `abacatepay`),
+      `canceled_at`, timestamps.
+- [ ] Único parcial `(area_id, user_id) where status in ('pendente','ativa','inadimplente')`.
+- [ ] `membership_charges`: `id`, `subscription_id`, `membership_id`,
+      `area_id`, `creator_id`, `user_id`, `abacate_payment_id` (**único**),
+      `amount_cents`, `gateway_fee_cents`, `platform_fee_cents`,
+      `creator_net_cents`, `period_start`, `period_end`, `status` (`paid` |
+      `refunded` | `disputed`), `paid_at`, `funds_available_at`
+      (`paid_at + 30 dias`), `dispute_status` (`none` | `open` | `won` |
+      `lost`), `transfer_status` (mesmos valores de `orders`), `refunded_at`,
+      `created_at`. CHECK `creator_net_cents = amount_cents -
+      gateway_fee_cents - platform_fee_cents`.
+- [ ] `payment_webhook_events`: `id` (pk, `log_...`), `event`, `received_at`,
+      `processed_at`, `last_error`.
+- [ ] `private.has_membership_access`: `m.status in ('ativa','inadimplente')`
+      (o prazo continua em `active_until`). Revisar policies da comunidade e
+      dos eventos que leiam `memberships.status` direto.
+- [ ] RLS: membro lê as próprias assinaturas e cobranças; criador lê as da
+      área; **nenhuma escrita pelo browser**.
+
+### `…_membership_billing_notification_types.sql`
+- [ ] `membership_subscribed`, `membership_renewed`,
+      `membership_payment_failed`, `membership_expired`,
+      `membership_canceled`, `membership_refunded`,
+      `creator_new_subscriber`, `creator_subscriber_canceled`.
+
+### Testes
+- [ ] `supabase/tests/member_subscriptions_rls.sql` (termina em `rollback`):
+      membro não lê de outro; criador não escreve; browser não insere;
+      `member_plan_products` e a inbox invisíveis;
+      `inadimplente` com `active_until` futuro tem acesso, passado não.
+
+## 4. Código
+
+### 07a: core, gateway e webhook
+- [ ] `@vippin/core/models/member-subscription` (assinatura, cobrança, status).
+- [ ] `@vippin/core/domain/member-subscription`: `activeUntilFromPeriodEnd(
+      currentPeriodEnd)` (a API manda só a data, `"2027-01-12"`: vira o fim
+      desse dia em America/Sao_Paulo) e `computeActiveUntil(paidAt, interval)`
+      como reserva (+1 mês ou +1 ano; dia 31 → último dia do mês),
+      `RENEWAL_GRACE_DAYS = 7`, `REFUND_WINDOW_DAYS = 7`,
+      `CARD_SETTLEMENT_DAYS = 30`, labels pt-BR de status e de
+      `cancelledDueTo`, `canSubscribe(...)`.
+- [ ] `@vippin/core/domain/member-area.ts`: `validateMemberPlanAnnualPrice`,
+      `annualSavingsPercent`.
+- [ ] `@vippin/core/payments/subscription-gateway.ts`:
+      `createRecurringProduct`,
+      `createSubscriptionCheckout`, `getSubscription`, `listSubscriptions`
+      (por `checkoutId`), `cancelSubscription`, `createCustomerPortalUrl`.
+- [ ] `packages/supabase/src/infrastructure/abacatepay/`: extrair o
+      `request()` do `AbacatePayGateway` para `abacatepay-client.ts`;
+      `abacatepay-subscription-gateway.ts` com os endpoints da seção 0;
+      `getSubscriptionGateway()` no `payment-factory.ts`.
+- [ ] Webhook `api/webhooks/abacatepay/route.ts`, para **todos** os eventos:
+      corpo bruto → `X-Webhook-Signature` + secret em tempo constante (401 se
+      falhar) → grava na inbox `payment_webhook_events` (`on conflict do
+      nothing`) → processa → marca `processed_at`. **Só pula evento com
+      `processed_at` preenchido**: se o processamento falha, responde 500 e a
+      AbacatePay reenvia o mesmo `log_` (testado: ~5 s depois), que tem que
+      ser processado de novo. `subscription.*` → sync (abaixo);
+      `checkout.completed` com `frequency = "SUBSCRIPTION"` → ignorar (ele
+      pode chegar **antes** do `subscription.completed`: testado no Pix); o
+      resto segue como hoje.
+
+### 07b: compra
+- [ ] Editor de planos: "Oferecer plano anual" + preço anual, "economize X%",
+      aviso da D15 ao mudar preço; troca o texto do "a cobrança chega em breve".
+      Salvar preço novo **não** chama a AbacatePay (o produto é criado sob
+      demanda no primeiro checkout).
+- [ ] `/@slug/membros`: "Assinar" com a escolha mensal/anual (quando há anual).
+      Texto: "R$ X por mês (ou por ano), no cartão, renova automaticamente,
+      cancele quando quiser". Exige login. Membro → "Seu plano".
+- [ ] `POST /api/member-plans/[id]/subscribe` (`{ interval }`): valida área
+      `active`, plano ativo, anual existe, não é o criador, sem membership
+      ativa (manual ou paga) nem assinatura viva, criador com dados para
+      receber (`no_payout_details`). Reaproveita a `pendente` cujo checkout
+      não venceu. Garante o produto vigente (cria se faltar ou se o preço
+      mudou, `externalId: plan:<id>:<interval>:<preço>`; o `externalId`
+      repetido dá 400, então procurar pelo `externalId` antes de criar), cria
+      a `member_subscriptions` `pendente` e o
+      checkout (`methods: ["CARD"]`, `externalId` = id da linha,
+      `metadata.memberSubscriptionId`, `retryPolicy` da D14,
+      `card.maxInstallments: 1` no anual, `completionUrl`
+      `/@slug/membros/assinatura/[id]`, `returnUrl` `/@slug/membros`).
+      Sem `customerId` (a página da AbacatePay pede nome, CPF, e-mail,
+      telefone e endereço de qualquer jeito). O `externalId` repetido devolve
+      o **mesmo** checkout, então um retry depois de timeout não duplica.
+      Devolve a `url`; a tela redireciona.
+- [ ] Página de retorno `/@slug/membros/assinatura/[id]` (protegida,
+      `loading.tsx`): aguardando (indicador pequeno) → ativa ("Entrar na
+      comunidade") ou não concluída ("Tentar de novo"). Polling em
+      `GET /api/member-subscriptions/[id]/status`, que chama o sync se ainda
+      estiver `pendente`. O `completionUrl` não prova pagamento.
+- [ ] `/my-memberships`: plano, mensal/anual, valor, cartão (`Visa final
+      4242`, do `payerInformation`), próxima cobrança ou "acesso até dd/mm",
+      histórico de cobranças; "Gerenciar pagamento" (portal) e "Cancelar
+      assinatura" (`Dialog`).
+- [ ] `/painel/membros`: etiqueta "Assinatura mensal/anual" ou "Manual",
+      "Pagamento em atraso", "Cancela em dd/mm".
+
+### 07c: ciclo de vida
+- [ ] `lib/payments/member-subscription-sync.ts` →
+      `syncMemberSubscription(id, event?)`, idempotente, **relê na
+      AbacatePay** (`subscriptions/get`) em vez de confiar no payload. Acha a
+      linha por `data.checkout.externalId`, depois `metadata`, depois
+      `abacate_subscription_id` / `abacate_checkout_id`.
+  - `completed` / `renewed`: insere a `membership_charges`
+    (`on conflict (abacate_payment_id) do nothing`); se inseriu: upsert da
+    `memberships` (`source = 'subscription'`, `status = 'ativa'`,
+    `active_until = activeUntilFromPeriodEnd(currentPeriodEnd)`,
+    `canceled_at = null`), grava `abacate_subscription_id` e
+    `abacate_customer_id`, assinatura `ativa`, notificações (1º
+    pagamento: membro + criador + `announceSale` se fizer sentido).
+  - `payment_failed`: `inadimplente` na assinatura e na membership,
+    `active_until` vira `max(active_until, fim do ciclo + carência)`, aviso
+    ao membro (uma vez por ciclo) com link do portal.
+  - `cancelled`: grava motivo e `canceled_by`. Por `NOW` do lojista, portal
+    `NEXT_CYCLE` ou tentativas esgotadas: acesso até `active_until`, depois
+    `expirada`/`cancelada`. Por reembolso, disputa ou conta encerrada:
+    corta na hora (`memberships.status = 'cancelada'`) e marca a última
+    cobrança `refunded`/`disputed` (seção 07d).
+  - `plan_changed`: só registra (não usamos no v1).
+- [ ] `POST /api/member-subscriptions/[id]/cancel` (membro): `cancelSubscription`
+      + `cancelada`, `canceled_by = 'membro'`, `active_until` intacto (D13; a
+      assinatura cancelada mantém `currentPeriodEnd` e zera `nextChargeAt`).
+      "Subscription doesn't exists or not active." = já cancelada (sucesso).
+- [ ] `GET /api/member-subscriptions/[id]/portal`: `createCustomerPortalUrl`
+      com o `abacate_customer_id` e o `abacate_checkout_id`; redireciona.
+- [ ] `DELETE /api/member-area/members/[id]` e "tirar a área do ar": cancelam
+      assinaturas vivas antes (D16).
+- [ ] Cron `daily-payments` → `reconcileMemberSubscriptions()`: reprocessa a
+      inbox com erro; expira `pendente` com checkout vencido; passa para
+      `expirada`/`cancelada` quem passou do `active_until`; para `ativa` com
+      `active_until` vencendo, relê na AbacatePay e busca renovação que o
+      webhook não trouxe. **Não cobra nada**: só sincroniza.
+- [ ] `api/dev/simulate-payment`: em modo de teste, monta um
+      `subscription.renewed` / `payment_failed` / `cancelled` e chama o sync,
+      para testar o ciclo sem esperar um mês (se o modo de teste da
+      AbacatePay não tiver como simular renovação).
+
+### 07d: repasse, reembolso e disputa
+- [ ] `creator-withdraw.ts`, `retry-failed-payments.ts`,
+      `api/creator/payout-balance`: somam `membership_charges` `paid` com
+      repasse pendente quando `funds_available_at <= now()` (D+30, que já
+      cobre os 7 dias de arrependimento) e `dispute_status in ('none','won')`.
+- [ ] `creator-withdraw-card.tsx`: "Aguardando liberação do cartão" com a data.
+- [ ] Reembolso pelo portal (`cancelled` com motivo de reembolso): cobrança
+      `refunded`, repasse cancelado (ainda não saiu, pela regra do D+30),
+      membership cancelada, notificação `membership_refunded`.
+- [ ] Disputa (`cancelled` com `dispute_opened`, e `checkout.disputed` se vier
+      para cobrança de assinatura): `dispute_status = 'open'`, repasse
+      travado, time avisado; perdida depois do repasse → manual no MVP.
+- [ ] Reembolso pela equipe: feito no painel da AbacatePay; o webhook
+      sincroniza. Sem botão de reembolso no nosso admin no v1.
+- [ ] Painel da AbacatePay: assinar `subscription.*` (além dos eventos de hoje).
+
+## 5. Pronto quando
+
+- [ ] Modo de teste: assina o mensal com `4242…` no checkout da AbacatePay,
+      volta para a Vippin, entra na comunidade; webhook repetido + polling ao
+      mesmo tempo criam uma membership e uma cobrança só.
+- [ ] Anual: checkout sem opção de parcelas, `active_until` daqui a um ano.
+- [ ] Recusado (`…0002`): nada é criado; "Tentar de novo" reaproveita ou cria
+      outro checkout.
+- [ ] Renovação simulada estende `active_until` e gera uma cobrança nova;
+      falha simulada deixa "Em atraso" com acesso; tentativas esgotadas
+      expiram o acesso.
+- [ ] Cancelar pela Vippin para a cobrança na AbacatePay e mantém o acesso até
+      o fim do período; cancelar pelo portal dá o mesmo resultado.
+- [ ] Reembolso pelo portal corta o acesso na hora e tira o valor do saldo do
+      criador.
+- [ ] Cobrança entra no saldo do criador só depois de D+30.
+- [ ] Criador remove membro pagante → assinatura cancelada na AbacatePay.
+- [ ] Webhook com assinatura HMAC inválida → 401.
+- [ ] Claro/escuro e celular na página de membros, na página de retorno e em
+      `/my-memberships`.
+- [ ] `pnpm lint`, `pnpm typecheck`, `pnpm build` (tamanho de `/@slug/membros`).
+
+## 6. Antes de codar (fora do código)
+
+- [ ] Ativar o cartão na conta (D+30, nome na fatura) e pedir a liberação das
+      **assinaturas** (produção).
+- [ ] Chave de API com `PRODUCT:CREATE/DELETE`,
+      `SUBSCRIPTION:CREATE/READ/DELETE`, `CHECKOUT:CREATE` (portal).
+- [x] Testado na sandbox (12/12/2026, pelo MCP da AbacatePay e pelo
+      checkout no navegador). Resultados:
+  - `products/create` com `externalId` repetido → `400 Product with
+    externalId already exists`.
+  - `subscriptions/create` com `externalId` repetido → devolve o **mesmo**
+    `bill_` (idempotente, mesmo com outros parâmetros).
+  - `metadata` aceita números e volta igual no `subscriptions/checkouts/get`.
+  - Mensal com `card.maxInstallments > 1` → `400 Card installments are only
+    available for semiannual and annual subscriptions`. O padrão já é 1; no
+    anual com `maxInstallments: 1` o checkout não mostra parcelas.
+  - Mensal e anual no mesmo checkout → `400 All products in a subscription
+    checkout must share the same billing cycle`.
+  - `methods: ["PIX"]` e `["CARD","PIX"]` aceitos na sandbox (com
+    `retryPolicy`).
+  - O checkout hospedado pede **dados pessoais (nome, CPF/CNPJ, e-mail,
+    telefone) e endereço** antes do cartão, mesmo com `customerId`.
+  - A assinatura nasce com o cliente **dos dados digitados no checkout**, não
+    com o `customerId` enviado. O portal só funciona com o
+    `subscription.customerId` (o outro dá `400 Customer has no payment for
+    this checkout`, que também é o erro antes do 1º pagamento).
+  - Pago, o checkout redireciona para o `completionUrl` **exato** (sem
+    parâmetros): o nosso id tem que estar no caminho.
+  - `subscriptions/get` (por `id` ou pelo `externalId` do checkout) traz
+    `checkoutId`, `customerId`, `amount`, `status`, `method`, `retryPolicy`,
+    `currentPeriodStart`, `currentPeriodEnd`, `nextChargeAt` (datas sem hora).
+    Mensal: 12/12 → 12/01; anual: 12/12/2026 → 12/12/2027.
+  - Não encontrada → `400 Subscription not found` (400, não 404).
+  - Cartão recusado (`4000…0002`): a página mostra "Tivemos um problema ao
+    tentar processar o seu pagamento" + "Tentar novamente"; o checkout segue
+    `PENDING` e nenhuma assinatura é criada.
+  - `subscriptions/cancel` → `CANCELLED`, mantém `currentPeriodEnd`, zera
+    `nextChargeAt`. Cancelar de novo → `400 Subscription doesn't exists or not
+    active.`
+  - `checkouts/refund` com o `bill_` de assinatura → `400 Cobranças de
+    assinatura não podem ser reembolsadas pela API v2.` (confirma a D17).
+  - `platformFee: 100` no checkout de R$ 9,90 e no de R$ 99,00. O relatório de
+    taxas vem vazio na sandbox: a taxa real só em produção.
+  - Produto pode ser apagado depois de ter assinaturas (testado com elas já
+    canceladas; com assinatura ativa não testado).
+- [x] Webhooks testados na sandbox (12/12/2026, webhook temporário →
+      túnel → receptor local, já removidos). Pagamento e cancelamento de uma
+      assinatura mensal de R$ 14,90 geraram, nesta ordem:
+      `subscription.completed`, `checkout.completed` (60 ms depois,
+      `frequency: "SUBSCRIPTION"`) e, no cancelamento pela API,
+      `subscription.cancelled`.
+  - Cabeçalhos: `User-Agent: AbacatePay/1.0.1`, `X-Webhook-Secret` (e o
+    mesmo valor em `?webhookSecret=`) e `X-Webhook-Signature`. **A assinatura
+    confere**: base64(HMAC-SHA256(corpo bruto, chave pública da página de
+    segurança)) bateu nos três eventos.
+  - `data.subscription`: `id`, `amount`, `currency`, `method`, `status`,
+    `frequency` (`MONTHLY`), `createdAt`, `updatedAt`, `canceledAt`,
+    `cancelPolicy`, `cancelledDueTo`. **Sem `currentPeriodEnd`**: o sync
+    precisa do `subscriptions/get`.
+  - `data.checkout`: `id` (`bill_`), `externalId` (o nosso id), `metadata`
+    **igual ao enviado** (número continua número), `platformFee`, `items`.
+  - `data.payment`: `id` (`card_...`, um por cobrança: é a chave
+    `abacate_payment_id`), `externalId` (= o do checkout), `amount`,
+    `paidAmount`, **`platformFee`** (113 numa cobrança de 1490: é a taxa
+    da AbacatePay, usar em `gateway_fee_cents`), `status` (`APPROVED`),
+    `receiptUrl`, `metadata: {}` (vazio: ler o nosso id do
+    `data.checkout`).
+  - `data.payerInformation.CARD`: `number` (últimos 4) e `brand` (`VISA`):
+    é daí que sai o "Visa final 4242".
+  - `data.customer`: o cliente casado pelos dados do checkout (aqui casou
+    pelo e-mail com um cliente criado antes); `taxId` mascarado.
+  - `subscription.cancelled` pela API: `cancelPolicy: "NOW"`,
+    `cancelledDueTo: null`, e **traz o último pagamento em `data.payment`**:
+    o sync não pode criar cobrança a partir desse evento (o único em
+    `abacate_payment_id` já protege).
+  - A rota atual (`api/webhooks/abacatepay`) responde 200 para esses eventos
+    sem fazer nada (não acha `orderId` nem `askMeQuestionId`), então ligar
+    os eventos de assinatura antes do 07 não quebra nada.
+- [x] Segunda rodada na sandbox (12/12/2026, mesmo método, receptor
+      respondendo 500 na primeira entrega de cada evento):
+  - **Nova tentativa**: depois do 500, a AbacatePay reenviou cada evento
+    ~5 s depois, com o **mesmo** `id` (`log_...`) e a mesma assinatura HMAC.
+    As 12 entregas (incluindo as repetidas) passaram na verificação.
+  - **Ordem**: no Pix, `checkout.completed` chegou 75 ms **antes** do
+    `subscription.completed`; no cartão, depois.
+  - **Pix Automático funciona na sandbox** (`methods: ["PIX"]`, botão
+    "Pagar com Pix" → QR → "Simular pagamento"): assinatura `method: "PIX"`,
+    pagamento `pix_char_...` com `status: "PAID"` e `platformFee: 80`;
+    `payerInformation.PIX` traz `name`, `taxId` mascarado e
+    `isSameAsCustomer`.
+  - **No Pix, `nextChargeAt` é 3 dias antes do `currentPeriodEnd`** (anual:
+    cobrança em 09/12/2027, período até 12/12/2027). O acesso segue o
+    `currentPeriodEnd`, nunca o `nextChargeAt`.
+  - **Taxa do cartão observada**: `platformFee` 113 em 1490 e 130 em 1990,
+    o que bate com ~3,4% + R$ 0,60. Pix: R$ 0,80 fixo. Valores da sandbox;
+    o código lê o `platformFee` de cada pagamento e não calcula nada.
+  - **Apagar produto com assinatura ativa**: o produto some ("Product not
+    found"; novo checkout com ele dá "No products found"), a assinatura
+    continua `ACTIVE` com `nextChargeAt`. A renovação sem o produto não deu
+    para testar, daí a regra de não apagar (D15).
+  - **`externalId` de checkout já pago**: `subscriptions/create` devolve o
+    checkout pago (`status: PAID`). Assinar de novo exige `externalId` novo
+    (um por tentativa, como o plano já faz).
+  - **Checkout pago ou apagado**: a URL mostra "Não encontramos este link".
+    O apagado continua `PENDING` no `subscriptions/checkouts/get`: o nosso
+    status (`expirada`) é a fonte da verdade.
+  - Padrões confirmados: sem `retryPolicy` → `maxRetry: 3`, `retryEvery: 1`;
+    anual sem `card` → `maxInstallments: 1`.
+  - `subscription.cancelled` pela API: igual no cartão e no Pix
+    (`cancelPolicy: "NOW"`, `cancelledDueTo: null`, último pagamento em
+    `data.payment`).
+- [ ] Ainda não testado (precisa do tempo passar ou de e-mail real):
+      renovação (`subscription.renewed`), `payment_failed`, cancelamento e
+      reembolso pelo portal (o login manda código por e-mail), chargeback e
+      a recusa do débito no Pix Automático. Perguntar ao suporte como
+      simular renovação e falha; testar o portal com um e-mail do time.
+- [ ] Webhook "SandBox" (`development.vippin.com.br`) só assina
+      `transparent.completed`: somar `subscription.*` e `checkout.*` quando
+      o 07 for para `development`. (O de `www.vippin.com.br` que aparecia na
+      lista não aparece mais.)
+- [x] Confirmado (12/12/2026): o **D+30 vale para as cobranças de
+      assinatura**, e a **taxa da assinatura é a mesma da compra avulsa**
+      (cartão em 1x e Pix). O `funds_available_at = paid_at + 30 dias` e o
+      uso do `data.payment.platformFee` ficam como estão.
+- [ ] Perguntar ao suporte: a renovação continua se o produto for apagado?
+      Bloqueio de 10% por 40 dias vale para assinatura? Taxa de chargeback?
+      Como simular renovação e falha na sandbox?
+- [ ] Jurídico: arrependimento pelo portal (D17) e texto de renovação
+      automática.
