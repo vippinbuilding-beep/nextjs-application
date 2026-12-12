@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, MessagesSquare, Users } from "lucide-react";
+import { CalendarDays, ExternalLink, MessagesSquare, Users } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -124,6 +124,12 @@ export function CreatorMemberAreaPanel() {
       >
         {area && (
           <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline">
+              <Link href="/painel/membros/eventos">
+                <CalendarDays className="size-4" />
+                Eventos
+              </Link>
+            </Button>
             {user.slug && (
               <Button asChild variant="outline">
                 <Link href={communityPath(user.slug)}>

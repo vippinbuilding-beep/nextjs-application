@@ -1,0 +1,82 @@
+/**
+ * Datas dos eventos na tela. Rodam no cliente, então usam o fuso de quem
+ * está vendo (o membro pode estar fora do Brasil). O criador agenda no
+ * horário de Brasília (ver `fromBrasiliaInput`).
+ */
+
+const DAY_FORMAT = new Intl.DateTimeFormat("pt-BR", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+});
+
+const SHORT_DAY_FORMAT = new Intl.DateTimeFormat("pt-BR", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+});
+
+const TIME_FORMAT = new Intl.DateTimeFormat("pt-BR", {
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** "Quinta-feira, 10 de dezembro" */
+export function formatEventDay(date: Date): string {
+  return capitalize(DAY_FORMAT.format(date));
+}
+
+/** "Qui., 10 de dez." */
+export function formatEventShortDay(date: Date): string {
+  return capitalize(SHORT_DAY_FORMAT.format(date));
+}
+
+/** "19:00" */
+export function formatEventTime(date: Date): string {
+  return TIME_FORMAT.format(date);
+}
+
+/** "19:00 até 20:30" */
+export function formatEventTimeRange(start: Date, end: Date): string {
+  return `${formatEventTime(start)} até ${formatEventTime(end)}`;
+}
+
+/** "1 h 30 min", "45 min", "2 h" */
+export function formatDuration(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return `${rest} min`;
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
+/** Nome do fuso de quem vê, quando não é o de Brasília (ex.: "horário de Lisboa"). */
+export function viewerTimeZoneNote(): string | null {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (!zone || zone === "America/Sao_Paulo") return null;
+  // Brasil inteiro em UTC-3 (sem horário de verão): mesmo horário de Brasília.
+  const offset = -new Date().getTimezoneOffset();
+  if (offset === -180) return null;
+  const city = zone.split("/").pop()?.replace(/_/g, " ");
+  return city ? `No seu fuso (${city})` : "No seu fuso";
+}
+
+/**
+ * Contagem até o início: "em 3 dias", "em 5 h 20 min", "em 12 min",
+ * "em 40 s".
+ */
+export function formatCountdown(target: Date, now: Date): string {
+  const seconds = Math.max(0, Math.round((target.getTime() - now.getTime()) / 1000));
+  if (seconds < 60) return `em ${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `em ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) {
+    const rest = minutes % 60;
+    return rest === 0 ? `em ${hours} h` : `em ${hours} h ${rest} min`;
+  }
+  return `em ${Math.floor(hours / 24)} dias`;
+}

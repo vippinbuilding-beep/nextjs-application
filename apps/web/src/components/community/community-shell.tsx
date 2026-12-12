@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowLeft, Lock, Megaphone, Menu, MessagesSquare, Settings } from "lucide-react";
+import { ArrowLeft, CalendarDays, Lock, Megaphone, Menu, MessagesSquare, Settings } from "lucide-react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { CommunityContext, type CommunityContextValue } from "@/components/community/community-context";
@@ -13,6 +13,7 @@ import { formatUnread } from "@/lib/community/format";
 import { subscribeToCommunityPosts } from "@/lib/community/realtime";
 import { communityPath } from "@vippin/core/domain/community";
 import { memberAreaPublicPath } from "@vippin/core/domain/member-area";
+import { memberAgendaPath } from "@vippin/core/domain/member-event";
 import type { CommunityChannel, CommunityPerson } from "@vippin/core/models/community";
 import { communityRepository } from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
@@ -31,9 +32,9 @@ interface CommunityShellProps {
 }
 
 /**
- * Casca da comunidade: lista de canais (gaveta no celular) com não lidas,
- * cache de perfis e o canal Realtime da área. A página do canal entra como
- * `children` e lê tudo pelo `CommunityContext`.
+ * Casca da área do membro: agenda + lista de canais (gaveta no celular) com
+ * não lidas, cache de perfis e o canal Realtime da área. A página do canal ou
+ * da agenda entra como `children` e lê tudo pelo `CommunityContext`.
  */
 export function CommunityShell({
   areaId,
@@ -48,6 +49,8 @@ export function CommunityShell({
   const { user, loading } = useAuth();
   const params = useParams<{ channel?: string }>();
   const channelName = params.channel ? decodeURIComponent(params.channel) : undefined;
+  const pathname = usePathname();
+  const inAgenda = pathname.startsWith(memberAgendaPath(creatorSlug));
 
   const [channels, setChannels] = useState<CommunityChannel[] | null>(null);
   const [unread, setUnread] = useState<Record<string, number>>({});
@@ -154,9 +157,9 @@ export function CommunityShell({
   // Sem canal na URL (ou canal que não existe/sumiu): vai para o primeiro.
   const activeChannel = channels?.find((channel) => channel.name === channelName);
   useEffect(() => {
-    if (!channels || channels.length === 0 || activeChannel) return;
+    if (inAgenda || !channels || channels.length === 0 || activeChannel) return;
     router.replace(communityPath(creatorSlug, channels[0]!.name));
-  }, [channels, activeChannel, creatorSlug, router]);
+  }, [inAgenda, channels, activeChannel, creatorSlug, router]);
 
   const value = useMemo<CommunityContextValue | null>(
     () =>
@@ -204,7 +207,8 @@ export function CommunityShell({
 
   if (loading || !user || !value) return <ScreenLoading />;
 
-  if (channels!.length === 0) {
+  // Sem canal visível = não participa (o dono ainda abre a agenda).
+  if (channels!.length === 0 && !(isOwner && inAgenda)) {
     return (
       <LayoutBackground element="main" className="flex min-h-svh items-center justify-center p-6">
         <div className="flex max-w-md flex-col items-start gap-5">
@@ -232,7 +236,8 @@ export function CommunityShell({
   const channelList = (
     <ChannelList
       channels={channels!}
-      activeId={activeChannel?.id}
+      activeId={inAgenda ? undefined : activeChannel?.id}
+      agendaActive={inAgenda}
       unread={unread}
       creatorSlug={creatorSlug}
       isOwner={isOwner}
@@ -267,7 +272,7 @@ export function CommunityShell({
           <div className="flex min-w-0 flex-1 flex-col">
             <span className="truncate font-semibold">{areaName}</span>
             <span className="text-muted-foreground truncate text-xs lg:hidden">
-              {activeChannel ? `#${activeChannel.name}` : creatorName}
+              {inAgenda ? "Agenda" : activeChannel ? `#${activeChannel.name}` : creatorName}
             </span>
             <span className="text-muted-foreground hidden truncate text-xs lg:block">
               {creatorName}
@@ -315,6 +320,7 @@ export function CommunityShell({
 interface ChannelListProps {
   channels: CommunityChannel[];
   activeId?: string;
+  agendaActive: boolean;
   unread: Record<string, number>;
   creatorSlug: string;
   isOwner: boolean;
@@ -324,14 +330,29 @@ interface ChannelListProps {
 function ChannelList({
   channels,
   activeId,
+  agendaActive,
   unread,
   creatorSlug,
   isOwner,
   onNavigate,
 }: ChannelListProps) {
   return (
-    <nav aria-label="Canais" className="flex flex-col gap-0.5 p-3">
-      <p className="text-muted-foreground px-3 pt-1 pb-2 text-sm font-medium">Canais</p>
+    <nav aria-label="Área de membros" className="flex flex-col gap-0.5 p-3">
+      <Link
+        href={memberAgendaPath(creatorSlug)}
+        onClick={onNavigate}
+        aria-current={agendaActive ? "page" : undefined}
+        className={cn(
+          "flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30",
+          agendaActive
+            ? "bg-secondary text-secondary-foreground font-semibold"
+            : "text-muted-foreground hover:bg-accent hover:text-foreground"
+        )}
+      >
+        <CalendarDays className="size-4 shrink-0" aria-hidden />
+        <span className="min-w-0 flex-1 truncate">Agenda</span>
+      </Link>
+      <p className="text-muted-foreground px-3 pt-4 pb-2 text-sm font-medium">Canais</p>
       {channels.map((channel) => {
         const active = channel.id === activeId;
         const count = active ? 0 : (unread[channel.id] ?? 0);

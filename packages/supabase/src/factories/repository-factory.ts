@@ -3,6 +3,7 @@ import type { AskMeQuestionRepository } from "@vippin/core/repositories/ask-me-r
 import type { AuthRepository } from "@vippin/core/repositories/auth-repository";
 import type { CommunityRepository } from "@vippin/core/repositories/community-repository";
 import type { MemberAreaRepository } from "@vippin/core/repositories/member-area-repository";
+import type { MemberEventRepository } from "@vippin/core/repositories/member-event-repository";
 import type { NotificationRepository } from "@vippin/core/repositories/notification-repository";
 import type { ProfileLinkRepository } from "@vippin/core/repositories/profile-link-repository";
 import type { ProductProgressRepository } from "@vippin/core/repositories/product-progress-repository";
@@ -15,6 +16,7 @@ import { SupabaseCommunityRepository } from "../infrastructure/supabase/supabase
 import { SupabaseCreatorRepository } from "../infrastructure/supabase/supabase-creator-repository";
 import { supabase } from "../client/client";
 import { SupabaseMemberAreaRepository } from "../infrastructure/supabase/supabase-member-area-repository";
+import { SupabaseMemberEventRepository } from "../infrastructure/supabase/supabase-member-event-repository";
 import { SupabaseNotificationRepository } from "../infrastructure/supabase/supabase-notification-repository";
 import { SupabaseProfileLinkRepository } from "../infrastructure/supabase/supabase-profile-link-repository";
 import { SupabaseProductProgressRepository } from "../infrastructure/supabase/supabase-product-progress-repository";
@@ -48,3 +50,5 @@ export const memberAreaRepository: MemberAreaRepository =
   new SupabaseMemberAreaRepository();
 export const communityRepository: CommunityRepository =
   new SupabaseCommunityRepository();
+export const memberEventRepository: MemberEventRepository =
+  new SupabaseMemberEventRepository();
