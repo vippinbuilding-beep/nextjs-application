@@ -15,6 +15,8 @@ export interface MemberAreaInput {
 export interface MemberPlanInput {
   name: string;
   priceCents: number;
+  /** `null` desliga o plano anual. */
+  annualPriceCents?: number | null;
   benefits?: string | null;
 }
 

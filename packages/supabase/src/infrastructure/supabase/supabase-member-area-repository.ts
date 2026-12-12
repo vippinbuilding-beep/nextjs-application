@@ -13,6 +13,7 @@ import type {
   MembershipSource,
   MembershipStatus,
   MyMembership,
+  MyMembershipSubscription,
 } from "@vippin/core/models/member-area";
 import type {
   AddMemberInput,
@@ -194,6 +195,7 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
         area_id: areaId,
         name: data.name.trim(),
         price_cents: data.priceCents,
+        annual_price_cents: data.annualPriceCents ?? null,
         benefits: emptyToNull(data.benefits),
         sort_order: sortOrder,
       })
@@ -207,6 +209,7 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
     const row: Partial<MemberPlanRow> = {};
     if (data.name !== undefined) row.name = data.name.trim();
     if (data.priceCents !== undefined) row.price_cents = data.priceCents;
+    if (data.annualPriceCents !== undefined) row.annual_price_cents = data.annualPriceCents;
     if (data.benefits !== undefined) row.benefits = emptyToNull(data.benefits);
 
     const { error } = await supabase.from(PLANS).update(row).eq("id", planId);
@@ -325,12 +328,35 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
       (creators ?? []).map((creator) => [creator.id as string, creator])
     );
 
+    // Assinatura que mantém cada membership (o browser só lê as colunas
+    // liberadas por grant; `select("*")` seria recusado).
+    const subscribedIds = rows
+      .filter((row) => row.source === "subscription")
+      .map((row) => row.id);
+    const subscriptionByMembership = new Map<string, MyMembershipSubscription>();
+    if (subscribedIds.length > 0) {
+      const { data: subscriptions, error: subscriptionsError } = await supabase
+        .from("member_subscriptions")
+        .select(
+          "id, membership_id, interval, amount_cents, status, current_period_end, canceled_at, card_brand, card_last_four, created_at"
+        )
+        .in("membership_id", subscribedIds)
+        .order("created_at", { ascending: false });
+      if (subscriptionsError) throw new Error(subscriptionsError.message);
+      for (const sub of (subscriptions ?? []) as SubscriptionSummaryRow[]) {
+        // A mais recente de cada membership.
+        if (!sub.membership_id || subscriptionByMembership.has(sub.membership_id)) continue;
+        subscriptionByMembership.set(sub.membership_id, toSubscriptionSummary(sub));
+      }
+    }
+
     return rows.map((row) => {
       const area = row.member_areas!;
       const creator = creatorById.get(area.creator_id);
       return {
         ...toMembership(row),
         planName: row.member_plans?.name ?? "Plano",
+        subscription: subscriptionByMembership.get(row.id),
         area: {
           id: area.id,
           name: area.name,
@@ -383,6 +409,31 @@ export function toMemberArea(row: MemberAreaRow): MemberArea {
     status: row.status as MemberAreaStatus,
     createdAt: row.created_at ? new Date(row.created_at) : new Date(),
     updatedAt: row.updated_at ? new Date(row.updated_at) : new Date(),
+  };
+}
+
+type SubscriptionSummaryRow = {
+  id: string;
+  membership_id: string | null;
+  interval: "month" | "year";
+  amount_cents: number;
+  status: MyMembershipSubscription["status"];
+  current_period_end: string | null;
+  canceled_at: string | null;
+  card_brand: string | null;
+  card_last_four: string | null;
+};
+
+function toSubscriptionSummary(row: SubscriptionSummaryRow): MyMembershipSubscription {
+  return {
+    id: row.id,
+    interval: row.interval,
+    amountCents: row.amount_cents,
+    status: row.status,
+    currentPeriodEnd: row.current_period_end ? new Date(row.current_period_end) : undefined,
+    canceledAt: row.canceled_at ? new Date(row.canceled_at) : undefined,
+    cardBrand: row.card_brand ?? undefined,
+    cardLastFour: row.card_last_four ?? undefined,
   };
 }
 

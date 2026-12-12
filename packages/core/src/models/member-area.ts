@@ -68,9 +68,23 @@ export interface MemberAreaMember extends Membership {
   };
 }
 
+/** Resumo da assinatura que mantém uma membership (`source = 'subscription'`). */
+export interface MyMembershipSubscription {
+  id: string;
+  interval: "month" | "year";
+  amountCents: number;
+  status: "pendente" | "ativa" | "inadimplente" | "cancelada" | "expirada";
+  currentPeriodEnd?: Date;
+  canceledAt?: Date;
+  cardBrand?: string;
+  cardLastFour?: string;
+}
+
 /** Área de que o usuário participa ("Minhas áreas de membros"). */
 export interface MyMembership extends Membership {
   planName: string;
+  /** Presente quando o acesso vem de uma assinatura. */
+  subscription?: MyMembershipSubscription;
   area: {
     id: string;
     name: string;

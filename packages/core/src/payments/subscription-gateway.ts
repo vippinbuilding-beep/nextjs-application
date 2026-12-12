@@ -108,8 +108,8 @@ export type SubscriptionEventType =
 export interface SubscriptionEventPayment {
   id: string;
   amountCents: number;
-  /** Taxa do provedor nesta cobrança. */
-  feeCents: number;
+  /** Taxa do provedor nesta cobrança (ausente se o evento não trouxer). */
+  feeCents?: number;
   method: SubscriptionPaymentMethod;
   /** Status bruto do provedor (`APPROVED`, `PAID`, `FAILED`...). */
   status: string;

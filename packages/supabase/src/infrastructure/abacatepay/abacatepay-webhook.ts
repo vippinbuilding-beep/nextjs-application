@@ -155,7 +155,7 @@ export function parseSubscriptionEvent(payload: unknown): SubscriptionEvent | nu
         ? {
             id: paymentId,
             amountCents: paymentAmount,
-            feeCents: asInteger(payment?.platformFee) ?? 0,
+            feeCents: asInteger(payment?.platformFee),
             method: paymentMethod(
               payer?.method ?? subscription?.method ?? paymentMethods[0]
             ),

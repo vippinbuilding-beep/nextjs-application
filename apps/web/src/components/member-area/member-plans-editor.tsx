@@ -6,7 +6,10 @@ import { useState } from "react";
 import { toast } from "@/lib/toast";
 import { formatBRL } from "@vippin/core/domain/money";
 import {
+  MEMBER_PLAN_ANNUAL_LIMITS,
   MEMBER_PLAN_LIMITS,
+  annualSavingsPercent,
+  validateMemberPlanAnnualPrice,
   validateMemberPlanName,
   validateMemberPlanPrice,
 } from "@vippin/core/domain/member-area";
@@ -66,7 +69,7 @@ export function MemberPlansEditor({ areaId, plans, onChange }: MemberPlansEditor
   return (
     <Section
       title="Planos"
-      description="Cada plano tem um preço mensal e o que ele inclui. A cobrança chega em breve; por enquanto, você adiciona os membros à mão."
+      description="Cada plano tem um preço mensal e, se quiser, um anual. O membro assina no cartão e a cobrança se renova sozinha."
       action={
         <Button
           type="button"
@@ -167,6 +170,11 @@ function PlanItem({
           {formatBRL(plan.priceCents)}
           <span className="text-muted-foreground text-base font-normal"> por mês</span>
         </p>
+        {plan.annualPriceCents != null && (
+          <p className="text-muted-foreground text-sm">
+            ou {formatBRL(plan.annualPriceCents)} por ano
+          </p>
+        )}
       </div>
       {plan.benefits && (
         <p className="text-muted-foreground whitespace-pre-line text-sm">{plan.benefits}</p>
@@ -201,6 +209,12 @@ function PlanDialog({
   const [name, setName] = useState(editing?.name ?? "");
   const [priceCents, setPriceCents] = useState(editing?.priceCents ?? 0);
   const [benefits, setBenefits] = useState(editing?.benefits ?? "");
+  const [annualEnabled, setAnnualEnabled] = useState(editing?.annualPriceCents != null);
+  const [annualPriceCents, setAnnualPriceCents] = useState(editing?.annualPriceCents ?? 0);
+  const savings =
+    annualEnabled && priceCents > 0 && annualPriceCents > 0
+      ? annualSavingsPercent(annualPriceCents, priceCents)
+      : 0;
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -208,7 +222,11 @@ function PlanDialog({
     event.preventDefault();
     if (submitting) return;
 
-    const validation = validateMemberPlanName(name) ?? validateMemberPlanPrice(priceCents);
+    // O banco recusa mensal e anual fora de 10 a 12 mensalidades: valida juntos.
+    const validation =
+      validateMemberPlanName(name) ??
+      validateMemberPlanPrice(priceCents) ??
+      (annualEnabled ? validateMemberPlanAnnualPrice(annualPriceCents, priceCents) : null);
     if (validation) {
       setError(validation);
       return;
@@ -218,10 +236,20 @@ function PlanDialog({
     setSubmitting(true);
     try {
       if (editing) {
-        await memberAreaRepository.updatePlan(editing.id, { name, priceCents, benefits });
+        await memberAreaRepository.updatePlan(editing.id, {
+          name,
+          priceCents,
+          annualPriceCents: annualEnabled ? annualPriceCents : null,
+          benefits,
+        });
         toast.success("Plano atualizado.");
       } else {
-        await memberAreaRepository.createPlan(areaId, { name, priceCents, benefits });
+        await memberAreaRepository.createPlan(areaId, {
+          name,
+          priceCents,
+          annualPriceCents: annualEnabled ? annualPriceCents : null,
+          benefits,
+        });
         toast.success("Plano criado.");
       }
       await onSaved();
@@ -239,7 +267,7 @@ function PlanDialog({
           <DialogHeader>
             <DialogTitle>{editing ? "Editar plano" : "Novo plano"}</DialogTitle>
             <DialogDescription>
-              O preço fica guardado para quando a assinatura mensal chegar.
+              Quem já assina continua pagando o valor da época em que assinou.
             </DialogDescription>
           </DialogHeader>
 
@@ -269,6 +297,49 @@ function PlanDialog({
               De {formatBRL(MEMBER_PLAN_LIMITS.priceMinCents)} a{" "}
               {formatBRL(MEMBER_PLAN_LIMITS.priceMaxCents)}.
             </p>
+          </div>
+
+          <div className="flex flex-col gap-3">
+            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-border bg-background p-4">
+              <input
+                type="checkbox"
+                checked={annualEnabled}
+                onChange={(e) => {
+                  setAnnualEnabled(e.target.checked);
+                  if (e.target.checked && annualPriceCents === 0 && priceCents > 0) {
+                    setAnnualPriceCents(priceCents * MEMBER_PLAN_ANNUAL_LIMITS.minMonths);
+                  }
+                }}
+                className="size-4 accent-primary"
+                disabled={submitting}
+              />
+              <span className="flex flex-col gap-0.5 text-left">
+                <span className="font-semibold">Oferecer plano anual</span>
+                <span className="text-muted-foreground text-xs">
+                  Pago de uma vez no cartão e renovado todo ano
+                </span>
+              </span>
+            </label>
+
+            {annualEnabled && (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="plan-annual-price">Preço por ano</Label>
+                <PriceInput
+                  id="plan-annual-price"
+                  valueCents={annualPriceCents}
+                  onChangeCents={setAnnualPriceCents}
+                  maxCents={MEMBER_PLAN_LIMITS.priceMaxCents * MEMBER_PLAN_ANNUAL_LIMITS.maxMonths}
+                  disabled={submitting}
+                />
+                <p className="text-muted-foreground text-xs">
+                  Entre {MEMBER_PLAN_ANNUAL_LIMITS.minMonths} e {MEMBER_PLAN_ANNUAL_LIMITS.maxMonths}{" "}
+                  mensalidades
+                  {priceCents > 0 &&
+                    ` (${formatBRL(priceCents * MEMBER_PLAN_ANNUAL_LIMITS.minMonths)} a ${formatBRL(priceCents * MEMBER_PLAN_ANNUAL_LIMITS.maxMonths)})`}
+                  .{savings > 0 && ` O membro economiza ${savings}% em relação ao mensal.`}
+                </p>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-col gap-2">

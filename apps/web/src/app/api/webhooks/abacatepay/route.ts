@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { finalizeOrder } from "@/lib/payments/finalize";
 import { finalizeAskMeQuestion } from "@/lib/payments/ask-me-finalize";
+import { handleSubscriptionEvent } from "@/lib/member-subscriptions/sync-server";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import {
   isSubscriptionCheckoutEvent,
@@ -158,9 +159,11 @@ async function processEvent(payload: WebhookPayload): Promise<void> {
   // assinatura é tratada só pelo `subscription.*`.
   if (isSubscriptionCheckoutEvent(payload)) return;
 
-  // Os eventos `subscription.*` passam a mexer nas assinaturas no PR 07c;
-  // até lá nenhum checkout de assinatura é criado, então só ficam registrados.
-  if (parseSubscriptionEvent(payload)) return;
+  const subscriptionEvent = parseSubscriptionEvent(payload);
+  if (subscriptionEvent) {
+    await handleSubscriptionEvent(subscriptionEvent);
+    return;
+  }
 
   const orderId = await resolveOrderId(payload);
   if (orderId) await finalizeOrder(orderId);

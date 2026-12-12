@@ -36,6 +36,9 @@ export interface MemberSubscription {
   checkoutExpiresAt?: Date;
   /** Fim do período pago (o acesso vai até aqui). */
   currentPeriodEnd?: Date;
+  /** Só para exibir ("Visa final 4242"); o cartão fica na AbacatePay. */
+  cardBrand?: string;
+  cardLastFour?: string;
   cancelReason?: string;
   canceledBy?: MemberSubscriptionCanceledBy;
   canceledAt?: Date;

@@ -222,6 +222,17 @@ gravações (PRs 4 e 5). Quem sair primeiro fica com a data; os outros avançam.
 - Testes: `apps/web/supabase/tests/member_subscriptions_rls.sql`.
 
 ### 07b: compra
+Entrou aqui (era do 07c) a **ativação**: sem ela o checkout pago não vira
+membership. `lib/member-subscriptions/sync-server.ts` →
+`syncMemberSubscription` trata `subscription.completed`/`renewed` (webhook)
+e o polling da página de volta: relê na AbacatePay, cria/atualiza a
+membership (`source = 'subscription'`, `active_until` = fim do período),
+registra a cobrança (`membership_charges`, taxas do `platformFee` + a
+porcentagem da Vippin), guarda o cartão para exibir (migration
+`20261222_member_subscription_card.sql`) e notifica membro e criador uma
+vez só (transição atômica de `pendente`). Falha, cancelamento, portal e
+cron continuam no 07c.
+
 - [ ] Editor de planos: validar **preço mensal e anual juntos** (o CHECK
       `member_plans_annual_price_range` recusa mudar só a mensalidade se o
       anual sair de 10×–12×), com mensagem em pt-BR.

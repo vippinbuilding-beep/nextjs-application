@@ -333,6 +333,16 @@ function MemberRow({
         <div className="min-w-0">
           <p className="truncate font-medium">{member.user.name}</p>
           {secondary && <p className="text-muted-foreground truncate text-sm">{secondary}</p>}
+          {member.source === "subscription" && (
+            <p
+              className={cn(
+                "text-sm",
+                member.status === "inadimplente" ? "text-destructive" : "text-muted-foreground"
+              )}
+            >
+              {member.status === "inadimplente" ? "Assinante com pagamento em atraso" : "Assinante"}
+            </p>
+          )}
           {muted && (
             <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-sm">
               <span>

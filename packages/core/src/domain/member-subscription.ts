@@ -85,6 +85,37 @@ export function isWithinRefundWindow(paidAt: Date, now: Date = new Date()): bool
   return now.getTime() - paidAt.getTime() <= REFUND_WINDOW_DAYS * DAY_MS;
 }
 
+/**
+ * `externalId` do produto da AbacatePay para um plano, intervalo e preço. O
+ * preço faz parte: produto não muda de preço, então preço novo = produto novo
+ * (e o `externalId` repetido é recusado pela AbacatePay).
+ */
+export function planProductExternalId(
+  planId: string,
+  interval: BillingInterval,
+  priceCents: number
+): string {
+  return `vippin-plan:${planId}:${interval}:${priceCents}`;
+}
+
+/** Preço do plano no intervalo; null quando o plano não oferece o anual. */
+export function planPriceForInterval(
+  plan: { priceCents: number; annualPriceCents?: number | null },
+  interval: BillingInterval
+): number | null {
+  if (interval === "month") return plan.priceCents;
+  return plan.annualPriceCents ?? null;
+}
+
+/** Página para onde a AbacatePay devolve o membro depois do checkout. */
+export function subscriptionReturnPath(creatorSlug: string, subscriptionId: string): string {
+  return `/@${creatorSlug}/membros/assinatura/${subscriptionId}`;
+}
+
+export function isBillingInterval(value: unknown): value is BillingInterval {
+  return value === "month" || value === "year";
+}
+
 /** Assinatura que ainda conta como "viva" (impede assinar de novo). */
 export function isSubscriptionLive(status: MemberSubscriptionStatus): boolean {
   return status === "pendente" || status === "ativa" || status === "inadimplente";

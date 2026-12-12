@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { MemberAreaCover } from "@/components/member-area/member-area-cover";
+import { SubscribePlanButtons } from "@/components/member-area/subscribe-plan-buttons";
 import { PublicNavBar } from "@/components/navigation/public-nav-bar";
 import { createMemberAreaMetadata } from "@/lib/metadata";
 import {
@@ -151,7 +152,7 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
           description={
             isMember
               ? "Você já é membro desta área."
-              : "A assinatura mensal chega em breve. Enquanto isso, a entrada é por convite do criador."
+              : "Assinatura no cartão, renovada automaticamente. Cancele quando quiser: o acesso vai até o fim do período pago."
           }
         >
           {plans.length === 0 ? (
@@ -173,6 +174,11 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
                             por mês
                           </span>
                         </p>
+                        {plan.annual_price_cents != null && (
+                          <p className="text-muted-foreground text-sm">
+                            ou {formatBRL(plan.annual_price_cents)} por ano
+                          </p>
+                        )}
                       </div>
                       {lines.length > 0 && (
                         <ul className="flex flex-col gap-2">
@@ -190,10 +196,14 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
                       <div className="mt-auto">
                         {isCurrent ? (
                           <p className="text-sm font-medium">Seu plano</p>
-                        ) : (
-                          <Button className="w-full" variant="secondary" disabled>
-                            Assinar (em breve)
-                          </Button>
+                        ) : isMember || isOwner || area.status !== "active" ? null : (
+                          <SubscribePlanButtons
+                            planId={plan.id}
+                            monthlyCents={plan.price_cents}
+                            annualCents={plan.annual_price_cents ?? null}
+                            loggedIn={!!authUser}
+                            returnPath={`/@${profile.slug}/membros`}
+                          />
                         )}
                       </div>
                     </Card>

@@ -5,7 +5,9 @@ import { useEffect, useState } from "react";
 
 import { MemberAreaCover } from "@/components/member-area/member-area-cover";
 import { communityPath } from "@vippin/core/domain/community";
-import type { MyMembership } from "@vippin/core/models/member-area";
+import { BILLING_INTERVAL_LABELS, gracePeriodEnd } from "@vippin/core/domain/member-subscription";
+import { formatBRL } from "@vippin/core/domain/money";
+import type { MyMembership, MyMembershipSubscription } from "@vippin/core/models/member-area";
 import { memberAreaRepository } from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
 
@@ -104,9 +106,55 @@ export function MyMembershipsList({ userId }: MyMembershipsListProps) {
             ) : (
               <div className="flex flex-col gap-3">{content}</div>
             )}
+            {item.subscription && <SubscriptionSummary subscription={item.subscription} />}
           </li>
         );
       })}
     </ul>
+  );
+}
+
+const DATE_FORMAT: Intl.DateTimeFormatOptions = {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  timeZone: "America/Sao_Paulo",
+};
+
+function formatCardBrand(brand: string): string {
+  return brand.charAt(0).toUpperCase() + brand.slice(1).toLowerCase();
+}
+
+/** Assinatura que mantém o acesso: valor, próximo passo e cartão. */
+function SubscriptionSummary({ subscription }: { subscription: MyMembershipSubscription }) {
+  const periodEnd = subscription.currentPeriodEnd?.toLocaleDateString("pt-BR", DATE_FORMAT);
+  // Inadimplente mantém o acesso pela carência depois do fim do período.
+  const graceEnd = subscription.currentPeriodEnd
+    ? gracePeriodEnd(subscription.currentPeriodEnd).toLocaleDateString("pt-BR", DATE_FORMAT)
+    : undefined;
+  const price = `${formatBRL(subscription.amountCents)} ${subscription.interval === "year" ? "por ano" : "por mês"}`;
+
+  return (
+    <div className="mt-3 flex flex-col gap-1 px-1 text-sm">
+      <p>
+        <span className="font-medium">Assinatura {BILLING_INTERVAL_LABELS[subscription.interval].toLowerCase()}</span>
+        <span className="text-muted-foreground"> de {price}</span>
+      </p>
+      {subscription.status === "inadimplente" ? (
+        <p className="text-destructive">
+          A última cobrança não passou. A AbacatePay vai tentar de novo
+          {graceEnd ? `; seu acesso vale até ${graceEnd}` : ""}.
+        </p>
+      ) : subscription.status === "cancelada" ? (
+        periodEnd && <p className="text-muted-foreground">Cancelada. Acesso até {periodEnd}.</p>
+      ) : (
+        periodEnd && <p className="text-muted-foreground">Próxima cobrança em {periodEnd}.</p>
+      )}
+      {subscription.cardBrand && subscription.cardLastFour && (
+        <p className="text-muted-foreground">
+          {formatCardBrand(subscription.cardBrand)} final {subscription.cardLastFour}
+        </p>
+      )}
+    </div>
   );
 }
