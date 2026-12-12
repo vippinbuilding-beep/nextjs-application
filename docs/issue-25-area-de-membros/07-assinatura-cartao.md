@@ -204,7 +204,27 @@ gravações (PRs 4 e 5). Quem sair primeiro fica com a data; os outros avançam.
       pode chegar **antes** do `subscription.completed`: testado no Pix); o
       resto segue como hoje.
 
+### 07a: feito (commit da entrega)
+- Migrations `20261219` a `20261221`, aplicadas no banco de dev. Grants
+  explícitos (o browser só lê assinaturas e cobranças, sem o cliente da
+  AbacatePay; produtos e caixa de webhooks só a service role).
+- CHECKs extras: assinatura sempre com `active_until`; `inadimplente` só com
+  `source = 'subscription'`. Exclusão de perfil/área apaga tudo em cascata.
+- Caixa de webhooks com payload e reserva atômica
+  (`claim_payment_webhook_event`, reserva de 90 s, rota com `maxDuration`
+  60): entrega simultânea do mesmo evento → 503 (a AbacatePay reenvia 5xx,
+  não 4xx);
+  falha libera a reserva e a nova tentativa roda de novo; se a caixa não
+  existir (deploy antes da migration), processa sem ela.
+- A assinatura HMAC também vem no `transparent.completed` (conferido na
+  sandbox), então vale para todos os eventos.
+- Status de assinatura desconhecido vira `unknown` (nunca "cancelada").
+- Testes: `apps/web/supabase/tests/member_subscriptions_rls.sql`.
+
 ### 07b: compra
+- [ ] Editor de planos: validar **preço mensal e anual juntos** (o CHECK
+      `member_plans_annual_price_range` recusa mudar só a mensalidade se o
+      anual sair de 10×–12×), com mensagem em pt-BR.
 - [ ] Editor de planos: "Oferecer plano anual" + preço anual, "economize X%",
       aviso da D15 ao mudar preço; troca o texto do "a cobrança chega em breve".
       Salvar preço novo **não** chama a AbacatePay (o produto é criado sob
@@ -270,8 +290,21 @@ gravações (PRs 4 e 5). Quem sair primeiro fica com a data; os outros avançam.
       com o `abacate_customer_id` e o `abacate_checkout_id`; redireciona.
 - [ ] `DELETE /api/member-area/members/[id]` e "tirar a área do ar": cancelam
       assinaturas vivas antes (D16).
-- [ ] Cron `daily-payments` → `reconcileMemberSubscriptions()`: reprocessa a
-      inbox com erro; expira `pendente` com checkout vencido; passa para
+- [ ] "Devolver acesso" (`reactivateAreaMember`, que vira `source = 'manual'`)
+      também cancela a assinatura viva do membro na AbacatePay (senão o
+      cartão segue cobrado e o índice de assinatura viva bloqueia assinar de
+      novo).
+- [ ] O sync **não mexe** em membership com `source = 'manual'` (acesso dado
+      pelo criador): só registra a cobrança e a assinatura.
+- [ ] `finalizeOrder`/`finalizeAskMeQuestion` voltam sem erro quando a
+      cobrança ainda não está paga, e o evento fica processado (já era
+      assim; o polling cobre). Para assinatura, o sync relê a API e só marca
+      processado quando aplicou o estado.
+- [ ] Cron `daily-payments` → `reconcileMemberSubscriptions()`: reprocessa da
+      caixa (pelo `payload`) todo evento com `processed_at` nulo e reserva
+      vencida (`processing_started_at` nulo ou mais velho que 90 s), tenha ou
+      não `last_error` (a função pode morrer depois de reservar e as novas
+      tentativas da AbacatePay, a cada ~5 s, caem todas dentro da reserva); expira `pendente` com checkout vencido; passa para
       `expirada`/`cancelada` quem passou do `active_until`; para `ativa` com
       `active_until` vencendo, relê na AbacatePay e busca renovação que o
       webhook não trouxe. **Não cobra nada**: só sincroniza.

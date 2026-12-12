@@ -7,7 +7,11 @@ import { UserAvatar } from "@/components/ui/user-avatar";
 import { formatDateTime } from "@/lib/community/format";
 import { toast } from "@/lib/toast";
 import { COMMUNITY_MUTE_FOREVER_YEARS, isMutedNow } from "@vippin/core/domain/community";
-import { parseMemberIdentifier } from "@vippin/core/domain/member-area";
+import {
+  isMembershipActive,
+  membershipStatusGrantsAccess,
+  parseMemberIdentifier,
+} from "@vippin/core/domain/member-area";
 import type { MemberAreaMember, MemberPlan } from "@vippin/core/models/member-area";
 import { memberAreaRepository } from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
@@ -32,6 +36,7 @@ type Filter = "ativa" | "outros";
 
 const STATUS_LABELS: Record<MemberAreaMember["status"], string> = {
   ativa: "Ativo",
+  inadimplente: "Pagamento em atraso",
   cancelada: "Removido",
   expirada: "Expirado",
 };
@@ -56,9 +61,9 @@ export function MemberAreaMembers({ plans }: MemberAreaMembersProps) {
   }, [load]);
 
   const visible = (members ?? []).filter((member) =>
-    filter === "ativa" ? member.status === "ativa" : member.status !== "ativa"
+    filter === "ativa" ? isMembershipActive(member) : !isMembershipActive(member)
   );
-  const activeCount = (members ?? []).filter((member) => member.status === "ativa").length;
+  const activeCount = (members ?? []).filter((member) => isMembershipActive(member)).length;
   const inactiveCount = (members ?? []).length - activeCount;
 
   return (
@@ -239,7 +244,7 @@ function MemberRow({
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const confirmTimer = useRef<number | null>(null);
-  const isActive = member.status === "ativa";
+  const isActive = isMembershipActive(member);
   const planInList = plans.some((plan) => plan.id === member.planId);
 
   useEffect(
@@ -382,7 +387,10 @@ function MemberRow({
       ) : (
         <div className="flex items-center gap-3">
           <p className="text-muted-foreground text-sm">
-            {STATUS_LABELS[member.status]}, {member.planName}
+            {membershipStatusGrantsAccess(member.status)
+              ? "Expirado"
+              : STATUS_LABELS[member.status]}
+            , {member.planName}
           </p>
           <Button
             type="button"

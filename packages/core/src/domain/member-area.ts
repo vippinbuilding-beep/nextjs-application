@@ -1,4 +1,4 @@
-import type { Membership } from "../models/member-area";
+import type { Membership, MembershipStatus } from "../models/member-area";
 
 /**
  * Limites da área de membros. Espelham as CHECK constraints de
@@ -29,14 +29,25 @@ export function memberAreaPublicPath(creatorSlug: string): string {
 }
 
 /**
+ * Status que dão acesso à área (dentro do prazo). `inadimplente` continua
+ * membro enquanto a AbacatePay tenta cobrar de novo. Espelha o filtro de
+ * `private.has_membership_access` (`20261220_member_subscriptions.sql`).
+ */
+export const MEMBERSHIP_ACCESS_STATUSES = ["ativa", "inadimplente"] as const satisfies readonly MembershipStatus[];
+
+export function membershipStatusGrantsAccess(status: MembershipStatus): boolean {
+  return (MEMBERSHIP_ACCESS_STATUSES as readonly MembershipStatus[]).includes(status);
+}
+
+/**
  * Mesma regra de `private.has_membership_access` (sem o filtro de plano):
- * status `ativa` e `active_until` nulo ou no futuro.
+ * status com acesso e `active_until` nulo ou no futuro.
  */
 export function isMembershipActive(
   membership: Pick<Membership, "status" | "activeUntil">,
   now: Date = new Date()
 ): boolean {
-  if (membership.status !== "ativa") return false;
+  if (!membershipStatusGrantsAccess(membership.status)) return false;
   if (!membership.activeUntil) return true;
   return membership.activeUntil.getTime() > now.getTime();
 }
@@ -72,6 +83,34 @@ export function validateMemberPlanPrice(priceCents: number): string | null {
     return "Informe um preço mensal entre R$ 5,00 e R$ 1.000,00.";
   }
   return null;
+}
+
+/**
+ * Plano anual: entre 10× e 12× a mensalidade (desconto de até 2 meses).
+ * Espelha `member_plans_annual_price_range`.
+ */
+export const MEMBER_PLAN_ANNUAL_LIMITS = {
+  minMonths: 10,
+  maxMonths: 12,
+} as const;
+
+export function validateMemberPlanAnnualPrice(
+  annualPriceCents: number,
+  monthlyPriceCents: number
+): string | null {
+  const min = monthlyPriceCents * MEMBER_PLAN_ANNUAL_LIMITS.minMonths;
+  const max = monthlyPriceCents * MEMBER_PLAN_ANNUAL_LIMITS.maxMonths;
+  if (!Number.isInteger(annualPriceCents) || annualPriceCents < min || annualPriceCents > max) {
+    return "O preço anual precisa ficar entre 10 e 12 mensalidades.";
+  }
+  return null;
+}
+
+/** Quanto o anual economiza em relação a 12 mensalidades, em % inteiro. */
+export function annualSavingsPercent(annualPriceCents: number, monthlyPriceCents: number): number {
+  const twelveMonths = monthlyPriceCents * 12;
+  if (twelveMonths <= 0 || annualPriceCents >= twelveMonths) return 0;
+  return Math.round(((twelveMonths - annualPriceCents) / twelveMonths) * 100);
 }
 
 export type MemberIdentifier =

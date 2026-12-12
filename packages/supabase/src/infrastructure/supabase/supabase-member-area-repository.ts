@@ -1,6 +1,9 @@
 import { supabase } from "../../client/client";
 import { MEMBER_AREAS_BUCKET } from "../../constants/buckets";
-import { isMembershipActive } from "@vippin/core/domain/member-area";
+import {
+  isMembershipActive,
+  MEMBERSHIP_ACCESS_STATUSES,
+} from "@vippin/core/domain/member-area";
 import type {
   MemberArea,
   MemberAreaMember,
@@ -40,6 +43,7 @@ type MemberPlanRow = {
   area_id: string;
   name: string;
   price_cents: number;
+  annual_price_cents?: number | null;
   benefits: string | null;
   sort_order: number | null;
   is_active: boolean;
@@ -286,7 +290,7 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
         "*, member_plans ( name ), member_areas ( id, name, description, cover_path, creator_id, status )"
       )
       .eq("user_id", userId)
-      .eq("status", "ativa")
+      .in("status", [...MEMBERSHIP_ACCESS_STATUSES])
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
 
@@ -388,6 +392,7 @@ export function toMemberPlan(row: MemberPlanRow): MemberPlan {
     areaId: row.area_id,
     name: row.name,
     priceCents: row.price_cents,
+    annualPriceCents: row.annual_price_cents ?? undefined,
     benefits: row.benefits ?? undefined,
     sortOrder: row.sort_order ?? 0,
     isActive: row.is_active,

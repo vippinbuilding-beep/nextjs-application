@@ -1,6 +1,8 @@
 import "server-only";
 
+import { MEMBERSHIP_ACCESS_STATUSES, membershipStatusGrantsAccess } from "@vippin/core/domain/member-area";
 import type { CommunityPerson } from "@vippin/core/models/community";
+import type { MembershipStatus } from "@vippin/core/models/member-area";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import { createSupabaseServerClient } from "@vippin/supabase/client/server";
 import { MemberAreaApiError } from "@/lib/member-area/members-server";
@@ -57,7 +59,9 @@ export async function requireCommunityAccess(areaId: string): Promise<CommunityV
 
   const activeUntil = membership?.active_until ? new Date(membership.active_until) : null;
   const active =
-    membership?.status === "ativa" && (!activeUntil || activeUntil.getTime() > Date.now());
+    !!membership &&
+    membershipStatusGrantsAccess(membership.status as MembershipStatus) &&
+    (!activeUntil || activeUntil.getTime() > Date.now());
   if (!active) throw new MemberAreaApiError("Você não participa desta área.", 403);
 
   return viewer;
@@ -139,7 +143,7 @@ export async function searchCommunityPeople(
     .from("memberships")
     .select(`user_id, profiles!memberships_user_id_fkey!inner(${PERSON_COLUMNS})`)
     .eq("area_id", viewer.areaId)
-    .eq("status", "ativa")
+    .in("status", [...MEMBERSHIP_ACCESS_STATUSES])
     .or(`active_until.is.null,active_until.gt.${new Date().toISOString()}`)
     .neq("user_id", viewer.userId)
     .limit(8);

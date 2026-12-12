@@ -69,8 +69,11 @@ As do PR 1 foram renumeradas no merge (conflito com `20261205`/`06` da develop).
 | `20261216_platform_sale_notification.sql` (develop, PR #40) | — |
 | `20261217_events.sql` | 3 |
 | `20261218_event_notification_types.sql` | 3 |
-| `20261219_event_recordings.sql` (+ bucket `recordings`) | 4 |
-| `20261220_recording_purchases.sql` | 5 |
+| `20261219_member_plan_billing.sql` (preço anual, produtos da AbacatePay) | 7a ✅ |
+| `20261220_member_subscriptions.sql` (assinaturas, cobranças, caixa de webhooks) | 7a ✅ |
+| `20261221_membership_billing_notification_types.sql` | 7a ✅ |
+| próxima data livre: `…_event_recordings.sql` (+ bucket `recordings`) | 4 |
+| a seguinte: `…_recording_purchases.sql` | 5 |
 
 Se as datas já estiverem ocupadas quando o PR sair, avance para o próximo dia
 livre — nunca dois arquivos com o mesmo `YYYYMMDD`. Confira a `develop` antes

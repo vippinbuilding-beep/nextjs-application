@@ -2,6 +2,8 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { isMembershipActive } from "@vippin/core/domain/member-area";
+import type { MembershipStatus } from "@vippin/core/models/member-area";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import { createSupabaseServerClient } from "@vippin/supabase/client/server";
 import type { MemberAreaMemberJson } from "@vippin/supabase/infrastructure/supabase/supabase-member-area-repository";
@@ -224,12 +226,18 @@ export async function addAreaMember(
 
   const { data: existing, error: existingError } = await admin
     .from("memberships")
-    .select("id, status")
+    .select("id, status, active_until")
     .eq("area_id", area.id)
     .eq("user_id", target.id)
     .maybeSingle();
   if (existingError) throw new MemberAreaApiError(existingError.message, 500);
-  if (existing?.status === "ativa") {
+  if (
+    existing &&
+    isMembershipActive({
+      status: existing.status as MembershipStatus,
+      activeUntil: existing.active_until ? new Date(existing.active_until) : undefined,
+    })
+  ) {
     throw new MemberAreaApiError("Essa pessoa já é membro da sua área.", 409);
   }
 
@@ -294,7 +302,14 @@ export async function reactivateAreaMember(
 ): Promise<void> {
   const admin = createSupabaseAdminClient();
   const membership = await requireMembershipOfArea(admin, area.id, membershipId);
-  if (membership.status === "ativa") return;
+  if (
+    isMembershipActive({
+      status: membership.status as MembershipStatus,
+      activeUntil: membership.active_until ? new Date(membership.active_until) : undefined,
+    })
+  ) {
+    return;
+  }
 
   const targetPlanId = planId ?? membership.plan_id;
   await requirePlanOfArea(admin, area.id, targetPlanId);
@@ -306,6 +321,9 @@ export async function reactivateAreaMember(
       canceled_at: null,
       active_until: null,
       plan_id: targetPlanId,
+      // Devolver o acesso à mão vira acesso manual (sem prazo), mesmo para
+      // quem chegou por assinatura.
+      source: "manual",
     })
     .eq("id", membershipId);
   if (error) throw new MemberAreaApiError(error.message, 500);
