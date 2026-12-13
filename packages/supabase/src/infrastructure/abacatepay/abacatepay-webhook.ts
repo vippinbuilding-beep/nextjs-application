@@ -109,6 +109,51 @@ export function isSubscriptionCheckoutEvent(payload: unknown): boolean {
     && checkout?.frequency === "SUBSCRIPTION";
 }
 
+/** Reembolso ou disputa de uma cobrança de assinatura (`checkout.*`). */
+export interface SubscriptionCheckoutChargeEvent {
+  eventId: string;
+  kind: "refunded" | "disputed" | "dispute_lost";
+  checkoutId?: string;
+  /** O nosso `member_subscriptions.id`. */
+  checkoutExternalId?: string;
+  metadata: Record<string, unknown>;
+  paymentId?: string;
+}
+
+const CHECKOUT_CHARGE_EVENTS: Record<string, SubscriptionCheckoutChargeEvent["kind"]> = {
+  "checkout.refunded": "refunded",
+  "checkout.disputed": "disputed",
+  "checkout.lost": "dispute_lost",
+};
+
+/**
+ * `checkout.refunded` / `checkout.disputed` / `checkout.lost` de uma cobrança
+ * de assinatura (`frequency: "SUBSCRIPTION"`). Os outros `checkout.*` de
+ * assinatura (o `completed` de cada ciclo) seguem ignorados: o
+ * `subscription.*` cobre. Formato do reembolso/disputa não visto na sandbox:
+ * lemos o mínimo e com cuidado.
+ */
+export function parseSubscriptionCheckoutChargeEvent(
+  payload: unknown
+): SubscriptionCheckoutChargeEvent | null {
+  if (!isSubscriptionCheckoutEvent(payload)) return null;
+  const root = asObject(payload);
+  const kind = CHECKOUT_CHARGE_EVENTS[asString(root?.event) ?? ""];
+  const eventId = asString(root?.id);
+  if (!kind || !eventId) return null;
+  const data = asObject(root?.data);
+  const checkout = asObject(data?.checkout);
+  const payment = asObject(data?.payment);
+  return {
+    eventId,
+    kind,
+    checkoutId: asString(checkout?.id),
+    checkoutExternalId: asString(checkout?.externalId),
+    metadata: asObject(checkout?.metadata) ?? {},
+    paymentId: asString(payment?.id),
+  };
+}
+
 /**
  * Normaliza um `subscription.*`. Devolve null para outros eventos ou payload
  * sem o id da assinatura. Formato conferido na sandbox (12/12/2026).

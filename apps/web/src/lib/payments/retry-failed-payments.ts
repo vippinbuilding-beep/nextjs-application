@@ -11,6 +11,11 @@ import {
 } from "@/lib/notifications/dispatch";
 import { refundAskMeQuestion } from "@/lib/payments/ask-me-finalize";
 import { creatorWithdrawNetCents, pixSendGrossCents } from "@/lib/payments/split";
+import {
+  listFailedMembershipChargePayouts,
+  markMembershipChargesFailed,
+  markMembershipChargesSent,
+} from "@/lib/payments/membership-payouts";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import { getOrderRepository, getPaymentGateway } from "@vippin/supabase/factories/payment-factory";
 
@@ -34,12 +39,13 @@ interface CreatorFailedBatch {
   creatorId: string;
   orderIds: string[];
   askMeQuestionIds: string[];
+  membershipChargeIds: string[];
   netCents: number;
 }
 
 /**
  * Retries only failed PIX operations — ask-me refunds to askers and creator
- * repasses for product sales / answered Me Pergunte. Does not process new
+ * repasses for product sales / answered Me Pergunte / member subscriptions. Does not process new
  * pending payouts (creators withdraw manually).
  */
 export async function runRetryFailedPayments(): Promise<RetryFailedPaymentsSummary> {
@@ -77,12 +83,13 @@ export async function runRetryFailedPayments(): Promise<RetryFailedPaymentsSumma
     }
   }
 
-  const [failedOrders, failedAskMeRepasses] = await Promise.all([
+  const [failedOrders, failedAskMeRepasses, failedCharges] = await Promise.all([
     orderRepo.listFailedCreatorRepasses(BATCH_LIMIT, MIN_RETRY_AGE_MS),
     askMeRepo.listFailedCreatorRepasses(BATCH_LIMIT, MIN_RETRY_AGE_MS),
+    listFailedMembershipChargePayouts(admin, BATCH_LIMIT, MIN_RETRY_AGE_MS),
   ]);
 
-  const batches = groupFailedByCreator(failedOrders, failedAskMeRepasses);
+  const batches = groupFailedByCreator(failedOrders, failedAskMeRepasses, failedCharges);
 
   for (const batch of batches.values()) {
     if (batch.netCents <= 0) continue;
@@ -106,6 +113,7 @@ export async function runRetryFailedPayments(): Promise<RetryFailedPaymentsSumma
         netCents: withdrawNetCents,
         orderCount: batch.orderIds.length,
         askMeCount: batch.askMeQuestionIds.length,
+        membershipCount: batch.membershipChargeIds.length,
         error: message,
       });
       continue;
@@ -123,12 +131,16 @@ export async function runRetryFailedPayments(): Promise<RetryFailedPaymentsSumma
       await markCreatorBatchSent(admin, batch, transfer.id);
       summary.creatorRepassesSucceeded += 1;
 
-      if (batch.orderIds.length > 0 && batch.askMeQuestionIds.length > 0) {
+      const kinds = [batch.orderIds, batch.askMeQuestionIds, batch.membershipChargeIds].filter(
+        (ids) => ids.length > 0
+      ).length;
+      if (kinds > 1 || batch.membershipChargeIds.length > 0) {
         await notifyCreatorWithdrawSent({
           creatorId: batch.creatorId,
           netCents: withdrawNetCents,
           orderCount: batch.orderIds.length,
           askMeCount: batch.askMeQuestionIds.length,
+          membershipCount: batch.membershipChargeIds.length,
         });
       } else if (batch.orderIds.length > 0) {
         await notifyPixTransferSent({
@@ -155,6 +167,7 @@ export async function runRetryFailedPayments(): Promise<RetryFailedPaymentsSumma
         netCents: withdrawNetCents,
         orderCount: batch.orderIds.length,
         askMeCount: batch.askMeQuestionIds.length,
+        membershipCount: batch.membershipChargeIds.length,
         error: message,
       });
     }
@@ -165,7 +178,8 @@ export async function runRetryFailedPayments(): Promise<RetryFailedPaymentsSumma
 
 function groupFailedByCreator(
   orders: { id: string; creatorId: string; creatorAmountCents: number }[],
-  questions: { id: string; creatorId: string; creatorAmountCents: number }[]
+  questions: { id: string; creatorId: string; creatorAmountCents: number }[],
+  charges: { id: string; creatorId: string; creatorNetCents: number }[]
 ): Map<string, CreatorFailedBatch> {
   const batches = new Map<string, CreatorFailedBatch>();
 
@@ -174,6 +188,7 @@ function groupFailedByCreator(
       creatorId: order.creatorId,
       orderIds: [],
       askMeQuestionIds: [],
+      membershipChargeIds: [],
       netCents: 0,
     };
     existing.orderIds.push(order.id);
@@ -186,11 +201,25 @@ function groupFailedByCreator(
       creatorId: question.creatorId,
       orderIds: [],
       askMeQuestionIds: [],
+      membershipChargeIds: [],
       netCents: 0,
     };
     existing.askMeQuestionIds.push(question.id);
     existing.netCents += question.creatorAmountCents;
     batches.set(question.creatorId, existing);
+  }
+
+  for (const charge of charges) {
+    const existing = batches.get(charge.creatorId) ?? {
+      creatorId: charge.creatorId,
+      orderIds: [],
+      askMeQuestionIds: [],
+      membershipChargeIds: [],
+      netCents: 0,
+    };
+    existing.membershipChargeIds.push(charge.id);
+    existing.netCents += charge.creatorNetCents;
+    batches.set(charge.creatorId, existing);
   }
 
   return batches;
@@ -222,6 +251,8 @@ async function markCreatorBatchSent(
       .in("id", batch.askMeQuestionIds);
     if (error) throw new Error(error.message);
   }
+
+  await markMembershipChargesSent(admin, batch.membershipChargeIds, transferId);
 }
 
 async function markCreatorBatchFailed(
@@ -240,4 +271,5 @@ async function markCreatorBatchFailed(
   if (batch.askMeQuestionIds.length > 0) {
     await admin.from("ask_me_questions").update(patch).in("id", batch.askMeQuestionIds);
   }
+  await markMembershipChargesFailed(admin, batch.membershipChargeIds, message);
 }

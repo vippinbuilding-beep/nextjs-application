@@ -22,6 +22,8 @@ import type {
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import { getSubscriptionGateway } from "@vippin/supabase/factories/payment-factory";
 import { createNotification } from "@/lib/notifications/dispatch";
+import type { SubscriptionCheckoutChargeEvent } from "@vippin/supabase/infrastructure/abacatepay/abacatepay-webhook";
+import { reverseSubscriptionCharge } from "./charge-reversal-server";
 import { PLATFORM_FEE_RATE } from "@/lib/payments/platform-fee";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -709,6 +711,26 @@ async function applyCancellation(
   provider: ProviderSubscription,
   event?: SubscriptionEvent
 ): Promise<SyncResult> {
+  const result = await applyCancellationToAccess(row, provider, event);
+  // Reembolso e disputa marcam a cobrança e cancelam/travam o repasse. Por
+  // último: se a cobrança ainda não foi registrada, o erro faz o webhook
+  // voltar, e o acesso (idempotente) já foi resolvido.
+  const cause = event ? parseCancelledDueTo(event.cancelledDueTo) : "unknown";
+  if (cause === "customer_refund" || cause === "dispute") {
+    await reverseSubscriptionCharge(
+      row.id,
+      cause === "customer_refund" ? "refunded" : "disputed",
+      event?.payment?.id
+    );
+  }
+  return result;
+}
+
+async function applyCancellationToAccess(
+  row: SubscriptionRow,
+  provider: ProviderSubscription,
+  event?: SubscriptionEvent
+): Promise<SyncResult> {
   // Um pagamento que veio junto (ex.: renovou e cancelou logo depois) entra.
   const chargeRecorded = event ? await recordCharge(row, row.membership_id, event, provider) : false;
   const cause = event ? parseCancelledDueTo(event.cancelledDueTo) : "unknown";
@@ -832,6 +854,52 @@ async function settleChargeAfterOurCancel(
       "[assinatura] ALERTA: cobrança depois do cancelamento pela Vippin; reembolsar manualmente:",
       { subscriptionId: row.id, canceledBy: row.canceled_by, paymentId: event?.payment?.id }
     );
+  }
+}
+
+/**
+ * `checkout.refunded` / `disputed` / `lost` de uma cobrança de assinatura:
+ * marca a cobrança (repasse cancelado ou travado). O reembolso de uma
+ * assinatura já cancelada também corta o acesso, a não ser que outra
+ * assinatura viva da pessoa sustente a membership. A disputa corta pelo `subscription.cancelled` (`dispute_opened`).
+ */
+export async function handleSubscriptionChargeEvent(
+  event: SubscriptionCheckoutChargeEvent
+): Promise<void> {
+  const admin = createSupabaseAdminClient();
+  const candidates = [
+    event.checkoutExternalId,
+    typeof event.metadata.memberSubscriptionId === "string" ? event.metadata.memberSubscriptionId : undefined,
+  ].filter((value): value is string => !!value && UUID.test(value));
+  let row: SubscriptionRow | null = null;
+  for (const id of candidates) {
+    row = await loadRow(id);
+    if (row) break;
+  }
+  if (!row && event.checkoutId) {
+    const { data, error } = await admin
+      .from("member_subscriptions")
+      .select(SUBSCRIPTION_ROW_COLUMNS)
+      .eq("abacate_checkout_id", event.checkoutId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    row = (data as SubscriptionRow | null) ?? null;
+  }
+  // Cobrança que não é de uma assinatura nossa.
+  if (!row) return;
+
+  const changed = await reverseSubscriptionCharge(row.id, event.kind, event.paymentId);
+  // Só corta o acesso de assinatura já encerrada (o reembolso pelo portal
+  // cancela a assinatura). Um estorno avulso pela equipe numa assinatura que
+  // segue cobrando não tira o acesso: isso fica com a equipe/criador.
+  if (
+    changed &&
+    event.kind === "refunded" &&
+    row.status === "cancelada" &&
+    row.membership_id &&
+    !(await findOtherLiveAttempts(row)).hasLiveSubscription
+  ) {
+    await endSubscriptionMembershipAccess(row, "now");
   }
 }
 

@@ -1,0 +1,131 @@
+import "server-only";
+
+import type { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
+
+/**
+ * Repasse das cobranças de assinatura da área de membros (plano 07d). Uma
+ * cobrança entra no saque do criador quando está paga, liberada
+ * (`funds_available_at`: D+30 no cartão, que já cobre o arrependimento de 7
+ * dias) e sem disputa em aberto ou perdida.
+ */
+
+type AdminClient = ReturnType<typeof createSupabaseAdminClient>;
+
+export interface MembershipChargePayout {
+  id: string;
+  creatorId: string;
+  creatorNetCents: number;
+}
+
+/** Disputa que não trava o repasse. */
+const PAYABLE_DISPUTE_STATUSES = ["none", "won"];
+
+function toPayout(row: { id: string; creator_id: string; creator_net_cents: number }): MembershipChargePayout {
+  return { id: row.id, creatorId: row.creator_id, creatorNetCents: row.creator_net_cents };
+}
+
+/** Cobranças do criador prontas para o saque (pendentes ou que falharam antes). */
+export async function listPayableMembershipCharges(
+  admin: AdminClient,
+  creatorId: string,
+  now: Date = new Date()
+): Promise<MembershipChargePayout[]> {
+  const { data, error } = await admin
+    .from("membership_charges")
+    .select("id, creator_id, creator_net_cents")
+    .eq("creator_id", creatorId)
+    .eq("status", "paid")
+    .in("transfer_status", ["pending", "failed"])
+    .in("dispute_status", PAYABLE_DISPUTE_STATUSES)
+    .lte("funds_available_at", now.toISOString())
+    .order("paid_at", { ascending: true });
+  if (error) throw new Error(error.message);
+  return (data ?? []).map(toPayout);
+}
+
+/** Cobranças pagas que ainda esperam a liberação do cartão. */
+export async function summarizeAwaitingRelease(
+  admin: AdminClient,
+  creatorId: string,
+  now: Date = new Date()
+): Promise<{ cents: number; count: number; nextReleaseAt: Date | null }> {
+  const { data, error } = await admin
+    .from("membership_charges")
+    .select("creator_net_cents, funds_available_at")
+    .eq("creator_id", creatorId)
+    .eq("status", "paid")
+    .eq("transfer_status", "pending")
+    .in("dispute_status", PAYABLE_DISPUTE_STATUSES)
+    .gt("funds_available_at", now.toISOString())
+    .order("funds_available_at", { ascending: true });
+  if (error) throw new Error(error.message);
+  const rows = data ?? [];
+  return {
+    cents: rows.reduce((sum, row) => sum + (row.creator_net_cents as number), 0),
+    count: rows.length,
+    nextReleaseAt: rows[0] ? new Date(rows[0].funds_available_at as string) : null,
+  };
+}
+
+/** Repasses que falharam há pelo menos `minAgeMs` (novas tentativas do cron). */
+export async function listFailedMembershipChargePayouts(
+  admin: AdminClient,
+  limit: number,
+  minAgeMs: number
+): Promise<MembershipChargePayout[]> {
+  const cutoff = new Date(Date.now() - minAgeMs).toISOString();
+  const { data, error } = await admin
+    .from("membership_charges")
+    .select("id, creator_id, creator_net_cents")
+    .eq("status", "paid")
+    .eq("transfer_status", "failed")
+    .in("dispute_status", PAYABLE_DISPUTE_STATUSES)
+    .lte("funds_available_at", new Date().toISOString())
+    .lt("updated_at", cutoff)
+    .order("updated_at", { ascending: true })
+    .limit(limit);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map(toPayout);
+}
+
+/**
+ * Marca como repassadas as cobranças que seguem pagáveis. Uma que foi
+ * estornada ou contestada enquanto o Pix saía não é sobrescrita: o dinheiro
+ * foi junto e a equipe precisa cobrar do criador (ALERTA).
+ */
+export async function markMembershipChargesSent(
+  admin: AdminClient,
+  ids: string[],
+  transferId: string
+): Promise<void> {
+  if (ids.length === 0) return;
+  const { data, error } = await admin
+    .from("membership_charges")
+    .update({ transfer_status: "sent", abacate_transfer_id: transferId, transfer_error: null })
+    .in("id", ids)
+    .eq("status", "paid")
+    .in("transfer_status", ["pending", "failed"])
+    .select("id");
+  if (error) throw new Error(error.message);
+  const updated = new Set((data ?? []).map((row) => row.id as string));
+  const missed = ids.filter((id) => !updated.has(id));
+  if (missed.length > 0) {
+    console.error(
+      "[repasse] ALERTA: cobrança estornada/contestada durante o saque, repassada mesmo assim; cobrar do criador:",
+      { chargeIds: missed, transferId }
+    );
+  }
+}
+
+export async function markMembershipChargesFailed(
+  admin: AdminClient,
+  ids: string[],
+  message: string
+): Promise<void> {
+  if (ids.length === 0) return;
+  await admin
+    .from("membership_charges")
+    .update({ transfer_status: "failed", transfer_error: message.slice(0, 2000) })
+    .in("id", ids)
+    .in("transfer_status", ["pending", "failed"]);
+}

@@ -2,10 +2,14 @@ import "server-only";
 
 import { finalizeOrder } from "@/lib/payments/finalize";
 import { finalizeAskMeQuestion } from "@/lib/payments/ask-me-finalize";
-import { handleSubscriptionEvent } from "@/lib/member-subscriptions/sync-server";
+import {
+  handleSubscriptionChargeEvent,
+  handleSubscriptionEvent,
+} from "@/lib/member-subscriptions/sync-server";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import {
   isSubscriptionCheckoutEvent,
+  parseSubscriptionCheckoutChargeEvent,
   parseSubscriptionEvent,
 } from "@vippin/supabase/infrastructure/abacatepay/abacatepay-webhook";
 
@@ -19,6 +23,12 @@ import {
  * (reembolsos, transferências...), para não serem reenviados para sempre.
  */
 export async function processAbacatePayEvent(payload: WebhookPayload): Promise<void> {
+  // Reembolso e disputa de uma cobrança de assinatura vêm como `checkout.*`.
+  const chargeEvent = parseSubscriptionCheckoutChargeEvent(payload);
+  if (chargeEvent) {
+    await handleSubscriptionChargeEvent(chargeEvent);
+    return;
+  }
   // Cada ciclo pago de assinatura também dispara `checkout.completed`; a
   // assinatura é tratada só pelo `subscription.*`.
   if (isSubscriptionCheckoutEvent(payload)) return;

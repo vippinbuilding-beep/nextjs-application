@@ -333,21 +333,35 @@ cron continuam no 07c.
 - Para o 07d: reembolso e disputa já cortam o acesso, mas a cobrança ainda
   não é marcada `refunded`/`disputed` nem o repasse travado.
 
-### 07d: repasse, reembolso e disputa
-- [ ] `creator-withdraw.ts`, `retry-failed-payments.ts`,
-      `api/creator/payout-balance`: somam `membership_charges` `paid` com
-      repasse pendente quando `funds_available_at <= now()` (D+30, que já
-      cobre os 7 dias de arrependimento) e `dispute_status in ('none','won')`.
-- [ ] `creator-withdraw-card.tsx`: "Aguardando liberação do cartão" com a data.
-- [ ] Reembolso pelo portal (`cancelled` com motivo de reembolso): cobrança
-      `refunded`, repasse cancelado (ainda não saiu, pela regra do D+30),
-      membership cancelada, notificação `membership_refunded`.
-- [ ] Disputa (`cancelled` com `dispute_opened`, e `checkout.disputed` se vier
-      para cobrança de assinatura): `dispute_status = 'open'`, repasse
-      travado, time avisado; perdida depois do repasse → manual no MVP.
-- [ ] Reembolso pela equipe: feito no painel da AbacatePay; o webhook
-      sincroniza. Sem botão de reembolso no nosso admin no v1.
-- [ ] Painel da AbacatePay: assinar `subscription.*` (além dos eventos de hoje).
+### 07d: repasse, reembolso e disputa (feito)
+- [x] Migration `20261223_membership_charges_payout.sql`:
+      `abacate_transfer_id` e `transfer_error` na `membership_charges` (como em
+      `orders`); `sent` exige a transferência; o browser lê as cobranças por
+      lista de colunas (o repasse do criador fica de fora).
+- [x] `lib/payments/membership-payouts.ts`: o saque (`creator-withdraw.ts`),
+      o saldo (`/api/creator/payout-balance`) e as novas tentativas
+      (`retry-failed-payments.ts`) somam as cobranças `paid`, liberadas
+      (`funds_available_at <= now()`, D+30 no cartão) e com
+      `dispute_status in ('none','won')`.
+- [x] `creator-withdraw-card.tsx`: "Aguardando liberação do cartão" com o
+      valor, o número de cobranças e a próxima data; "N assinaturas" na
+      composição do saldo; a explicação das taxas cita a assinatura.
+- [x] `charge-reversal-server.ts`: reembolso → cobrança `refunded`, repasse
+      `refunded` (se ainda não saiu), aviso `membership_refunded`; disputa →
+      `disputed`/`open`, repasse `held`; disputa perdida (`checkout.lost`) →
+      `lost`, repasse `refunded`. Repasse já enviado não muda e gera ALERTA
+      para cobrar do criador (manual no MVP). Idempotente.
+- [x] Entradas: `subscription.cancelled` com motivo de reembolso ou
+      `dispute_opened`, e `checkout.refunded` / `checkout.disputed` /
+      `checkout.lost` com `frequency: "SUBSCRIPTION"` (formato não visto na
+      sandbox: o parser lê só o necessário). O `checkout.refunded` corta o
+      acesso só de assinatura já cancelada (estorno avulso pela equipe numa
+      assinatura que segue cobrando não tira o acesso).
+- [ ] Disputa ganha: não há evento; a equipe ajusta à mão (`status =
+      'paid'`, `dispute_status = 'won'`, `transfer_status = 'pending'`) e o
+      repasse segue no próximo saque.
+- [ ] Painel da AbacatePay (produção): assinar `subscription.*` e
+      `checkout.refunded` / `checkout.disputed` / `checkout.lost`.
 
 ## 5. Pronto quando
 
