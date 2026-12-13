@@ -17,8 +17,8 @@ import {
  * Cancelamentos pedidos na Vippin: pelo membro (botão em Minhas áreas) e pelo
  * criador (remover membro, devolver acesso manual, tirar a área do ar). A
  * AbacatePay cancela na hora (D13); o acesso de quem pagou é tratado por quem
- * chama. Sempre cancela no provedor antes de gravar aqui: se a API falhar, a
- * assinatura continua viva e cobrando, então o erro sobe.
+ * chama. A linha é gravada antes de chamar a API (o webhook de cancelamento
+ * chega na hora); se a API falhar, ela volta a ser viva e o erro sobe.
  */
 
 export class SubscriptionCancelError extends Error {
@@ -38,9 +38,12 @@ const DATE_PT: Intl.DateTimeFormatOptions = {
 };
 
 /**
- * Cancela no provedor e marca a linha `cancelada`. Devolve o fim do período
- * gravado no momento do cancelamento (uma renovação pode ter entrado depois
- * da leitura), ou false se outra chamada já tinha cancelado.
+ * Marca a linha `cancelada` (com quem e por quê) e só então cancela no
+ * provedor. A AbacatePay manda o `subscription.cancelled` na hora: com a
+ * linha já gravada, o webhook não toma o cancelamento para si (autor
+ * errado, acesso cortado antes da hora). Se a API falhar, a linha volta ao
+ * que era e o erro sobe. Devolve o fim do período gravado no momento do
+ * cancelamento, ou false se outra chamada já tinha cancelado.
  */
 async function cancelRow(
   row: SubscriptionRow,
@@ -48,23 +51,43 @@ async function cancelRow(
   reason: string
 ): Promise<{ periodEnd: Date | null } | false> {
   if (!row.abacate_subscription_id) throw new Error("Assinatura sem id na AbacatePay.");
-  await getSubscriptionGateway().cancelSubscription(row.abacate_subscription_id);
 
   const admin = createSupabaseAdminClient();
+  const canceledAt = new Date().toISOString();
   const { data, error } = await admin
     .from("member_subscriptions")
     .update({
       status: "cancelada",
-      canceled_at: new Date().toISOString(),
+      canceled_at: canceledAt,
       canceled_by: actor,
       cancel_reason: reason.slice(0, 500),
     })
     .eq("id", row.id)
     .in("status", ["ativa", "inadimplente"])
-    .select("current_period_end");
+    .select("status, current_period_end");
   if (error) throw new Error(error.message);
   const updated = data?.[0];
   if (!updated) return false;
+
+  try {
+    await getSubscriptionGateway().cancelSubscription(row.abacate_subscription_id);
+  } catch (err) {
+    // Não cancelou lá: segue cobrando, então a linha volta a ser viva.
+    const { error: revertError } = await admin
+      .from("member_subscriptions")
+      .update({ status: row.status, canceled_at: null, canceled_by: null, cancel_reason: null })
+      .eq("id", row.id)
+      .eq("status", "cancelada")
+      .eq("canceled_at", canceledAt);
+    if (revertError) {
+      console.error("[assinatura] ALERTA: cancelamento falhou na AbacatePay e a linha não voltou; conferir:", {
+        subscriptionId: row.id,
+        error: revertError.message,
+      });
+    }
+    throw err;
+  }
+
   return {
     periodEnd: updated.current_period_end ? new Date(updated.current_period_end as string) : null,
   };
@@ -143,7 +166,7 @@ export async function cancelSubscriptionByMember(
   const paidUntil = canceled.periodEnd ?? periodEnd;
   const accessUntil =
     row.status === "inadimplente" && paidUntil ? gracePeriodEnd(paidUntil) : paidUntil ?? new Date();
-  await endSubscriptionMembershipAccess(row, accessUntil);
+  const grantedUntil = await endSubscriptionMembershipAccess(row, accessUntil, { neverShorten: true });
 
   const info = await areaInfo(row.area_id);
   await createNotification({
@@ -154,7 +177,7 @@ export async function cancelSubscriptionByMember(
     href: "/painel/membros",
     metadata: { areaId: row.area_id, subscriptionId: row.id, cause: "member" },
   });
-  return { activeUntil: accessUntil };
+  return { activeUntil: grantedUntil ?? accessUntil };
 }
 
 export type CreatorCancelCause = "member_removed" | "manual_access" | "area_unpublished";
@@ -185,6 +208,10 @@ export async function cancelLiveSubscriptions(
   if (scope.userId) query = query.eq("user_id", scope.userId);
   const { data, error } = await query;
   if (error) throw new Error(error.message);
+
+  // Retém antes de cancelar: mesmo que algo falhe depois, o repasse do que
+  // foi pago e não vai ser usado já não sai no próximo saque.
+  await holdChargesAfterCreatorCut(scope, cause);
 
   let canceledCount = 0;
   for (const listed of (data ?? []) as SubscriptionRow[]) {
@@ -219,6 +246,73 @@ export async function cancelLiveSubscriptions(
     });
   }
   return canceledCount;
+}
+
+/**
+ * O criador cortou um acesso já pago (removeu o membro ou tirou a área do
+ * ar): as cobranças com período ainda em curso e ainda não repassadas ficam
+ * retidas (`held`), para o criador não sacar no D+30 o que o membro pagou e
+ * não vai usar. A equipe decide (reembolso proporcional ou liberar) e o
+ * ALERTA diz quais. Acesso manual não retém: o membro segue com acesso.
+ */
+async function holdChargesAfterCreatorCut(
+  scope: { areaId: string; userId?: string },
+  cause: CreatorCancelCause
+): Promise<void> {
+  if (cause === "manual_access") return;
+  const admin = createSupabaseAdminClient();
+  let query = admin
+    .from("membership_charges")
+    .update({ transfer_status: "held", hold_reason: cause })
+    .eq("area_id", scope.areaId)
+    .eq("status", "paid")
+    .in("transfer_status", ["pending", "failed"])
+    .or(`period_end.is.null,period_end.gt.${new Date().toISOString()}`);
+  if (scope.userId) query = query.eq("user_id", scope.userId);
+  const { data, error } = await query.select("id, user_id, creator_net_cents");
+  if (error) throw new Error(error.message);
+
+  // Removido com a área fora do ar: a retenção dele deixa de ser "área fora
+  // do ar" (que a republicação libera) e passa a "membro removido".
+  if (cause === "member_removed" && scope.userId) {
+    const { error: reasonError } = await admin
+      .from("membership_charges")
+      .update({ hold_reason: "member_removed" })
+      .eq("area_id", scope.areaId)
+      .eq("user_id", scope.userId)
+      .eq("transfer_status", "held")
+      .eq("hold_reason", "area_unpublished");
+    if (reasonError) throw new Error(reasonError.message);
+  }
+  if ((data ?? []).length > 0) {
+    console.error(
+      "[repasse] ALERTA: criador cortou acesso já pago; repasse retido até a equipe decidir (reembolso proporcional ou liberar):",
+      { areaId: scope.areaId, cause, charges: data }
+    );
+  }
+}
+
+/**
+ * A área voltou ao ar: o acesso de quem pagou volta junto, então o repasse
+ * retido por "área fora do ar" de um período ainda em curso é liberado.
+ * Retenções por disputa, por membro removido ou de período já encerrado
+ * continuam.
+ */
+export async function releaseChargesHeldForUnpublish(areaId: string): Promise<number> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from("membership_charges")
+    .update({ transfer_status: "pending", hold_reason: null })
+    .eq("area_id", areaId)
+    .eq("status", "paid")
+    .eq("transfer_status", "held")
+    .eq("hold_reason", "area_unpublished")
+    // Só o período que ainda está correndo: o que acabou com a área fora do
+    // ar não foi entregue e segue retido para a equipe decidir.
+    .gt("period_end", new Date().toISOString())
+    .select("id");
+  if (error) throw new Error(error.message);
+  return (data ?? []).length;
 }
 
 /** Quantas assinaturas pagas estão vivas na área (para a confirmação na UI). */

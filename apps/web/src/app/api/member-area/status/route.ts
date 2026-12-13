@@ -5,6 +5,7 @@ import { hasPayoutDetails } from "@/lib/profile/payout-details";
 import {
   cancelLiveSubscriptions,
   countLiveSubscriptions,
+  releaseChargesHeldForUnpublish,
 } from "@/lib/member-subscriptions/cancel-server";
 import {
   memberAreaErrorResponse,
@@ -67,7 +68,13 @@ export async function PATCH(request: NextRequest) {
     const { error } = await admin.from("member_areas").update({ status }).eq("id", area.id);
     if (error) return Response.json({ error: error.message }, { status: 400 });
 
-    if (status === "active") return Response.json({ status, canceledSubscriptions: 0 });
+    if (status === "active") {
+      // O acesso de quem pagou volta junto: o repasse retido ao tirar do ar sai.
+      await releaseChargesHeldForUnpublish(area.id).catch((err) =>
+        console.error("[membros] não liberou o repasse retido ao republicar:", err)
+      );
+      return Response.json({ status, canceledSubscriptions: 0 });
+    }
 
     // Fora do ar ninguém pode seguir sendo cobrado (D16). Se a AbacatePay
     // falhar agora, o cron diário cancela o que sobrou.

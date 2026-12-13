@@ -605,19 +605,26 @@ async function warnIfRenewalWithoutCharge(
  */
 export async function endSubscriptionMembershipAccess(
   row: Pick<SubscriptionRow, "area_id" | "user_id">,
-  until: Date | "now"
-): Promise<void> {
+  requestedUntil: Date | "now",
+  /** Nunca encurta o acesso (cancelamento pelo membro: uma renovação paga no meio do caminho vale). */
+  options: { neverShorten?: boolean } = {}
+): Promise<Date | null> {
   const admin = createSupabaseAdminClient();
   const { data: membership, error } = await admin
     .from("memberships")
-    .select("id, source, status")
+    .select("id, source, status, active_until")
     .eq("area_id", row.area_id)
     .eq("user_id", row.user_id)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  if (!membership || membership.source !== "subscription") return;
-  if (membership.status !== "ativa" && membership.status !== "inadimplente") return;
+  if (!membership || membership.source !== "subscription") return null;
+  if (membership.status !== "ativa" && membership.status !== "inadimplente") return null;
 
+  const current = membership.active_until ? new Date(membership.active_until as string) : null;
+  const until =
+    requestedUntil !== "now" && options.neverShorten && current && current > requestedUntil
+      ? current
+      : requestedUntil;
   const now = new Date();
   const fields =
     until === "now"
@@ -631,6 +638,7 @@ export async function endSubscriptionMembershipAccess(
     .eq("id", membership.id)
     .in("status", ["ativa", "inadimplente"]);
   if (updateError) throw new Error(updateError.message);
+  return until === "now" ? now : until;
 }
 
 /**
@@ -868,8 +876,18 @@ async function settleChargeAfterOurCancel(
     return;
   }
   if (row.canceled_by !== "membro") {
+    // O criador ou o sistema cortou o acesso: o repasse dessa cobrança não sai.
+    if (event?.payment?.id) {
+      const admin = createSupabaseAdminClient();
+      const { error } = await admin
+        .from("membership_charges")
+        .update({ transfer_status: "held", hold_reason: "charged_after_cancel" })
+        .eq("abacate_payment_id", event.payment.id)
+        .in("transfer_status", ["pending", "failed"]);
+      if (error) throw new Error(error.message);
+    }
     console.error(
-      "[assinatura] ALERTA: cobrança depois do cancelamento pela Vippin; reembolsar manualmente:",
+      "[assinatura] ALERTA: cobrança depois do cancelamento pela Vippin; repasse retido, reembolsar manualmente:",
       { subscriptionId: row.id, canceledBy: row.canceled_by, paymentId: event?.payment?.id }
     );
   }
