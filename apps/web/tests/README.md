@@ -13,7 +13,8 @@ pnpm --filter @vippin/web test
 
 Regras puras: carência × novas tentativas, motivo do cancelamento, taxas,
 cartão, decisão de "Pix falhou ou resultado desconhecido", assinatura e
-parsing do webhook. Rodam em qualquer máquina, sem `.env`.
+parsing do webhook, e as requisições do gateway da AbacatePay (com `fetch`
+falso: id na query, timeout só em leitura, respostas da sandbox). Rodam em qualquer máquina, sem `.env`.
 
 ## Integração (banco de teste + AbacatePay falsa)
 
@@ -30,10 +31,13 @@ VIPPIN_TEST_DB_REF=<ref do projeto Supabase de teste> pnpm --filter @vippin/web 
   testes controlam a assinatura devolvida, as falhas e os ganchos que
   simulam corridas (webhook chegando no meio de um cancelamento, função
   encerrada durante o Pix, saques em paralelo).
-- Cobrem: sync (falha de cobrança, cancelamento, renovação, valor
-  divergente, duplicata), cancelamentos pelo membro e pelo criador, cron de
-  conciliação (com escopo na área do teste), saque, novas tentativas,
-  reembolso, disputa e retenção do repasse.
+- Cobrem: início da assinatura (recusas, checkout reaproveitado, produto
+  por preço), rota do webhook (autenticação, caixa de entrada, 503,
+  repetido, falha), sync (ativação idempotente, falha de cobrança,
+  cancelamento, renovação, valor divergente, duplicata, cancelamento que não
+  chegou à AbacatePay), cancelamentos pelo membro e pelo criador, cron de
+  conciliação (com escopo na área do teste e rodízio), saque, novas
+  tentativas, reembolso, disputa e retenção do repasse.
 
 ## SQL (RLS, CHECKs, gatilhos)
 

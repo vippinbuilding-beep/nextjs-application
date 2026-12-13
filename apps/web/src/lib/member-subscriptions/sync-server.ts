@@ -327,8 +327,10 @@ export async function syncMemberSubscription(
   if (!provider) return unchanged;
   if (provider.status === "cancelled") return applyCancellation(row, provider, event);
   if (provider.status !== "active") return unchanged;
-  // Cancelada aqui não volta a valer por causa de um evento atrasado.
-  if (row.status === "cancelada") return unchanged;
+  // Cancelada aqui não volta a valer por causa de um evento atrasado. Se a
+  // AbacatePay ainda mostra ativa, o cancelamento lá não aconteceu (a função
+  // morreu entre gravar e chamar a API): cancela de novo.
+  if (row.status === "cancelada") return settleStrandedCancel(row, provider, event);
   if (event?.type === "payment_failed") return applyPaymentFailure(row, event);
 
   const providerPeriodEnd = provider.currentPeriodEnd
@@ -849,6 +851,27 @@ async function applyCancellationToAccess(
     });
   }
   // 07d: reembolso e disputa também marcam a cobrança e travam o repasse.
+  return { status: "cancelada", activated: false, chargeRecorded };
+}
+
+/**
+ * Cancelada na Vippin, mas ativa na AbacatePay: o membro seguiria cobrado
+ * sem acesso. Cancela lá de novo; um pagamento que veio no evento é
+ * registrado com o repasse retido (reembolso manual) e sai o ALERTA.
+ */
+async function settleStrandedCancel(
+  row: SubscriptionRow,
+  provider: ProviderSubscription,
+  event: SubscriptionEvent | undefined
+): Promise<SyncResult> {
+  const chargeRecorded = event ? await recordCharge(row, row.membership_id, event, provider) : false;
+  await holdChargeOfPayment(event?.payment?.id, "charged_after_cancel");
+  console.error("[assinatura] ALERTA: cancelada na Vippin e ainda ativa na AbacatePay; cancelando de novo:", {
+    subscriptionId: row.id,
+    abacateSubscriptionId: provider.id,
+    paymentId: event?.payment?.id,
+  });
+  await getSubscriptionGateway().cancelSubscription(provider.id);
   return { status: "cancelada", activated: false, chargeRecorded };
 }
 

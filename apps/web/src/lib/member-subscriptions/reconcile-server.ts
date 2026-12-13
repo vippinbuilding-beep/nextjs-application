@@ -23,6 +23,8 @@ const LEASE_SECONDS = 90;
 const BATCH = 50;
 /** Quantas páginas de memberships vencidas a conciliação olha por rodada. */
 const MAX_PAGES = 20;
+/** Por quantos dias uma assinatura cancelada aqui ainda é relida na AbacatePay. */
+const RECENT_CANCEL_DAYS = 3;
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 /** Eventos mais velhos que isso ficam para conferência manual. */
@@ -149,10 +151,18 @@ async function expireStalePending(result: ReconcileResult, scope: ReconcileScope
  */
 async function syncDueSubscriptions(result: ReconcileResult, scope: ReconcileScope): Promise<void> {
   const admin = createSupabaseAdminClient();
+  const now = Date.now();
+  // Em curso perto do fim do período, ou canceladas há pouco (o cancelamento
+  // na AbacatePay pode não ter acontecido). Rodízio por `last_reconciled_at`:
+  // as que ficam dias nesse estado não prendem o lote.
   const { data: rows, error } = await scoped(admin.from("member_subscriptions").select("id"), scope)
-    .in("status", ["ativa", "inadimplente"])
-    .or(`current_period_end.is.null,current_period_end.lt.${new Date(Date.now() + DAY_MS).toISOString()}`)
-    .order("current_period_end", { ascending: true, nullsFirst: true })
+    .or(
+      [
+        `and(status.in.(ativa,inadimplente),or(current_period_end.is.null,current_period_end.lt.${new Date(now + DAY_MS).toISOString()}))`,
+        `and(status.eq.cancelada,abacate_subscription_id.not.is.null,canceled_at.gt.${new Date(now - RECENT_CANCEL_DAYS * DAY_MS).toISOString()})`,
+      ].join(",")
+    )
+    .order("last_reconciled_at", { ascending: true, nullsFirst: true })
     .limit(BATCH);
   if (error) throw new Error(error.message);
 
@@ -162,6 +172,11 @@ async function syncDueSubscriptions(result: ReconcileResult, scope: ReconcileSco
       result.synced += 1;
     } catch (err) {
       result.errors.push(`assinatura ${row.id}: ${message(err)}`);
+    } finally {
+      await admin
+        .from("member_subscriptions")
+        .update({ last_reconciled_at: new Date().toISOString() })
+        .eq("id", row.id);
     }
   }
 }

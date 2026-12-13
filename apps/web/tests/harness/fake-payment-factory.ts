@@ -14,6 +14,12 @@ export const fake = {
   onGet: null as Hook,
   onCancel: null as Hook,
   onDelete: null as Hook,
+  /** Produtos com ciclo "criados" na AbacatePay, por externalId. */
+  products: new Map<string, { id: string; externalId: string; priceCents: number; interval: string }>(),
+  /** Próximo create de produto falha (ex.: outro checkout criou ao mesmo tempo). */
+  createProductFails: false,
+  /** Checkouts por externalId (repetir o externalId devolve o mesmo, como lá). */
+  checkouts: new Map<string, { id: string; url: string; externalId: string }>(),
 };
 
 async function once(key: "onGet" | "onCancel" | "onDelete") {
@@ -25,6 +31,38 @@ async function once(key: "onGet" | "onCancel" | "onDelete") {
 
 export function getSubscriptionGateway() {
   return {
+    async findRecurringProduct(externalId: string) {
+      return fake.products.get(externalId) ?? null;
+    },
+    async createRecurringProduct(input: { externalId: string; priceCents: number; interval: string }) {
+      const product = {
+        id: `prod_fake_${fake.products.size + 1}_${Date.now()}`,
+        externalId: input.externalId,
+        priceCents: input.priceCents,
+        interval: input.interval,
+      };
+      fake.calls.push(`createProduct:${input.externalId}`);
+      if (fake.createProductFails) {
+        fake.createProductFails = false;
+        // O produto foi criado por "outra" chamada; esta recebe o erro de repetido.
+        fake.products.set(input.externalId, product);
+        throw new Error("Product with externalId already exists");
+      }
+      fake.products.set(input.externalId, product);
+      return product;
+    },
+    async createSubscriptionCheckout(input: { externalId: string }) {
+      const existing = fake.checkouts.get(input.externalId);
+      if (existing) return { ...existing, status: "pending", amountCents: 0 };
+      const checkout = {
+        id: `bill_fake_${fake.checkouts.size + 1}_${Date.now()}`,
+        url: `https://pay.example.test/${input.externalId}`,
+        externalId: input.externalId,
+      };
+      fake.calls.push(`createCheckout:${input.externalId}`);
+      fake.checkouts.set(input.externalId, checkout);
+      return { ...checkout, status: "pending", amountCents: 0 };
+    },
     async getSubscription() {
       await once("onGet");
       return fake.subscription;

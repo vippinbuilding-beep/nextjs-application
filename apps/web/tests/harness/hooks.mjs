@@ -29,6 +29,8 @@ export async function resolve(specifier, context, next) {
       shortCircuit: true,
     };
   }
+  // O pacote `next` não declara `exports`: no ESM do Node precisa da extensão.
+  if (specifier === "next/server") return next("next/server.js", context);
   if (process.env.VIPPIN_FAKE_GATEWAY === "1" && specifier === "@vippin/supabase/factories/payment-factory") {
     return { url: new URL("./fake-payment-factory.ts", import.meta.url).href, shortCircuit: true };
   }
