@@ -1,7 +1,7 @@
 -- Testes das assinaturas da área de membros (issue #25, PR 7, entrega 07a).
 --
 -- Como rodar: cole no SQL Editor do Supabase (ou `psql` como postgres) num
--- projeto com as migrations aplicadas (até `20261227`). Tudo roda numa
+-- projeto com as migrations aplicadas (até `20261228`). Tudo roda numa
 -- transação e termina em ROLLBACK: nada fica no banco. Se alguma regra
 -- falhar, o `assert` aborta com a mensagem do caso.
 --
@@ -24,8 +24,9 @@ insert into auth.users (id, email) values
   ('00000000-0000-4000-a100-000000000004', 'vencido@teste.vippin'),
   ('00000000-0000-4000-a100-000000000005', 'estranho@teste.vippin');
 
-insert into public.profiles (id, email, role, creator_name, slug) values
-  ('00000000-0000-4000-a100-000000000001', 'criador@teste.vippin', 'creator', 'Criador Teste', 'criadorassinatura');
+-- Com os dados para receber: publicar a área exige (20261228).
+insert into public.profiles (id, email, role, creator_name, slug, name, birth_date, pix_key, pix_key_type) values
+  ('00000000-0000-4000-a100-000000000001', 'criador@teste.vippin', 'creator', 'Criador Teste', 'criadorassinatura', 'Criador Teste da Silva', '1990-01-01', '123.456.789-09', 'cpf');
 
 insert into public.profiles (id, email, role) values
   ('00000000-0000-4000-a100-000000000002', 'assinante@teste.vippin', 'consumer'),
@@ -379,6 +380,19 @@ do $$ begin
 exception when insufficient_privilege then null;
 end $$;
 reset role;
+
+-- ── Publicar exige os dados para receber ────────────────────────────────────
+
+insert into auth.users (id, email) values ('00000000-0000-4000-a900-000000000001', 'semdados@teste.vippin');
+insert into public.profiles (id, email, role, creator_name, slug)
+values ('00000000-0000-4000-a900-000000000001', 'semdados@teste.vippin', 'creator', 'Sem Dados', 'semdadosteste');
+insert into public.member_areas (id, creator_id, name, status)
+values ('00000000-0000-4000-b900-000000000001', '00000000-0000-4000-a900-000000000001', 'Área sem dados', 'draft');
+do $$ begin
+  update public.member_areas set status = 'active' where id = '00000000-0000-4000-b900-000000000001';
+  assert false, 'publicar sem nome, nascimento e PIX deveria falhar (mesmo pelo servidor)';
+exception when check_violation then null;
+end $$;
 
 -- ── Exclusão em cascata ─────────────────────────────────────────────────────
 -- Apagar o criador apaga a área, planos, produtos, assinaturas e cobranças

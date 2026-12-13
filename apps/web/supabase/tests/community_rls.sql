@@ -23,8 +23,9 @@ insert into auth.users (id, email) values
   ('00000000-0000-4000-a100-000000000005', 'removido@comunidade.vippin'),
   ('00000000-0000-4000-a100-000000000006', 'estranho@comunidade.vippin');
 
-insert into public.profiles (id, email, role, creator_name, slug) values
-  ('00000000-0000-4000-a100-000000000001', 'criador@comunidade.vippin', 'creator', 'Criadora', 'criadoracomunidade');
+-- Com os dados para receber: publicar a área exige (20261228).
+insert into public.profiles (id, email, role, creator_name, slug, name, birth_date, pix_key, pix_key_type) values
+  ('00000000-0000-4000-a100-000000000001', 'criador@comunidade.vippin', 'creator', 'Criadora', 'criadoracomunidade', 'Criador Teste da Silva', '1990-01-01', '123.456.789-09', 'cpf');
 
 insert into public.profiles (id, email, role, name) values
   ('00000000-0000-4000-a100-000000000002', 'membro-a@comunidade.vippin', 'consumer', 'Ana'),

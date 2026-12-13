@@ -21,6 +21,8 @@ import { areaInfo, syncMemberSubscription } from "./sync-server";
 /** Igual à reserva da rota do webhook (`claim_payment_webhook_event`). */
 const LEASE_SECONDS = 90;
 const BATCH = 50;
+/** Quantas páginas de memberships vencidas a conciliação olha por rodada. */
+const MAX_PAGES = 20;
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 /** Eventos mais velhos que isso ficam para conferência manual. */
@@ -146,13 +148,49 @@ async function syncDueSubscriptions(result: ReconcileResult): Promise<void> {
   }
 }
 
-/** Membership de assinatura com o prazo vencido passa a `expirada` (o acesso já tinha acabado). */
+/**
+ * Membership de assinatura com o prazo vencido passa a `expirada` (o acesso
+ * já tinha acabado). Enquanto a assinatura segue viva na AbacatePay (ainda
+ * tentando cobrar), não: o membro continua vendo "Trocar cartão" e o
+ * cancelamento ou a renovação resolvem.
+ */
 async function expireEndedMemberships(result: ReconcileResult): Promise<void> {
   const admin = createSupabaseAdminClient();
+  // Página por página: quem ainda tem assinatura viva é pulado sem travar a
+  // fila (um `limit` antes do filtro poderia devolver sempre os mesmos).
+  const ids: string[] = [];
+  const now = new Date().toISOString();
+  for (let page = 0; page < MAX_PAGES && ids.length < BATCH; page += 1) {
+    const { data: candidates, error: listError } = await admin
+      .from("memberships")
+      .select("id, area_id, user_id")
+      .eq("source", "subscription")
+      .in("status", ["ativa", "inadimplente"])
+      .lt("active_until", now)
+      .order("active_until", { ascending: true })
+      .order("id", { ascending: true })
+      .range(page * BATCH, page * BATCH + BATCH - 1);
+    if (listError) throw new Error(listError.message);
+    if (!candidates || candidates.length === 0) break;
+
+    for (const candidate of candidates) {
+      const { count, error } = await admin
+        .from("member_subscriptions")
+        .select("id", { count: "exact", head: true })
+        .eq("area_id", candidate.area_id)
+        .eq("user_id", candidate.user_id)
+        .in("status", ["ativa", "inadimplente"]);
+      if (error) throw new Error(error.message);
+      if (!count) ids.push(candidate.id as string);
+    }
+    if (candidates.length < BATCH) break;
+  }
+  if (ids.length === 0) return;
+
   const { data: rows, error } = await admin
     .from("memberships")
     .update({ status: "expirada" })
-    .eq("source", "subscription")
+    .in("id", ids)
     .in("status", ["ativa", "inadimplente"])
     .lt("active_until", new Date().toISOString())
     .select("id, area_id, user_id");

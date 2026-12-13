@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
+import { hasPayoutDetails } from "@/lib/profile/payout-details";
 import {
   cancelLiveSubscriptions,
   countLiveSubscriptions,
@@ -41,6 +42,28 @@ export async function PATCH(request: NextRequest) {
     // O browser não muda o status (gatilho `member_areas_status_server_only`):
     // só esta rota, com a service role, depois de conferir o dono.
     const admin = createSupabaseAdminClient();
+    if (status === "active") {
+      // A área publicada vende assinaturas: sem os dados para receber, todo
+      // checkout seria recusado (o banco também barra).
+      const { data: creator, error: creatorError } = await admin
+        .from("profiles")
+        .select("name, birth_date, pix_key")
+        .eq("id", area.creatorId)
+        .maybeSingle();
+      if (creatorError) return Response.json({ error: creatorError.message }, { status: 500 });
+      if (
+        !hasPayoutDetails({
+          name: creator?.name ?? undefined,
+          birthDate: creator?.birth_date ?? undefined,
+          pixKey: creator?.pix_key ?? undefined,
+        })
+      ) {
+        return Response.json(
+          { error: "Complete seus dados para receber (nome, data de nascimento e chave PIX) antes de publicar." },
+          { status: 409 }
+        );
+      }
+    }
     const { error } = await admin.from("member_areas").update({ status }).eq("id", area.id);
     if (error) return Response.json({ error: error.message }, { status: 400 });
 

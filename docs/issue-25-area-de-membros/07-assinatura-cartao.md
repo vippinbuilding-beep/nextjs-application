@@ -108,7 +108,7 @@ notificações.
 | D11 | Taxa do cartão (pergunta 1 da #43) | Sai da parte do criador, como a taxa fixa do Pix. Usar o `data.payment.platformFee` do webhook (testado: vem em toda cobrança). Sem tabela de taxas no código. |
 | D12 | Taxa da plataforma (pergunta 4 da #43) | A mesma porcentagem de hoje (`splitAmount`). |
 | D13 | Cancelamento pelo membro | Botão "Cancelar assinatura" na Vippin chama a API (imediato na AbacatePay, para de cobrar), **mas o acesso fica até o fim do período pago** (`active_until`). Quem cancela pelo portal (`NEXT_CYCLE`) tem o mesmo resultado. |
-| D14 | Falha na renovação | `retryPolicy: { maxRetry: 4, retryEvery: 2 }` (cerca de 6 dias). Durante as tentativas: `inadimplente`, aviso com "Trocar cartão" (portal), acesso até `active_until + 7 dias` de carência. Esgotou: a AbacatePay cancela, a membership expira. |
+| D14 | Falha na renovação | `retryPolicy: { maxRetry: 4, retryEvery: 2 }` (cerca de 6 dias). Durante as tentativas: `inadimplente`, aviso com "Trocar cartão" (portal), acesso até o fim do período + 10 dias de carência (a janela das tentativas, 4 × 2 dias, mais 2 de folga). Esgotou: a AbacatePay cancela, a membership expira. |
 | D15 | Preço do plano mudou | Quem já assina mantém o valor (o produto antigo continua ligado à assinatura); só novos assinantes pagam o novo. Avisar no editor. Sem `change-plan` no v1. O produto antigo **não é apagado** na AbacatePay (só marcado `archived_at` no nosso banco): apagar some com ele ("Product not found") e não sabemos se a renovação de quem já assina continua. |
 | D16 | Criador remove membro pagante / tira a área do ar | Cancela a assinatura na AbacatePay (confirmação explicando). Arquivar plano não cancela quem já assina. |
 | D17 | Arrependimento (7 dias) | O membro pede pelo portal ("Pedir reembolso" em `/my-memberships` abre o portal). O `cancelled` com motivo de reembolso corta o acesso na hora e estorna o lançamento do criador. Validar com o jurídico se o caminho pelo portal basta. |
@@ -280,7 +280,7 @@ cron continuam no 07c.
     ALERTA pede conferência (o período pode ser um ciclo ainda em tentativa,
     com o aviso de falha perdido).
   - `payment_failed`: assinatura e membership `inadimplente`, acesso até o fim
-    do período + 7 dias, aviso ao membro na transição (uma vez por ciclo).
+    do período + 10 dias, aviso ao membro na transição (uma vez por ciclo).
     Falha com o período pago a mais de 10 dias é de um ciclo já renovado
     (evento fora de ordem) e é ignorada.
   - `cancelled` (ou a releitura mostra cancelada): grava motivo e autor.

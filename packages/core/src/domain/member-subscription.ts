@@ -9,20 +9,26 @@ import type {
  * dependências: roda no cliente e no servidor.
  */
 
-/** Dias além do fim do período em que o inadimplente ainda tem acesso (D14). */
-export const RENEWAL_GRACE_DAYS = 7;
+/**
+ * Política de novas tentativas mandada no checkout (só a API aceita): 4
+ * tentativas, a cada 2 dias. Sem ela a AbacatePay usa 3 tentativas, 1/dia.
+ */
+export const SUBSCRIPTION_RETRY_POLICY = { maxRetry: 4, retryEvery: 2 } as const;
+
+/**
+ * Dias além do fim do período em que o inadimplente ainda tem acesso (D14).
+ * Cobre toda a janela de novas tentativas (4 × 2 dias) com folga de 2 dias:
+ * a carência não acaba enquanto a AbacatePay ainda tenta cobrar, e o
+ * cancelamento por tentativas esgotadas chega antes.
+ */
+export const RENEWAL_GRACE_DAYS =
+  SUBSCRIPTION_RETRY_POLICY.maxRetry * SUBSCRIPTION_RETRY_POLICY.retryEvery + 2;
 
 /** Direito de arrependimento (CDC): estorno total em até 7 dias. */
 export const REFUND_WINDOW_DAYS = 7;
 
 /** Prazo de recebimento do cartão na AbacatePay (vale para assinatura). */
 export const CARD_SETTLEMENT_DAYS = 30;
-
-/**
- * Política de novas tentativas mandada no checkout (só a API aceita): 4
- * tentativas, a cada 2 dias. Sem ela a AbacatePay usa 3 tentativas, 1/dia.
- */
-export const SUBSCRIPTION_RETRY_POLICY = { maxRetry: 4, retryEvery: 2 } as const;
 
 /** Por quanto tempo reaproveitamos um checkout ainda não pago. */
 export const CHECKOUT_REUSE_HOURS = 24;

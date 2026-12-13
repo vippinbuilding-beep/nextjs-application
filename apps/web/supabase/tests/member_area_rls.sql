@@ -26,8 +26,9 @@ insert into auth.users (id, email) values
   ('00000000-0000-4000-a000-000000000005', 'removido@teste.vippin'),
   ('00000000-0000-4000-a000-000000000006', 'estranho@teste.vippin');
 
-insert into public.profiles (id, email, role, creator_name, slug) values
-  ('00000000-0000-4000-a000-000000000001', 'criador@teste.vippin', 'creator', 'Criador Teste', 'criadorteste');
+-- Com os dados para receber: publicar a área exige (20261228).
+insert into public.profiles (id, email, role, creator_name, slug, name, birth_date, pix_key, pix_key_type) values
+  ('00000000-0000-4000-a000-000000000001', 'criador@teste.vippin', 'creator', 'Criador Teste', 'criadorteste', 'Criador Teste da Silva', '1990-01-01', '123.456.789-09', 'cpf');
 
 insert into public.profiles (id, email, role) values
   ('00000000-0000-4000-a000-000000000002', 'membro-a@teste.vippin', 'consumer'),
@@ -169,7 +170,7 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-000000000003","role":"authenticated"}', true);
 do $$ begin
   assert not private.has_membership_access('00000000-0000-4000-b000-000000000001'), 'B: área em rascunho não dá acesso';
-  assert (select count(*) from public.member_areas) = 0, 'B: rascunho não aparece';
+  assert (select count(*) from public.member_areas where id = '00000000-0000-4000-b000-000000000001') = 0, 'B: rascunho não aparece';
 end $$;
 reset role;
 

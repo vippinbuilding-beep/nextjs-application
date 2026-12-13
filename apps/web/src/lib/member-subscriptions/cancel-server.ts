@@ -139,7 +139,7 @@ export async function cancelSubscriptionByMember(
 
   // O período do momento do cancelamento, não o da leitura: uma renovação
   // paga no meio do caminho já estendeu a linha. Em atraso, vale a carência
-  // que a tela prometeu (fim do período + 7 dias).
+  // que a tela prometeu (fim do período + RENEWAL_GRACE_DAYS).
   const paidUntil = canceled.periodEnd ?? periodEnd;
   const accessUntil =
     row.status === "inadimplente" && paidUntil ? gracePeriodEnd(paidUntil) : paidUntil ?? new Date();

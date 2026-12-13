@@ -6,10 +6,12 @@ import { useCallback, useEffect, useState } from "react";
 
 import { CommunityChannelsEditor } from "@/components/community/community-channels-editor";
 import { CreatorModuleHeader } from "@/components/creator/creator-module-header";
+import { PayoutDetailsNotice } from "@/components/creator/payout-details-notice";
 import { MemberAreaForm } from "@/components/member-area/member-area-form";
 import { MemberAreaMembers } from "@/components/member-area/member-area-members";
 import { MemberPlansEditor } from "@/components/member-area/member-plans-editor";
 import { useAuth } from "@/components/providers/auth-provider";
+import { hasPayoutDetails } from "@/lib/profile/payout-details";
 import { toast } from "@/lib/toast";
 import { communityPath } from "@vippin/core/domain/community";
 import { memberAreaPublicPath } from "@vippin/core/domain/member-area";
@@ -71,6 +73,10 @@ export function CreatorMemberAreaPanel() {
     if (!area) return;
     if (!isPublished && !hasActivePlan) {
       toast.error("Crie pelo menos um plano antes de publicar.");
+      return;
+    }
+    if (!isPublished && !hasPayoutDetails(user)) {
+      toast.error("Complete seus dados para receber antes de publicar.");
       return;
     }
     setStatusBusy(true);
@@ -190,6 +196,8 @@ export function CreatorMemberAreaPanel() {
           </div>
         )}
       </CreatorModuleHeader>
+
+      {area && !hasPayoutDetails(user) && <PayoutDetailsNotice action="vender assinaturas" />}
 
       <MemberAreaForm
         key={area?.id ?? "new"}
