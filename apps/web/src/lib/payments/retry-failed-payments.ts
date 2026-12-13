@@ -54,7 +54,17 @@ interface CreatorFailedBatch {
  * repasses for product sales / answered Me Pergunte / member subscriptions. Does not process new
  * pending payouts (creators withdraw manually).
  */
-export async function runRetryFailedPayments(): Promise<RetryFailedPaymentsSummary> {
+/**
+ * Limita as novas tentativas a um criador (testes de integração, para não
+ * mexer no resto do banco). Sem escopo, como no cron, olha tudo.
+ */
+export interface RetryScope {
+  creatorId?: string;
+}
+
+export async function runRetryFailedPayments(
+  scope: RetryScope = {}
+): Promise<RetryFailedPaymentsSummary> {
   const admin = createSupabaseAdminClient();
   const orderRepo = getOrderRepository();
   const askMeRepo = new SupabaseAskMeQuestionRepository(admin);
@@ -67,10 +77,10 @@ export async function runRetryFailedPayments(): Promise<RetryFailedPaymentsSumma
     creatorRepassesSucceeded: 0,
   };
 
-  const failedRefunds = await askMeRepo.listFailedRefunds(
-    BATCH_LIMIT,
-    MIN_RETRY_AGE_MS
-  );
+  // Estornos do Me pergunte não são de criador: com escopo, ficam de fora.
+  const failedRefunds = scope.creatorId
+    ? []
+    : await askMeRepo.listFailedRefunds(BATCH_LIMIT, MIN_RETRY_AGE_MS);
 
   for (const question of failedRefunds) {
     if (question.transferError && NON_RETRYABLE_ERRORS.has(question.transferError)) {
@@ -92,10 +102,16 @@ export async function runRetryFailedPayments(): Promise<RetryFailedPaymentsSumma
   const [failedOrders, failedAskMeRepasses, failedCharges] = await Promise.all([
     orderRepo.listFailedCreatorRepasses(BATCH_LIMIT, MIN_RETRY_AGE_MS),
     askMeRepo.listFailedCreatorRepasses(BATCH_LIMIT, MIN_RETRY_AGE_MS),
-    listFailedMembershipChargePayouts(admin, BATCH_LIMIT, MIN_RETRY_AGE_MS),
+    listFailedMembershipChargePayouts(admin, BATCH_LIMIT, MIN_RETRY_AGE_MS, scope.creatorId),
   ]);
 
-  const batches = groupFailedByCreator(failedOrders, failedAskMeRepasses, failedCharges);
+  const ofScope = <T extends { creatorId: string }>(items: T[]) =>
+    scope.creatorId ? items.filter((item) => item.creatorId === scope.creatorId) : items;
+  const batches = groupFailedByCreator(
+    ofScope(failedOrders),
+    ofScope(failedAskMeRepasses),
+    ofScope(failedCharges)
+  );
 
   for (const batch of batches.values()) {
     // Um saque por criador por vez: o saque manual e esta nova tentativa não

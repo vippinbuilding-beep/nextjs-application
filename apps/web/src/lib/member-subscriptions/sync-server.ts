@@ -286,6 +286,24 @@ async function recordCharge(
 }
 
 /**
+ * Retém o repasse de uma cobrança que não virou acesso (o reembolso é
+ * manual): o criador não saca esse valor no D+30.
+ */
+async function holdChargeOfPayment(
+  paymentId: string | undefined,
+  reason: "not_activated" | "amount_mismatch" | "charged_after_cancel"
+): Promise<void> {
+  if (!paymentId) return;
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin
+    .from("membership_charges")
+    .update({ transfer_status: "held", hold_reason: reason })
+    .eq("abacate_payment_id", paymentId)
+    .in("transfer_status", ["pending", "failed"]);
+  if (error) throw new Error(error.message);
+}
+
+/**
  * Sincroniza uma assinatura com a AbacatePay. Idempotente: relê o estado no
  * provedor (não confia no payload) e pode rodar várias vezes (webhook repetido,
  * polling da página de volta, cron). Trata pagamento (ativação e renovação),
@@ -327,7 +345,8 @@ export async function syncMemberSubscription(
     (paidAmount !== undefined && paidAmount < row.amount_cents)
   ) {
     const chargeRecorded = event ? await recordCharge(row, row.membership_id, event, provider) : false;
-    console.error("[assinatura] ALERTA: valor da assinatura diferente do contratado; acesso não estendido:", {
+    await holdChargeOfPayment(event?.payment?.id, "amount_mismatch");
+    console.error("[assinatura] ALERTA: valor da assinatura diferente do contratado; acesso não estendido e repasse retido:", {
       subscriptionId: row.id,
       expectedCents: row.amount_cents,
       providerCents: provider.amountCents,
@@ -545,6 +564,7 @@ async function settleUnwantedSubscription(
     .maybeSingle();
   if (membershipError) throw new Error(membershipError.message);
   const chargeRecorded = await recordCharge(row, (membership?.id as string | undefined) ?? null, event, provider);
+  await holdChargeOfPayment(event.payment?.id, "not_activated");
 
   // O alerta sai antes do cancelamento: se algo falhar depois, o reenvio do
   // webhook já não acha a assinatura ativa e não passaria mais por aqui.
@@ -877,15 +897,7 @@ async function settleChargeAfterOurCancel(
   }
   if (row.canceled_by !== "membro") {
     // O criador ou o sistema cortou o acesso: o repasse dessa cobrança não sai.
-    if (event?.payment?.id) {
-      const admin = createSupabaseAdminClient();
-      const { error } = await admin
-        .from("membership_charges")
-        .update({ transfer_status: "held", hold_reason: "charged_after_cancel" })
-        .eq("abacate_payment_id", event.payment.id)
-        .in("transfer_status", ["pending", "failed"]);
-      if (error) throw new Error(error.message);
-    }
+    await holdChargeOfPayment(event?.payment?.id, "charged_after_cancel");
     console.error(
       "[assinatura] ALERTA: cobrança depois do cancelamento pela Vippin; repasse retido, reembolsar manualmente:",
       { subscriptionId: row.id, canceledBy: row.canceled_by, paymentId: event?.payment?.id }

@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --no-warnings --experimental-transform-types --import ./tests/harness/register.mjs --test 'tests/unit/**/*.test.ts'",
+    "test:integration": "VIPPIN_FAKE_GATEWAY=1 node --no-warnings --experimental-transform-types --import ./tests/harness/register.mjs --test --test-concurrency=1 'tests/integration/**/*.test.ts'"
   },
   "dependencies": {
     "@abacatepay/sdk": "^1.2.0",

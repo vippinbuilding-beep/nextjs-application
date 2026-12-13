@@ -71,12 +71,15 @@ export async function summarizeAwaitingRelease(
 export async function listFailedMembershipChargePayouts(
   admin: AdminClient,
   limit: number,
-  minAgeMs: number
+  minAgeMs: number,
+  creatorId?: string
 ): Promise<MembershipChargePayout[]> {
   const cutoff = new Date(Date.now() - minAgeMs).toISOString();
-  const { data, error } = await admin
+  let query = admin
     .from("membership_charges")
-    .select("id, creator_id, creator_net_cents")
+    .select("id, creator_id, creator_net_cents");
+  if (creatorId) query = query.eq("creator_id", creatorId);
+  const { data, error } = await query
     .eq("status", "paid")
     .eq("transfer_status", "failed")
     .in("dispute_status", PAYABLE_DISPUTE_STATUSES)

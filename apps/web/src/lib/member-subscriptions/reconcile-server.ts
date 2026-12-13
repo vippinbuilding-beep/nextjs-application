@@ -47,7 +47,26 @@ function message(error: unknown): string {
  * certo). Reserva cada um como o webhook faz, então não corre junto com uma
  * entrega que chegue agora.
  */
-async function reprocessInbox(result: ReconcileResult): Promise<void> {
+/**
+ * Limita a conciliação a uma área (testes de integração, para não mexer no
+ * resto do banco). Sem escopo, como no cron, olha tudo.
+ */
+export interface ReconcileScope {
+  areaId?: string;
+}
+
+type AreaFilterable = { eq(column: string, value: string): unknown };
+
+/** Aplica o escopo de área a uma consulta. */
+function scoped<T>(query: T, scope: ReconcileScope): T {
+  return scope.areaId
+    ? ((query as unknown as AreaFilterable).eq("area_id", scope.areaId) as T)
+    : query;
+}
+
+async function reprocessInbox(result: ReconcileResult, scope: ReconcileScope): Promise<void> {
+  // A caixa de entrada não tem área: com escopo, fica de fora.
+  if (scope.areaId) return;
   const admin = createSupabaseAdminClient();
   const leaseLimit = new Date(Date.now() - LEASE_SECONDS * 1000).toISOString();
   const { data: events, error } = await admin
@@ -90,11 +109,12 @@ async function reprocessInbox(result: ReconcileResult): Promise<void> {
 }
 
 /** Checkouts não pagos além do prazo de reaproveitamento: relê (pode ter sido pago) e expira. */
-async function expireStalePending(result: ReconcileResult): Promise<void> {
+async function expireStalePending(result: ReconcileResult, scope: ReconcileScope): Promise<void> {
   const admin = createSupabaseAdminClient();
-  const { data: rows, error } = await admin
-    .from("member_subscriptions")
-    .select("id, abacate_checkout_id")
+  const { data: rows, error } = await scoped(
+    admin.from("member_subscriptions").select("id, abacate_checkout_id"),
+    scope
+  )
     .eq("status", "pendente")
     .lt("created_at", new Date(Date.now() - CHECKOUT_REUSE_HOURS * HOUR_MS).toISOString())
     .limit(BATCH);
@@ -127,11 +147,9 @@ async function expireStalePending(result: ReconcileResult): Promise<void> {
  * Assinaturas em curso perto do fim do período (ou já passadas): relê na
  * AbacatePay. Pega cancelamento e renovação cujo webhook não chegou.
  */
-async function syncDueSubscriptions(result: ReconcileResult): Promise<void> {
+async function syncDueSubscriptions(result: ReconcileResult, scope: ReconcileScope): Promise<void> {
   const admin = createSupabaseAdminClient();
-  const { data: rows, error } = await admin
-    .from("member_subscriptions")
-    .select("id")
+  const { data: rows, error } = await scoped(admin.from("member_subscriptions").select("id"), scope)
     .in("status", ["ativa", "inadimplente"])
     .or(`current_period_end.is.null,current_period_end.lt.${new Date(Date.now() + DAY_MS).toISOString()}`)
     .order("current_period_end", { ascending: true, nullsFirst: true })
@@ -154,16 +172,17 @@ async function syncDueSubscriptions(result: ReconcileResult): Promise<void> {
  * tentando cobrar), não: o membro continua vendo "Trocar cartão" e o
  * cancelamento ou a renovação resolvem.
  */
-async function expireEndedMemberships(result: ReconcileResult): Promise<void> {
+async function expireEndedMemberships(result: ReconcileResult, scope: ReconcileScope): Promise<void> {
   const admin = createSupabaseAdminClient();
   // Página por página: quem ainda tem assinatura viva é pulado sem travar a
   // fila (um `limit` antes do filtro poderia devolver sempre os mesmos).
   const ids: string[] = [];
   const now = new Date().toISOString();
   for (let page = 0; page < MAX_PAGES && ids.length < BATCH; page += 1) {
-    const { data: candidates, error: listError } = await admin
-      .from("memberships")
-      .select("id, area_id, user_id")
+    const { data: candidates, error: listError } = await scoped(
+      admin.from("memberships").select("id, area_id, user_id"),
+      scope
+    )
       .eq("source", "subscription")
       .in("status", ["ativa", "inadimplente"])
       .lt("active_until", now)
@@ -218,11 +237,12 @@ async function expireEndedMemberships(result: ReconcileResult): Promise<void> {
  * Assinaturas vivas em área fora do ar: a rota de status já cancela, isto
  * pega o que falhou lá (ou uma mudança de status feita direto no banco).
  */
-async function cancelInUnpublishedAreas(result: ReconcileResult): Promise<void> {
+async function cancelInUnpublishedAreas(result: ReconcileResult, scope: ReconcileScope): Promise<void> {
   const admin = createSupabaseAdminClient();
-  const { data: rows, error } = await admin
-    .from("member_subscriptions")
-    .select("area_id, member_areas!inner ( status )")
+  const { data: rows, error } = await scoped(
+    admin.from("member_subscriptions").select("area_id, member_areas!inner ( status )"),
+    scope
+  )
     .in("status", ["pendente", "ativa", "inadimplente"])
     .eq("member_areas.status", "draft")
     .limit(BATCH);
@@ -242,7 +262,7 @@ async function cancelInUnpublishedAreas(result: ReconcileResult): Promise<void> 
   }
 }
 
-export async function reconcileMemberSubscriptions(): Promise<ReconcileResult> {
+export async function reconcileMemberSubscriptions(scope: ReconcileScope = {}): Promise<ReconcileResult> {
   const result: ReconcileResult = {
     events: { processed: 0, failed: 0 },
     pendingExpired: 0,
@@ -253,7 +273,7 @@ export async function reconcileMemberSubscriptions(): Promise<ReconcileResult> {
   };
   // A ordem importa: eventos primeiro (podem renovar ou cancelar), depois a
   // releitura na AbacatePay, e só então expira quem ficou sem prazo.
-  const steps: [string, (r: ReconcileResult) => Promise<void>][] = [
+  const steps: [string, (r: ReconcileResult, s: ReconcileScope) => Promise<void>][] = [
     ["caixa de entrada", reprocessInbox],
     ["checkouts pendentes", expireStalePending],
     ["assinaturas no fim do período", syncDueSubscriptions],
@@ -262,7 +282,7 @@ export async function reconcileMemberSubscriptions(): Promise<ReconcileResult> {
   ];
   for (const [name, step] of steps) {
     try {
-      await step(result);
+      await step(result, scope);
     } catch (err) {
       result.errors.push(`${name}: ${message(err)}`);
     }

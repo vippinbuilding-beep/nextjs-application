@@ -272,6 +272,25 @@ async function holdChargesAfterCreatorCut(
   const { data, error } = await query.select("id, user_id, creator_net_cents");
   if (error) throw new Error(error.message);
 
+  // Repasse do período já pago ao criador (ex.: o ano inteiro de um plano
+  // anual, liberado no D+30): não dá para reter; a equipe cobra do criador.
+  let sentQuery = admin
+    .from("membership_charges")
+    .select("id, user_id, creator_net_cents, period_end, abacate_transfer_id")
+    .eq("area_id", scope.areaId)
+    .eq("status", "paid")
+    .eq("transfer_status", "sent")
+    .gt("period_end", new Date().toISOString());
+  if (scope.userId) sentQuery = sentQuery.eq("user_id", scope.userId);
+  const { data: alreadySent, error: sentError } = await sentQuery;
+  if (sentError) throw new Error(sentError.message);
+  if ((alreadySent ?? []).length > 0) {
+    console.error(
+      "[repasse] ALERTA: criador cortou acesso de período já repassado; reembolsar o membro e cobrar do criador:",
+      { areaId: scope.areaId, cause, charges: alreadySent }
+    );
+  }
+
   // Removido com a área fora do ar: a retenção dele deixa de ser "área fora
   // do ar" (que a republicação libera) e passa a "membro removido".
   if (cause === "member_removed" && scope.userId) {
