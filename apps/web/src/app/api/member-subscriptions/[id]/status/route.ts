@@ -22,7 +22,7 @@ export async function GET(
   } = await server.auth.getUser();
   if (!user) return Response.json({ error: "Não autenticado." }, { status: 401 });
 
-  // RLS: só o próprio membro (ou o criador) lê a linha.
+  // RLS: só o próprio membro lê a linha.
   const { data: row, error } = await server
     .from("member_subscriptions")
     .select("id, user_id, status")

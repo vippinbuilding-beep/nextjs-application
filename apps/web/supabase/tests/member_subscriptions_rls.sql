@@ -1,7 +1,7 @@
 -- Testes das assinaturas da área de membros (issue #25, PR 7, entrega 07a).
 --
 -- Como rodar: cole no SQL Editor do Supabase (ou `psql` como postgres) num
--- projeto com as migrations aplicadas (até `20261223`). Tudo roda numa
+-- projeto com as migrations aplicadas (até `20261225`). Tudo roda numa
 -- transação e termina em ROLLBACK: nada fica no banco. Se alguma regra
 -- falhar, o `assert` aborta com a mensagem do caso.
 --
@@ -240,6 +240,7 @@ begin
   assert (select annual_price_cents from public.member_plans where id = '00000000-0000-4000-c100-00000000000a') = 19900,
     'assinante: vê o preço anual do plano';
   assert (select amount_cents from public.member_subscriptions) = 1990, 'assinante: lê as colunas liberadas';
+  assert (select count(card_last_four) from public.member_subscriptions) = 0, 'assinante: lê o próprio cartão (vazio no teste)';
 end $$;
 
 do $$ begin
@@ -325,7 +326,7 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a100-000000000001","role":"authenticated"}', true);
 do $$ begin
-  assert (select count(*) from public.member_subscriptions) = 2, 'criador: vê as assinaturas da área';
+  assert (select count(*) from public.member_subscriptions) = 0, 'criador: não lê as assinaturas (cartão e checkout dos membros)';
   assert (select count(*) from public.membership_charges) = 1, 'criador: vê as cobranças da área';
 end $$;
 do $$ begin

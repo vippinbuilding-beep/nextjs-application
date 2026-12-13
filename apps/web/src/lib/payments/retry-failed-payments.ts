@@ -16,7 +16,12 @@ import {
   markMembershipChargesFailed,
   markMembershipChargesSent,
 } from "@/lib/payments/membership-payouts";
-import { withCreatorPayoutLock } from "@/lib/payments/payout-lock";
+import {
+  holdAfterUnknownPix,
+  isClearPixRejection,
+  recordPayoutSent,
+  withCreatorPayoutLock,
+} from "@/lib/payments/payout-lock";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import { getOrderRepository, getPaymentGateway } from "@vippin/supabase/factories/payment-factory";
 
@@ -96,7 +101,7 @@ export async function runRetryFailedPayments(): Promise<RetryFailedPaymentsSumma
     // Um saque por criador por vez: o saque manual e esta nova tentativa não
     // podem mandar o mesmo saldo duas vezes. Dentro da reserva, confere que o
     // lote continua falho (um saque manual pode ter acabado de enviá-lo).
-    await withCreatorPayoutLock(batch.creatorId, async () => {
+    await withCreatorPayoutLock(batch.creatorId, async (lock) => {
       if (!(await batchStillFailed(admin, batch))) return;
       if (batch.netCents <= 0) return;
 
@@ -125,18 +130,51 @@ export async function runRetryFailedPayments(): Promise<RetryFailedPaymentsSumma
         return;
       }
 
+      let transfer: { id: string };
+      const externalId = `retry-${batch.creatorId}-${randomUUID()}`;
+      // Intenção gravada antes do Pix (ver payout-lock.ts).
       try {
-        const transfer = await gateway.sendPix({
+        await lock.beginPix(externalId);
+      } catch (err) {
+        console.error("[repasse] não reservou o repasse; fica para a próxima rodada:", err);
+        return;
+      }
+      try {
+        transfer = await gateway.sendPix({
           amountCents: pixSendGrossCents(withdrawNetCents),
-          externalId: `retry-${batch.creatorId}-${randomUUID()}`,
+          externalId,
           description: "Repasse Vippin (retry)",
           pixKey: profile.pix_key,
           pixKeyType: profile.pix_key_type.toUpperCase() as PixKeyType,
         });
+      } catch (err) {
+        if (!isClearPixRejection(err)) {
+          await holdAfterUnknownPix({ creatorId: batch.creatorId, externalId }, err);
+          return;
+        }
+        await lock.settle();
+        const message = err instanceof Error ? err.message : "Falha no repasse PIX.";
+        await markCreatorBatchFailed(admin, batch, message);
+        await notifyCreatorWithdrawFailed({
+          creatorId: batch.creatorId,
+          netCents: withdrawNetCents,
+          orderCount: batch.orderIds.length,
+          askMeCount: batch.askMeQuestionIds.length,
+          membershipCount: batch.membershipChargeIds.length,
+          error: message,
+        });
+        return;
+      }
 
-        await markCreatorBatchSent(admin, batch, transfer.id);
-        summary.creatorRepassesSucceeded += 1;
+      // O dinheiro saiu: daqui em diante nada marca o lote como falho.
+      await recordPayoutSent(
+        () => markCreatorBatchSent(admin, batch, transfer.id),
+        { creatorId: batch.creatorId, transferId: transfer.id },
+        lock
+      );
+      summary.creatorRepassesSucceeded += 1;
 
+      try {
         const kinds = [batch.orderIds, batch.askMeQuestionIds, batch.membershipChargeIds].filter(
           (ids) => ids.length > 0
         ).length;
@@ -166,16 +204,7 @@ export async function runRetryFailedPayments(): Promise<RetryFailedPaymentsSumma
           });
         }
       } catch (err) {
-        const message = err instanceof Error ? err.message : "Falha no repasse PIX.";
-        await markCreatorBatchFailed(admin, batch, message);
-        await notifyCreatorWithdrawFailed({
-          creatorId: batch.creatorId,
-          netCents: withdrawNetCents,
-          orderCount: batch.orderIds.length,
-          askMeCount: batch.askMeQuestionIds.length,
-          membershipCount: batch.membershipChargeIds.length,
-          error: message,
-        });
+        console.error("[repasse] aviso de repasse não enviado:", err);
       }
     });
   }
