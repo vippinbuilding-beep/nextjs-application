@@ -6,8 +6,13 @@ import {
   REFUND_WINDOW_DAYS,
   activeUntilFromPeriodEnd,
   addBillingInterval,
+  SUBSCRIPTION_CANCEL_CAUSE_LABELS,
   addDays,
+  cancelCauseActor,
+  cancelCauseEndsAccessNow,
   fundsAvailableAt,
+  gracePeriodEnd,
+  parseCancelledDueTo,
 } from "@vippin/core/domain/member-subscription";
 import type { BillingInterval, MemberSubscriptionStatus } from "@vippin/core/models/member-subscription";
 import type {
@@ -24,7 +29,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Pagamento aprovado (cartão) ou pago (Pix). */
 const PAID_PAYMENT_STATUSES = new Set(["APPROVED", "PAID"]);
 
-type SubscriptionRow = {
+export type SubscriptionRow = {
   id: string;
   membership_id: string | null;
   area_id: string;
@@ -35,10 +40,34 @@ type SubscriptionRow = {
   amount_cents: number;
   status: MemberSubscriptionStatus;
   abacate_subscription_id: string | null;
+  abacate_checkout_id: string | null;
+  current_period_end: string | null;
+  cancel_reason: string | null;
+  canceled_by: string | null;
 };
 
-const ROW_COLUMNS =
-  "id, membership_id, area_id, plan_id, user_id, creator_id, interval, amount_cents, status, abacate_subscription_id";
+export const SUBSCRIPTION_ROW_COLUMNS =
+  "id, membership_id, area_id, plan_id, user_id, creator_id, interval, amount_cents, status, abacate_subscription_id, abacate_checkout_id, current_period_end, cancel_reason, canceled_by";
+
+/**
+ * Marca do checkout pendente que o criador encerrou (remover, acesso manual,
+ * área fora do ar). Se ele for pago mesmo assim, não ativa.
+ */
+export const CREATOR_CLOSED_CHECKOUT_PREFIX = "Encerrado pelo criador:";
+
+/**
+ * Falha de cobrança com o período pago ainda tão longe é de um ciclo que já
+ * renovou (evento fora de ordem): a renovação acontece perto do fim do período
+ * (no Pix, 3 dias antes), e nenhum ciclo tem menos de 28 dias.
+ */
+const STALE_FAILURE_MARGIN_MS = 10 * 24 * 60 * 60 * 1000;
+
+const DATE_PT: Intl.DateTimeFormatOptions = {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  timeZone: "America/Sao_Paulo",
+};
 
 export interface SyncResult {
   status: MemberSubscriptionStatus;
@@ -83,7 +112,7 @@ async function loadRow(id: string): Promise<SubscriptionRow | null> {
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
     .from("member_subscriptions")
-    .select(ROW_COLUMNS)
+    .select(SUBSCRIPTION_ROW_COLUMNS)
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -115,7 +144,7 @@ export async function findSubscriptionIdForEvent(event: SubscriptionEvent): Prom
   return (data?.id as string | undefined) ?? null;
 }
 
-async function areaInfo(areaId: string) {
+export async function areaInfo(areaId: string) {
   const admin = createSupabaseAdminClient();
   const { data: area } = await admin
     .from("member_areas")
@@ -136,16 +165,29 @@ async function areaInfo(areaId: string) {
 async function upsertSubscriptionMembership(
   row: SubscriptionRow,
   activeUntil: Date,
+  /** Quando a linha da assinatura mudou nesta sincronização. */
+  transitionAt: Date,
   attempt = 0
 ): Promise<string | null> {
   const admin = createSupabaseAdminClient();
   const { data: existing, error } = await admin
     .from("memberships")
-    .select("id, source, status, active_until")
+    .select("id, source, status, active_until, canceled_at")
     .eq("area_id", row.area_id)
     .eq("user_id", row.user_id)
     .maybeSingle();
   if (error) throw new Error(error.message);
+
+  // Cancelada depois que esta sincronização começou (o criador removeu o
+  // membro no meio do caminho): não desfaz. Uma remoção antiga, de antes de
+  // a pessoa assinar de novo, segue sendo substituída.
+  if (
+    existing?.status === "cancelada" &&
+    existing.canceled_at &&
+    new Date(existing.canceled_at).getTime() >= transitionAt.getTime()
+  ) {
+    return existing.id as string;
+  }
 
   const fields = {
     plan_id: row.plan_id,
@@ -163,7 +205,7 @@ async function upsertSubscriptionMembership(
       .single();
     // Outra sincronização (webhook e polling juntos) criou primeiro: atualiza.
     if (insertError?.code === "23505" && attempt === 0) {
-      return upsertSubscriptionMembership(row, activeUntil, 1);
+      return upsertSubscriptionMembership(row, activeUntil, transitionAt, 1);
     }
     if (insertError) throw new Error(insertError.message);
     return data.id as string;
@@ -244,12 +286,14 @@ async function recordCharge(
 /**
  * Sincroniza uma assinatura com a AbacatePay. Idempotente: relê o estado no
  * provedor (não confia no payload) e pode rodar várias vezes (webhook repetido,
- * polling da página de volta). Nesta entrega (07b) trata o pagamento:
- * ativação e renovação. Falha, cancelamento e portal ficam no 07c.
+ * polling da página de volta, cron). Trata pagamento (ativação e renovação),
+ * falha de cobrança e cancelamento.
  */
 export async function syncMemberSubscription(
   subscriptionId: string,
-  event?: SubscriptionEvent
+  event?: SubscriptionEvent,
+  /** Releitura depois de a linha mudar no meio do caminho (uma vez só). */
+  attempt = 0
 ): Promise<SyncResult> {
   const row = await loadRow(subscriptionId);
   if (!row) throw new Error("Assinatura não encontrada.");
@@ -259,65 +303,88 @@ export async function syncMemberSubscription(
     ? await gateway.getSubscription({ id: row.abacate_subscription_id })
     : await gateway.getSubscription({ checkoutExternalId: row.id });
 
-  if (!provider || provider.status !== "active") {
-    return { status: row.status, activated: false, chargeRecorded: false };
-  }
-  // Cancelada aqui (07c) não volta a valer por causa de um evento atrasado.
-  if (row.status === "cancelada") {
-    return { status: row.status, activated: false, chargeRecorded: false };
+  const unchanged: SyncResult = { status: row.status, activated: false, chargeRecorded: false };
+  if (!provider) return unchanged;
+  if (provider.status === "cancelled") return applyCancellation(row, provider, event);
+  if (provider.status !== "active") return unchanged;
+  // Cancelada aqui não volta a valer por causa de um evento atrasado.
+  if (row.status === "cancelada") return unchanged;
+  if (event?.type === "payment_failed") return applyPaymentFailure(row, event);
+
+  const providerPeriodEnd = provider.currentPeriodEnd
+    ? activeUntilFromPeriodEnd(provider.currentPeriodEnd)
+    : null;
+  const paidEvent = event?.type === "completed" || event?.type === "renewed";
+
+  // Sem um pagamento no evento (polling, cron), assinatura em curso só muda se
+  // a AbacatePay mostra um período novo: senão um inadimplente voltaria a
+  // "ativa" sem ter pago.
+  if (!paidEvent && (row.status === "ativa" || row.status === "inadimplente")) {
+    const known = row.current_period_end ? new Date(row.current_period_end) : null;
+    if (!providerPeriodEnd || (known && providerPeriodEnd <= known)) return unchanged;
+    // O período novo da AbacatePay pode ser um ciclo ainda em tentativa (o
+    // aviso de falha pode ter se perdido): sem cobrança registrada, nada
+    // muda aqui; o alerta pede conferência e o evento com o pagamento resolve.
+    const hasCharge = await warnIfRenewalWithoutCharge(row, known);
+    if (!hasCharge) return unchanged;
   }
 
-  const activeUntil =
-    (provider.currentPeriodEnd ? activeUntilFromPeriodEnd(provider.currentPeriodEnd) : null) ??
-    addBillingInterval(new Date(), row.interval);
+  const activeUntil = providerPeriodEnd ?? addBillingInterval(new Date(), row.interval);
 
   // Pagou um checkout que já tinha sido substituído (aba antiga, duas abas).
   // Resolve antes de mexer na membership: uma duplicata não pode estender o
   // acesso nem trocar o plano.
   if (row.status === "expirada") {
     const others = await findOtherLiveAttempts(row);
-    if (others.hasLiveSubscription) {
+    const blocked = others.hasLiveSubscription
+      ? "Assinatura duplicada"
+      : await activationBlockedReason(row);
+    if (blocked) {
       // Sem o evento não há o pagamento para registrar: espera o webhook.
       if (!event) return { status: row.status, activated: false, chargeRecorded: false };
-      return settleDuplicateSubscription(row, provider, event);
+      return settleUnwantedSubscription(row, provider, event, blocked);
     }
     await expireOtherPendingAttempts(others.pendingIds, others.pendingCheckoutIds);
   }
 
-  const membershipId = await upsertSubscriptionMembership(row, activeUntil);
-
   const admin = createSupabaseAdminClient();
   const fields = {
     status: "ativa",
-    membership_id: membershipId,
     abacate_subscription_id: provider.id,
     abacate_customer_id: provider.customerId ?? null,
     current_period_end: activeUntil.toISOString(),
     ...(normalizeCard(event?.card) ?? {}),
   };
 
-  // Transição atômica: só a primeira chamada que tira de pendente/expirada
-  // conta como ativação (webhook e polling podem chegar juntos).
-  const { data: transitioned, error: transitionError } = await admin
+  // A linha muda primeiro, condicionada ao status que foi lido; a membership
+  // só depois. Assim um cancelamento ou encerramento que aconteceu no meio
+  // (o criador removeu o membro, tirou a área do ar) não é desfeito: a
+  // transição falha e a releitura segue pelo caminho certo.
+  // Só a primeira chamada que tira de pendente/expirada conta como ativação
+  // (webhook e polling podem chegar juntos).
+  const activating = row.status === "pendente" || row.status === "expirada";
+  const transitionAt = new Date();
+  const { data: updatedRows, error: transitionError } = await admin
     .from("member_subscriptions")
     .update(fields)
     .eq("id", row.id)
-    .in("status", ["pendente", "expirada"])
+    .in("status", activating ? [row.status] : ["ativa", "inadimplente"])
     .select("id");
   if (transitionError) throw new Error(transitionError.message);
-  const activated = (transitioned ?? []).length > 0;
+  if ((updatedRows ?? []).length === 0) {
+    if (attempt === 0) return syncMemberSubscription(subscriptionId, event, 1);
+    const current = await loadRow(subscriptionId);
+    return { status: current?.status ?? row.status, activated: false, chargeRecorded: false };
+  }
+  const activated = activating;
 
-  if (!activated) {
-    const { data: updated, error } = await admin
+  const membershipId = await upsertSubscriptionMembership(row, activeUntil, transitionAt);
+  if (membershipId && membershipId !== row.membership_id) {
+    const { error: linkError } = await admin
       .from("member_subscriptions")
-      .update(fields)
-      .eq("id", row.id)
-      .in("status", ["ativa", "inadimplente"])
-      .select("id");
-    if (error) throw new Error(error.message);
-    if ((updated ?? []).length === 0) {
-      return { status: "cancelada", activated: false, chargeRecorded: false };
-    }
+      .update({ membership_id: membershipId })
+      .eq("id", row.id);
+    if (linkError) throw new Error(linkError.message);
   }
 
   const chargeRecorded = event ? await recordCharge(row, membershipId, event, provider) : false;
@@ -347,7 +414,7 @@ export async function syncMemberSubscription(
         userId: row.user_id,
         type: "membership_renewed",
         title: `Assinatura renovada: ${info.name}`,
-        body: `Seu acesso vai até ${activeUntil.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}.`,
+        body: `Seu acesso vai até ${activeUntil.toLocaleDateString("pt-BR", DATE_PT)}.`,
         href,
         metadata: { areaId: row.area_id, subscriptionId: row.id },
       });
@@ -402,14 +469,51 @@ async function expireOtherPendingAttempts(ids: string[], checkoutIds: string[]):
 }
 
 /**
- * Segunda assinatura paga da mesma pessoa e área: registra a cobrança (o
- * dinheiro entrou), cancela a duplicada na AbacatePay para não cobrar de novo
- * e deixa o alerta para o reembolso manual.
+ * Um checkout encerrado que não pode mais virar acesso, mesmo pago: o criador
+ * encerrou a tentativa (removeu, deu acesso manual, tirou a área do ar), a
+ * área está fora do ar ou a pessoa já tem acesso manual.
  */
-async function settleDuplicateSubscription(
+async function activationBlockedReason(row: SubscriptionRow): Promise<string | null> {
+  if (row.cancel_reason?.startsWith(CREATOR_CLOSED_CHECKOUT_PREFIX)) {
+    return "Checkout encerrado pelo criador";
+  }
+  const admin = createSupabaseAdminClient();
+  const { data: area, error } = await admin
+    .from("member_areas")
+    .select("status")
+    .eq("id", row.area_id)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (area?.status !== "active") return "Área fora do ar";
+
+  const { data: membership, error: membershipError } = await admin
+    .from("memberships")
+    .select("source, status, active_until")
+    .eq("area_id", row.area_id)
+    .eq("user_id", row.user_id)
+    .maybeSingle();
+  if (membershipError) throw new Error(membershipError.message);
+  if (
+    membership?.source === "manual" &&
+    membership.status === "ativa" &&
+    (!membership.active_until || new Date(membership.active_until).getTime() > Date.now())
+  ) {
+    return "Membro já tem acesso manual";
+  }
+  return null;
+}
+
+/**
+ * Assinatura paga que não pode valer (duplicada ou bloqueada, ver
+ * `activationBlockedReason`): registra a cobrança (o dinheiro entrou),
+ * cancela na AbacatePay para não cobrar de novo e deixa o alerta para o
+ * reembolso manual.
+ */
+async function settleUnwantedSubscription(
   row: SubscriptionRow,
   provider: ProviderSubscription,
-  event: SubscriptionEvent
+  event: SubscriptionEvent,
+  why: string
 ): Promise<SyncResult> {
   // A membership não muda: a cobrança só aponta para a que já existe.
   const admin0 = createSupabaseAdminClient();
@@ -425,8 +529,8 @@ async function settleDuplicateSubscription(
   // O alerta sai antes do cancelamento: se algo falhar depois, o reenvio do
   // webhook já não acha a assinatura ativa e não passaria mais por aqui.
   console.error(
-    "[assinatura] ALERTA: assinatura duplicada paga; cancelando e reembolsar manualmente:",
-    { subscriptionId: row.id, abacateSubscriptionId: provider.id, paymentId: event.payment?.id }
+    "[assinatura] ALERTA: assinatura paga que não pode valer; cancelando e reembolsar manualmente:",
+    { why, subscriptionId: row.id, abacateSubscriptionId: provider.id, paymentId: event.payment?.id }
   );
   await getSubscriptionGateway().cancelSubscription(provider.id);
 
@@ -437,7 +541,7 @@ async function settleDuplicateSubscription(
       status: "cancelada",
       canceled_at: new Date().toISOString(),
       canceled_by: "sistema",
-      cancel_reason: "Assinatura duplicada: cancelada automaticamente; reembolso manual.",
+      cancel_reason: `${why}: cancelada automaticamente; reembolso manual.`,
       abacate_subscription_id: provider.id,
       abacate_customer_id: provider.customerId ?? null,
     })
@@ -448,9 +552,295 @@ async function settleDuplicateSubscription(
   return { status: "cancelada", activated: false, chargeRecorded };
 }
 
-/** Webhook `subscription.*`. Nesta entrega só pagamento (completed/renewed). */
+/**
+ * A AbacatePay mostra um período novo sem evento de pagamento. Devolve se há
+ * cobrança registrada perto do fim do período conhecido; sem ela, alerta para
+ * conferência (webhook perdido ou ciclo ainda em tentativa).
+ */
+async function warnIfRenewalWithoutCharge(
+  row: SubscriptionRow,
+  knownPeriodEnd: Date | null
+): Promise<boolean> {
+  const admin = createSupabaseAdminClient();
+  let query = admin
+    .from("membership_charges")
+    .select("id", { count: "exact", head: true })
+    .eq("subscription_id", row.id);
+  if (knownPeriodEnd) query = query.gte("paid_at", addDays(knownPeriodEnd, -5).toISOString());
+  const { count, error } = await query;
+  if (error) throw new Error(error.message);
+  if (!count) {
+    console.error("[assinatura] ALERTA: renovação sem cobrança registrada; conferir na AbacatePay:", {
+      subscriptionId: row.id,
+      abacateSubscriptionId: row.abacate_subscription_id,
+    });
+  }
+  return !!count;
+}
+
+/**
+ * Fim do acesso de uma membership de assinatura: na hora (`"now"`, reembolso
+ * ou disputa) ou no fim do período pago. Membership manual (acesso dado pelo
+ * criador) não é tocada, nem uma que já perdeu o acesso.
+ */
+export async function endSubscriptionMembershipAccess(
+  row: Pick<SubscriptionRow, "area_id" | "user_id">,
+  until: Date | "now"
+): Promise<void> {
+  const admin = createSupabaseAdminClient();
+  const { data: membership, error } = await admin
+    .from("memberships")
+    .select("id, source, status")
+    .eq("area_id", row.area_id)
+    .eq("user_id", row.user_id)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!membership || membership.source !== "subscription") return;
+  if (membership.status !== "ativa" && membership.status !== "inadimplente") return;
+
+  const now = new Date();
+  const fields =
+    until === "now"
+      ? { status: "cancelada", canceled_at: now.toISOString() }
+      : until > now
+        ? { status: "ativa", active_until: until.toISOString() }
+        : { status: "expirada", active_until: until.toISOString() };
+  const { error: updateError } = await admin
+    .from("memberships")
+    .update(fields)
+    .eq("id", membership.id)
+    .in("status", ["ativa", "inadimplente"]);
+  if (updateError) throw new Error(updateError.message);
+}
+
+/**
+ * Fim do período pago ao cancelar. Vale o que registramos a partir de
+ * pagamentos (`current_period_end`): o período da AbacatePay pode ser um ciclo
+ * que nunca foi pago (tentativas esgotadas). Só quando o próprio evento trouxe
+ * um pagamento novo o período dela entra.
+ */
+function paidPeriodEnd(
+  row: SubscriptionRow,
+  provider: ProviderSubscription,
+  includeProviderPeriod: boolean
+): Date {
+  const known = row.current_period_end ? new Date(row.current_period_end) : null;
+  const fromProvider =
+    includeProviderPeriod && provider.currentPeriodEnd
+      ? activeUntilFromPeriodEnd(provider.currentPeriodEnd)
+      : null;
+  if (fromProvider && known) return fromProvider > known ? fromProvider : known;
+  return fromProvider ?? known ?? new Date();
+}
+
+/**
+ * `subscription.payment_failed`: a AbacatePay vai tentar de novo. A
+ * assinatura e a membership ficam `inadimplente`, com acesso até o fim do
+ * período mais a carência (D14), e o membro é avisado uma vez por ciclo.
+ */
+async function applyPaymentFailure(
+  row: SubscriptionRow,
+  event: SubscriptionEvent
+): Promise<SyncResult> {
+  const unchanged: SyncResult = { status: row.status, activated: false, chargeRecorded: false };
+  if (row.status !== "ativa" && row.status !== "inadimplente") return unchanged;
+
+  const periodEnd = row.current_period_end ? new Date(row.current_period_end) : null;
+  if (periodEnd && periodEnd.getTime() - Date.now() > STALE_FAILURE_MARGIN_MS) {
+    console.warn("[assinatura] falha de cobrança de um ciclo já renovado; ignorada:", event.eventId);
+    return unchanged;
+  }
+  const graceUntil = gracePeriodEnd(periodEnd ?? new Date());
+
+  const admin = createSupabaseAdminClient();
+  const { data: transitioned, error } = await admin
+    .from("member_subscriptions")
+    .update({ status: "inadimplente" })
+    .eq("id", row.id)
+    .eq("status", "ativa")
+    .select("id");
+  if (error) throw new Error(error.message);
+
+  const { data: membership, error: membershipError } = await admin
+    .from("memberships")
+    .select("id, source, status, active_until")
+    .eq("area_id", row.area_id)
+    .eq("user_id", row.user_id)
+    .maybeSingle();
+  if (membershipError) throw new Error(membershipError.message);
+  if (
+    membership &&
+    membership.source === "subscription" &&
+    (membership.status === "ativa" || membership.status === "inadimplente")
+  ) {
+    const current = membership.active_until ? new Date(membership.active_until) : null;
+    const until = current && current > graceUntil ? current : graceUntil;
+    const { error: updateError } = await admin
+      .from("memberships")
+      .update({ status: "inadimplente", active_until: until.toISOString() })
+      .eq("id", membership.id)
+      .in("status", ["ativa", "inadimplente"]);
+    if (updateError) throw new Error(updateError.message);
+  }
+
+  if ((transitioned ?? []).length > 0) {
+    const info = await areaInfo(row.area_id);
+    await createNotification({
+      userId: row.user_id,
+      type: "membership_payment_failed",
+      title: `A cobrança de ${info.name} não passou`,
+      body: `A AbacatePay vai tentar de novo nos próximos dias. Atualize o cartão para não perder o acesso, que vale até ${graceUntil.toLocaleDateString("pt-BR", DATE_PT)}.`,
+      href: "/my-memberships",
+      metadata: { areaId: row.area_id, subscriptionId: row.id },
+    });
+  }
+  return { status: "inadimplente", activated: false, chargeRecorded: false };
+}
+
+/**
+ * A assinatura está cancelada na AbacatePay (evento `subscription.cancelled`,
+ * ou a releitura do polling/cron). Grava quem cancelou e por quê e encerra o
+ * acesso: na hora para reembolso, disputa ou conta encerrada; nos outros
+ * casos, no fim do período pago (D13). Uma assinatura já cancelada por nós
+ * (botão do membro ou do criador) só registra a cobrança que vier no evento.
+ */
+async function applyCancellation(
+  row: SubscriptionRow,
+  provider: ProviderSubscription,
+  event?: SubscriptionEvent
+): Promise<SyncResult> {
+  // Um pagamento que veio junto (ex.: renovou e cancelou logo depois) entra.
+  const chargeRecorded = event ? await recordCharge(row, row.membership_id, event, provider) : false;
+  const cause = event ? parseCancelledDueTo(event.cancelledDueTo) : "unknown";
+  if (row.status !== "ativa" && row.status !== "inadimplente") {
+    // Já cancelada por nós (o membro manteve o acesso até o fim do período) e
+    // depois reembolsada ou contestada: o acesso acaba agora. Só para a
+    // assinatura que sustenta a membership (uma duplicada nunca é ligada a
+    // ela, então o reembolso dela não corta o acesso da original).
+    // A membership é a mesma se a pessoa assinou de novo depois: com outra
+    // assinatura viva pagando por ela, o reembolso da antiga não corta nada.
+    if (
+      row.status === "cancelada" &&
+      row.membership_id &&
+      cancelCauseEndsAccessNow(cause) &&
+      !(await findOtherLiveAttempts(row)).hasLiveSubscription
+    ) {
+      await endSubscriptionMembershipAccess(row, "now");
+    }
+    // Renovação cobrada pouco antes do cancelamento e processada depois dele.
+    if (row.status === "cancelada" && chargeRecorded && !cancelCauseEndsAccessNow(cause)) {
+      await settleChargeAfterOurCancel(row, provider, event);
+    }
+    return { status: row.status, activated: false, chargeRecorded };
+  }
+
+  const periodEnd = paidPeriodEnd(row, provider, chargeRecorded && cause !== "max_retries");
+  const reason = (event?.cancelledDueTo?.trim() || SUBSCRIPTION_CANCEL_CAUSE_LABELS[cause]).slice(0, 500);
+
+  const admin = createSupabaseAdminClient();
+  const { data: transitioned, error } = await admin
+    .from("member_subscriptions")
+    .update({
+      status: "cancelada",
+      canceled_at: (event?.canceledAt ?? new Date()).toISOString(),
+      canceled_by: cancelCauseActor(cause),
+      cancel_reason: reason,
+      current_period_end: periodEnd.toISOString(),
+    })
+    .eq("id", row.id)
+    .in("status", ["ativa", "inadimplente"])
+    .select("id");
+  if (error) throw new Error(error.message);
+  if ((transitioned ?? []).length === 0) {
+    return { status: "cancelada", activated: false, chargeRecorded };
+  }
+
+  const endsNow = cancelCauseEndsAccessNow(cause);
+  await endSubscriptionMembershipAccess(row, endsNow ? "now" : periodEnd);
+
+  const info = await areaInfo(row.area_id);
+  const accessText = endsNow || periodEnd <= new Date()
+    ? "Seu acesso foi encerrado."
+    : `Seu acesso continua até ${periodEnd.toLocaleDateString("pt-BR", DATE_PT)}.`;
+  await createNotification({
+    userId: row.user_id,
+    type: "membership_canceled",
+    title: `Assinatura cancelada: ${info.name}`,
+    body: `${SUBSCRIPTION_CANCEL_CAUSE_LABELS[cause]}. Não haverá novas cobranças. ${accessText}`,
+    href: "/my-memberships",
+    metadata: { areaId: row.area_id, subscriptionId: row.id, cause },
+  });
+  if (cancelCauseActor(cause) === "membro") {
+    await createNotification({
+      userId: row.creator_id,
+      type: "creator_subscriber_canceled",
+      title: "Um assinante cancelou",
+      body: `Alguém cancelou a assinatura de ${info.name}.`,
+      href: "/painel/membros",
+      metadata: { areaId: row.area_id, subscriptionId: row.id, cause },
+    });
+  }
+  // 07d: reembolso e disputa também marcam a cobrança e travam o repasse.
+  return { status: "cancelada", activated: false, chargeRecorded };
+}
+
+/**
+ * Uma cobrança entrou numa assinatura que nós já tínhamos cancelado (a
+ * renovação saiu pouco antes, o evento chegou depois). Se foi o membro que
+ * cancelou, ele pagou o período novo: o acesso vai até o fim dele. Se foi o
+ * criador ou o sistema (removido, acesso manual, área fora do ar), o acesso
+ * não volta e o valor precisa de reembolso manual.
+ */
+async function settleChargeAfterOurCancel(
+  row: SubscriptionRow,
+  provider: ProviderSubscription,
+  event: SubscriptionEvent | undefined
+): Promise<void> {
+  const providerEnd = provider.currentPeriodEnd
+    ? activeUntilFromPeriodEnd(provider.currentPeriodEnd)
+    : null;
+  const known = row.current_period_end ? new Date(row.current_period_end) : null;
+  if (row.canceled_by === "membro" && row.membership_id && providerEnd && (!known || providerEnd > known)) {
+    if (!(await findOtherLiveAttempts(row)).hasLiveSubscription) {
+      const admin = createSupabaseAdminClient();
+      const { data: membership, error } = await admin
+        .from("memberships")
+        .select("id, source, status")
+        .eq("id", row.membership_id)
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      if (membership?.source === "subscription" && membership.status !== "cancelada") {
+        const { error: updateError } = await admin
+          .from("memberships")
+          .update({ status: "ativa", active_until: providerEnd.toISOString() })
+          .eq("id", membership.id)
+          .eq("source", "subscription")
+          .neq("status", "cancelada");
+        if (updateError) throw new Error(updateError.message);
+      }
+    }
+    const admin = createSupabaseAdminClient();
+    const { error: rowError } = await admin
+      .from("member_subscriptions")
+      .update({ current_period_end: providerEnd.toISOString() })
+      .eq("id", row.id);
+    if (rowError) throw new Error(rowError.message);
+    return;
+  }
+  if (row.canceled_by !== "membro") {
+    console.error(
+      "[assinatura] ALERTA: cobrança depois do cancelamento pela Vippin; reembolsar manualmente:",
+      { subscriptionId: row.id, canceledBy: row.canceled_by, paymentId: event?.payment?.id }
+    );
+  }
+}
+
+/** Webhook `subscription.*`. `plan_changed` e `trial_started` não são usados no v1. */
 export async function handleSubscriptionEvent(event: SubscriptionEvent): Promise<void> {
-  if (event.type !== "completed" && event.type !== "renewed") return;
+  if (event.type === "plan_changed" || event.type === "trial_started") {
+    console.warn("[assinatura] evento não tratado:", event.type, event.subscriptionId);
+    return;
+  }
   const id = await findSubscriptionIdForEvent(event);
   // Assinatura que não é nossa (ex.: criada no painel da AbacatePay).
   if (!id) return;

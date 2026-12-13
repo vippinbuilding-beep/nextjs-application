@@ -7,6 +7,7 @@ import { runEscrowJobs } from "@/lib/payments/escrow";
 import { runRetryFailedPayments } from "@/lib/payments/retry-failed-payments";
 import { runShippingBalanceCheck } from "@/lib/shipping/balance-alert";
 import { runShippingSync } from "@/lib/shipping/sync-tracking";
+import { reconcileMemberSubscriptions } from "@/lib/member-subscriptions/reconcile-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,7 +17,8 @@ export const maxDuration = 120;
  * Daily cron (Hobby-compatible): expires overdue Me Pergunte questions,
  * retries failed PIX refunds/repasses, syncs shipment tracking and applies the
  * physical-product escrow rules, and alerts the team on Discord when the
- * Melhor Carteira balance is low or while buyer returns are still open. Schedule via vercel.json in UTC.
+ * Melhor Carteira balance is low or while buyer returns are still open. Also
+ * reconciles member-area subscriptions with AbacatePay. Schedule via vercel.json in UTC.
  */
 export async function GET(request: NextRequest) {
   if (!isCronAuthorized(request)) {
@@ -44,7 +46,19 @@ export async function GET(request: NextRequest) {
     error: err instanceof Error ? err.message : String(err),
   }));
 
-  return Response.json({ expirations, retries, tracking, escrow, shippingBalance, openReturns });
+  const memberSubscriptions = await reconcileMemberSubscriptions().catch((err) => ({
+    error: err instanceof Error ? err.message : String(err),
+  }));
+
+  return Response.json({
+    expirations,
+    retries,
+    tracking,
+    escrow,
+    shippingBalance,
+    openReturns,
+    memberSubscriptions,
+  });
 }
 
 export async function POST(request: NextRequest) {

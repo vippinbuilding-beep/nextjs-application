@@ -271,58 +271,67 @@ cron continuam no 07c.
 - [ ] `/painel/membros`: etiqueta "Assinatura mensal/anual" ou "Manual",
       "Pagamento em atraso", "Cancela em dd/mm".
 
-### 07c: ciclo de vida
-- [ ] `lib/payments/member-subscription-sync.ts` →
-      `syncMemberSubscription(id, event?)`, idempotente, **relê na
-      AbacatePay** (`subscriptions/get`) em vez de confiar no payload. Acha a
-      linha por `data.checkout.externalId`, depois `metadata`, depois
-      `abacate_subscription_id` / `abacate_checkout_id`.
-  - `completed` / `renewed`: insere a `membership_charges`
-    (`on conflict (abacate_payment_id) do nothing`); se inseriu: upsert da
-    `memberships` (`source = 'subscription'`, `status = 'ativa'`,
-    `active_until = activeUntilFromPeriodEnd(currentPeriodEnd)`,
-    `canceled_at = null`), grava `abacate_subscription_id` e
-    `abacate_customer_id`, assinatura `ativa`, notificações (1º
-    pagamento: membro + criador + `announceSale` se fizer sentido).
-  - `payment_failed`: `inadimplente` na assinatura e na membership,
-    `active_until` vira `max(active_until, fim do ciclo + carência)`, aviso
-    ao membro (uma vez por ciclo) com link do portal.
-  - `cancelled`: grava motivo e `canceled_by`. Por `NOW` do lojista, portal
-    `NEXT_CYCLE` ou tentativas esgotadas: acesso até `active_until`, depois
-    `expirada`/`cancelada`. Por reembolso, disputa ou conta encerrada:
-    corta na hora (`memberships.status = 'cancelada'`) e marca a última
-    cobrança `refunded`/`disputed` (seção 07d).
-  - `plan_changed`: só registra (não usamos no v1).
-- [ ] `POST /api/member-subscriptions/[id]/cancel` (membro): `cancelSubscription`
-      + `cancelada`, `canceled_by = 'membro'`, `active_until` intacto (D13; a
-      assinatura cancelada mantém `currentPeriodEnd` e zera `nextChargeAt`).
-      "Subscription doesn't exists or not active." = já cancelada (sucesso).
-- [ ] `GET /api/member-subscriptions/[id]/portal`: `createCustomerPortalUrl`
-      com o `abacate_customer_id` e o `abacate_checkout_id`; redireciona.
-- [ ] `DELETE /api/member-area/members/[id]` e "tirar a área do ar": cancelam
-      assinaturas vivas antes (D16).
-- [ ] "Devolver acesso" (`reactivateAreaMember`, que vira `source = 'manual'`)
-      também cancela a assinatura viva do membro na AbacatePay (senão o
-      cartão segue cobrado e o índice de assinatura viva bloqueia assinar de
-      novo).
-- [ ] O sync **não mexe** em membership com `source = 'manual'` (acesso dado
-      pelo criador): só registra a cobrança e a assinatura.
-- [ ] `finalizeOrder`/`finalizeAskMeQuestion` voltam sem erro quando a
-      cobrança ainda não está paga, e o evento fica processado (já era
-      assim; o polling cobre). Para assinatura, o sync relê a API e só marca
-      processado quando aplicou o estado.
-- [ ] Cron `daily-payments` → `reconcileMemberSubscriptions()`: reprocessa da
-      caixa (pelo `payload`) todo evento com `processed_at` nulo e reserva
-      vencida (`processing_started_at` nulo ou mais velho que 90 s), tenha ou
-      não `last_error` (a função pode morrer depois de reservar e as novas
-      tentativas da AbacatePay, a cada ~5 s, caem todas dentro da reserva); expira `pendente` com checkout vencido; passa para
-      `expirada`/`cancelada` quem passou do `active_until`; para `ativa` com
-      `active_until` vencendo, relê na AbacatePay e busca renovação que o
-      webhook não trouxe. **Não cobra nada**: só sincroniza.
-- [ ] `api/dev/simulate-payment`: em modo de teste, monta um
-      `subscription.renewed` / `payment_failed` / `cancelled` e chama o sync,
-      para testar o ciclo sem esperar um mês (se o modo de teste da
-      AbacatePay não tiver como simular renovação).
+### 07c: ciclo de vida (feito)
+- [x] `lib/member-subscriptions/sync-server.ts` → `syncMemberSubscription(id, event?)`
+      relê na AbacatePay e trata todos os `subscription.*`:
+  - `completed` / `renewed`: como no 07b. Sem pagamento no evento (polling,
+    cron), assinatura em curso só muda se a AbacatePay mostra um período
+    **novo** e há cobrança registrada para ele; sem cobrança, nada muda e um
+    ALERTA pede conferência (o período pode ser um ciclo ainda em tentativa,
+    com o aviso de falha perdido).
+  - `payment_failed`: assinatura e membership `inadimplente`, acesso até o fim
+    do período + 7 dias, aviso ao membro na transição (uma vez por ciclo).
+    Falha com o período pago a mais de 10 dias é de um ciclo já renovado
+    (evento fora de ordem) e é ignorada.
+  - `cancelled` (ou a releitura mostra cancelada): grava motivo e autor.
+    Reembolso, disputa e conta encerrada cortam o acesso na hora; o resto vai
+    até o fim do **último período pago que registramos** (o período da
+    AbacatePay pode ser um ciclo nunca pago, ex.: tentativas esgotadas).
+    Avisa o membro; avisa o criador quando foi o membro. Assinatura que nós
+    já cancelamos só registra a cobrança que vier no evento, mas se o motivo
+    é reembolso ou disputa (o membro cancelou e depois pediu o reembolso no
+    portal) o acesso acaba na hora, a não ser que outra assinatura viva da
+    mesma pessoa sustente a membership (assinou de novo depois). Se esse reembolso não gerar um novo
+    `subscription.cancelled`, o sinal virá do evento de reembolso (07d).
+  - A linha da assinatura muda antes da membership, condicionada ao status
+    lido: um encerramento no meio do caminho (criador removeu, área saiu do
+    ar) não é desfeito; a releitura segue pelo caminho do encerrado.
+  - Cobrança que entra numa assinatura que nós já cancelamos (renovação
+    cobrada pouco antes): se foi o membro que cancelou, o acesso vai até o fim
+    do período pago; se foi o criador ou o sistema, ALERTA de reembolso manual.
+  - Checkout já encerrado (`expirada`) e pago mesmo assim não ativa quando o
+    criador encerrou a tentativa (`cancel_reason` "Encerrado pelo criador:"),
+    a área está fora do ar ou a pessoa já tem acesso manual: registra a
+    cobrança, cancela na AbacatePay e alerta para o reembolso manual, como a
+    assinatura duplicada.
+  - `plan_changed` / `trial_started`: só log.
+- [x] `POST /api/member-subscriptions/[id]/cancel` (membro): cancela na
+      AbacatePay, `canceled_by = 'membro'`, acesso até o fim do período (D13),
+      avisa o criador. Repetir é sucesso.
+- [x] `POST /api/member-subscriptions/[id]/portal`: devolve a `url` do portal
+      (POST em vez de GET: cria o link na hora). Em Minhas áreas: "Gerenciar
+      pagamento" ("Trocar cartão" quando inadimplente) e "Cancelar assinatura"
+      com confirmação.
+- [x] Remover membro, "Devolver acesso" e adicionar membro manual cancelam a
+      assinatura viva na AbacatePay antes (D16); se a API falhar, nada muda e
+      o criador vê o erro.
+      Um checkout pendente confirmado no meio do caminho é cancelado também.
+- [x] Tirar a área do ar passa por `PATCH /api/member-area/status`: confirma
+      com o número de assinaturas, tira do ar e cancela; se a AbacatePay
+      falhar, o cron completa.
+- [x] O sync não mexe em membership manual.
+- [x] Cron `daily-payments` → `reconcileMemberSubscriptions()`
+      (`reconcile-server.ts`): reprocessa a caixa (eventos com reserva
+      vencida, pela mesma RPC de reserva), expira checkout pendente com mais de
+      24 h (relendo antes), relê assinaturas no fim do período, cancela
+      assinaturas de área fora do ar e expira memberships vencidas (com aviso).
+      O processamento dos eventos saiu da rota para
+      `lib/payments/abacatepay-events.ts`.
+- [ ] `api/dev/simulate-payment` para assinatura: **não feito**. O modo de
+      teste não avança o período, então uma renovação simulada não testaria a
+      extensão do acesso; os testes chamam o sync com eventos montados.
+- Para o 07d: reembolso e disputa já cortam o acesso, mas a cobrança ainda
+  não é marcada `refunded`/`disputed` nem o repasse travado.
 
 ### 07d: repasse, reembolso e disputa
 - [ ] `creator-withdraw.ts`, `retry-failed-payments.ts`,

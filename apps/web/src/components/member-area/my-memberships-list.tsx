@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { MemberAreaCover } from "@/components/member-area/member-area-cover";
 import { communityPath } from "@vippin/core/domain/community";
@@ -20,22 +20,28 @@ export function MyMembershipsList({ userId }: MyMembershipsListProps) {
   const [items, setItems] = useState<MyMembership[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const load = useCallback(
+    (isCancelled: () => boolean = () => false) =>
+      memberAreaRepository
+        .listMyMemberships(userId)
+        .then((result) => {
+          if (!isCancelled()) setItems(result);
+        })
+        .catch((err: unknown) => {
+          if (!isCancelled()) {
+            setError(err instanceof Error ? err.message : "Não foi possível carregar suas áreas.");
+          }
+        }),
+    [userId]
+  );
+
   useEffect(() => {
     let cancelled = false;
-    memberAreaRepository
-      .listMyMemberships(userId)
-      .then((result) => {
-        if (!cancelled) setItems(result);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Não foi possível carregar suas áreas.");
-        }
-      });
+    void load(() => cancelled);
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, [load]);
 
   if (error) {
     return (
@@ -106,7 +112,9 @@ export function MyMembershipsList({ userId }: MyMembershipsListProps) {
             ) : (
               <div className="flex flex-col gap-3">{content}</div>
             )}
-            {item.subscription && <SubscriptionSummary subscription={item.subscription} />}
+            {item.subscription && (
+              <SubscriptionSummary subscription={item.subscription} onChanged={() => load()} />
+            )}
           </li>
         );
       })}
@@ -125,8 +133,76 @@ function formatCardBrand(brand: string): string {
   return brand.charAt(0).toUpperCase() + brand.slice(1).toLowerCase();
 }
 
-/** Assinatura que mantém o acesso: valor, próximo passo e cartão. */
-function SubscriptionSummary({ subscription }: { subscription: MyMembershipSubscription }) {
+async function postForJson<T>(url: string, fallback: string): Promise<T> {
+  const response = await fetch(url, { method: "POST" });
+  const body = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
+  if (!response.ok || !body) throw new Error(body?.error ?? fallback);
+  return body;
+}
+
+/** Assinatura que mantém o acesso: valor, próximo passo, cartão e ações. */
+function SubscriptionSummary({
+  subscription,
+  onChanged,
+}: {
+  subscription: MyMembershipSubscription;
+  onChanged: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState<"portal" | "cancel" | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const confirmTimer = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (confirmTimer.current) window.clearTimeout(confirmTimer.current);
+    },
+    []
+  );
+
+  const live = subscription.status === "ativa" || subscription.status === "inadimplente";
+  const canManagePayment = live || subscription.status === "cancelada";
+
+  async function openPortal() {
+    if (busy) return;
+    setBusy("portal");
+    setActionError(null);
+    try {
+      const { url } = await postForJson<{ url: string }>(
+        `/api/member-subscriptions/${subscription.id}/portal`,
+        "Não foi possível abrir a página de pagamento."
+      );
+      window.location.assign(url);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Não foi possível abrir a página de pagamento.");
+      setBusy(null);
+    }
+  }
+
+  async function cancel() {
+    if (busy) return;
+    if (!confirming) {
+      setConfirming(true);
+      confirmTimer.current = window.setTimeout(() => setConfirming(false), 5000);
+      return;
+    }
+    if (confirmTimer.current) window.clearTimeout(confirmTimer.current);
+    setBusy("cancel");
+    setActionError(null);
+    try {
+      await postForJson(
+        `/api/member-subscriptions/${subscription.id}/cancel`,
+        "Não foi possível cancelar a assinatura."
+      );
+      await onChanged();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Não foi possível cancelar a assinatura.");
+    } finally {
+      setBusy(null);
+      setConfirming(false);
+    }
+  }
+
   const periodEnd = subscription.currentPeriodEnd?.toLocaleDateString("pt-BR", DATE_FORMAT);
   // Inadimplente mantém o acesso pela carência depois do fim do período.
   const graceEnd = subscription.currentPeriodEnd
@@ -153,6 +229,50 @@ function SubscriptionSummary({ subscription }: { subscription: MyMembershipSubsc
       {subscription.cardBrand && subscription.cardLastFour && (
         <p className="text-muted-foreground">
           {formatCardBrand(subscription.cardBrand)} final {subscription.cardLastFour}
+        </p>
+      )}
+      {canManagePayment && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant={subscription.status === "inadimplente" ? "default" : "outline"}
+            onClick={() => void openPortal()}
+            disabled={busy !== null}
+          >
+            {busy === "portal"
+              ? "Abrindo..."
+              : subscription.status === "inadimplente"
+                ? "Trocar cartão"
+                : "Gerenciar pagamento"}
+          </Button>
+          {live && (
+            <Button
+              type="button"
+              size="sm"
+              variant={confirming ? "destructive" : "ghost"}
+              onClick={() => void cancel()}
+              disabled={busy !== null}
+            >
+              {busy === "cancel" ? "Cancelando..." : confirming ? "Confirmar cancelamento" : "Cancelar assinatura"}
+            </Button>
+          )}
+        </div>
+      )}
+      {confirming && periodEnd && (
+        <p className="text-muted-foreground" role="status">
+          Não haverá novas cobranças. Seu acesso continua até {periodEnd}.
+        </p>
+      )}
+      {canManagePayment && !confirming && (
+        <p className="text-muted-foreground text-xs">
+          Trocar o cartão e pedir reembolso (até 7 dias depois da cobrança) são feitos na página
+          segura da AbacatePay.
+        </p>
+      )}
+      {actionError && (
+        <p className="text-destructive" role="alert">
+          {actionError}
         </p>
       )}
     </div>

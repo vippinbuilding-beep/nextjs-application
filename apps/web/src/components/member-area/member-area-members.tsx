@@ -391,7 +391,11 @@ function MemberRow({
             aria-label={confirming ? undefined : `Remover ${member.user.name}`}
           >
             <UserX className="size-4" />
-            {confirming ? "Confirmar" : "Remover"}
+            {confirming
+              ? member.source === "subscription"
+                ? "Cancelar assinatura e remover"
+                : "Confirmar"
+              : "Remover"}
           </Button>
         </div>
       ) : (

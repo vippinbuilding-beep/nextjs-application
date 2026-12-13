@@ -128,9 +128,14 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
     return toMemberArea(saved as MemberAreaRow);
   }
 
-  async setStatus(areaId: string, status: MemberAreaStatus): Promise<void> {
-    const { error } = await supabase.from(AREAS).update({ status }).eq("id", areaId);
-    if (error) throw mapWriteError(error);
+  async setStatus(_areaId: string, status: MemberAreaStatus): Promise<void> {
+    // Pelo servidor: tirar do ar cancela as assinaturas na AbacatePay.
+    const response = await fetch("/api/member-area/status", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+    if (!response.ok) throw await readApiError(response, "Não foi possível mudar o status.");
   }
 
   async uploadCover(areaId: string, file: File): Promise<MemberArea> {

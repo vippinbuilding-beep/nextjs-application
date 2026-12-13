@@ -1,0 +1,229 @@
+import "server-only";
+
+import type { MemberSubscriptionCanceledBy } from "@vippin/core/models/member-subscription";
+import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
+import { getSubscriptionGateway } from "@vippin/supabase/factories/payment-factory";
+import { createNotification } from "@/lib/notifications/dispatch";
+import {
+  CREATOR_CLOSED_CHECKOUT_PREFIX,
+  SUBSCRIPTION_ROW_COLUMNS,
+  type SubscriptionRow,
+  areaInfo,
+  endSubscriptionMembershipAccess,
+} from "./sync-server";
+
+/**
+ * Cancelamentos pedidos na Vippin: pelo membro (botão em Minhas áreas) e pelo
+ * criador (remover membro, devolver acesso manual, tirar a área do ar). A
+ * AbacatePay cancela na hora (D13); o acesso de quem pagou é tratado por quem
+ * chama. Sempre cancela no provedor antes de gravar aqui: se a API falhar, a
+ * assinatura continua viva e cobrando, então o erro sobe.
+ */
+
+export class SubscriptionCancelError extends Error {
+  constructor(
+    message: string,
+    readonly status: number
+  ) {
+    super(message);
+  }
+}
+
+const DATE_PT: Intl.DateTimeFormatOptions = {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  timeZone: "America/Sao_Paulo",
+};
+
+/**
+ * Cancela no provedor e marca a linha `cancelada`. Devolve o fim do período
+ * gravado no momento do cancelamento (uma renovação pode ter entrado depois
+ * da leitura), ou false se outra chamada já tinha cancelado.
+ */
+async function cancelRow(
+  row: SubscriptionRow,
+  actor: MemberSubscriptionCanceledBy,
+  reason: string
+): Promise<{ periodEnd: Date | null } | false> {
+  if (!row.abacate_subscription_id) throw new Error("Assinatura sem id na AbacatePay.");
+  await getSubscriptionGateway().cancelSubscription(row.abacate_subscription_id);
+
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from("member_subscriptions")
+    .update({
+      status: "cancelada",
+      canceled_at: new Date().toISOString(),
+      canceled_by: actor,
+      cancel_reason: reason.slice(0, 500),
+    })
+    .eq("id", row.id)
+    .in("status", ["ativa", "inadimplente"])
+    .select("current_period_end");
+  if (error) throw new Error(error.message);
+  const updated = data?.[0];
+  if (!updated) return false;
+  return {
+    periodEnd: updated.current_period_end ? new Date(updated.current_period_end as string) : null,
+  };
+}
+
+/**
+ * Checkout ainda não pago: o link para de aceitar pagamento e a linha expira,
+ * marcada como encerrada pelo criador. Se o membro pagar mesmo assim (o
+ * delete falhou ou ele já estava pagando), o sync não ativa: cancela e
+ * alerta para o reembolso.
+ */
+async function expirePendingRow(
+  row: SubscriptionRow,
+  reason: string
+): Promise<SubscriptionRow | null> {
+  if (row.abacate_checkout_id) {
+    await getSubscriptionGateway()
+      .deleteSubscriptionCheckout(row.abacate_checkout_id)
+      .catch((err) => console.error("[assinatura] não apagou o checkout pendente:", err));
+  }
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from("member_subscriptions")
+    .update({ status: "expirada", cancel_reason: `${CREATOR_CLOSED_CHECKOUT_PREFIX} ${reason}`.slice(0, 500) })
+    .eq("id", row.id)
+    .eq("status", "pendente")
+    .select("id");
+  if (error) throw new Error(error.message);
+  if ((data ?? []).length > 0) return null;
+
+  // Mudou de status entre a leitura e agora (o pagamento foi confirmado):
+  // devolve a linha viva para ser cancelada como as outras.
+  const { data: current, error: reloadError } = await admin
+    .from("member_subscriptions")
+    .select(SUBSCRIPTION_ROW_COLUMNS)
+    .eq("id", row.id)
+    .maybeSingle();
+  if (reloadError) throw new Error(reloadError.message);
+  const reloaded = current as SubscriptionRow | null;
+  return reloaded && (reloaded.status === "ativa" || reloaded.status === "inadimplente")
+    ? reloaded
+    : null;
+}
+
+/**
+ * Membro cancela a própria assinatura: para de cobrar agora e o acesso segue
+ * até o fim do período pago (D13). Cancelar de novo não é erro.
+ */
+export async function cancelSubscriptionByMember(
+  subscriptionId: string,
+  userId: string
+): Promise<{ activeUntil: Date | null }> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from("member_subscriptions")
+    .select(SUBSCRIPTION_ROW_COLUMNS)
+    .eq("id", subscriptionId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  const row = data as SubscriptionRow | null;
+  if (!row || row.user_id !== userId) {
+    throw new SubscriptionCancelError("Assinatura não encontrada.", 404);
+  }
+  const periodEnd = row.current_period_end ? new Date(row.current_period_end) : null;
+  if (row.status === "cancelada") return { activeUntil: periodEnd };
+  if (row.status !== "ativa" && row.status !== "inadimplente") {
+    throw new SubscriptionCancelError("Essa assinatura não está ativa.", 409);
+  }
+
+  const canceled = await cancelRow(row, "membro", "Cancelada pelo membro na Vippin.");
+  if (!canceled) return { activeUntil: periodEnd };
+
+  // O período do momento do cancelamento, não o da leitura: uma renovação
+  // paga no meio do caminho já estendeu a linha.
+  await endSubscriptionMembershipAccess(row, canceled.periodEnd ?? periodEnd ?? new Date());
+
+  const info = await areaInfo(row.area_id);
+  await createNotification({
+    userId: row.creator_id,
+    type: "creator_subscriber_canceled",
+    title: "Um assinante cancelou",
+    body: `Alguém cancelou a assinatura de ${info.name}.`,
+    href: "/painel/membros",
+    metadata: { areaId: row.area_id, subscriptionId: row.id, cause: "member" },
+  });
+  return { activeUntil: canceled.periodEnd ?? periodEnd };
+}
+
+export type CreatorCancelCause = "member_removed" | "manual_access" | "area_unpublished";
+
+const CREATOR_CANCEL_REASONS: Record<CreatorCancelCause, string> = {
+  member_removed: "O criador removeu o membro da área.",
+  manual_access: "O criador passou o acesso para manual (sem cobrança).",
+  area_unpublished: "A área de membros saiu do ar.",
+};
+
+/**
+ * Encerra as assinaturas vivas de uma área (de um membro ou de todos):
+ * ativas/inadimplentes são canceladas na AbacatePay; checkouts pendentes
+ * deixam de aceitar pagamento. Não mexe na membership (quem chama decide).
+ * Devolve quantas assinaturas pagas foram canceladas.
+ */
+export async function cancelLiveSubscriptions(
+  scope: { areaId: string; userId?: string },
+  cause: CreatorCancelCause,
+  actor: MemberSubscriptionCanceledBy = "criador"
+): Promise<number> {
+  const admin = createSupabaseAdminClient();
+  let query = admin
+    .from("member_subscriptions")
+    .select(SUBSCRIPTION_ROW_COLUMNS)
+    .eq("area_id", scope.areaId)
+    .in("status", ["pendente", "ativa", "inadimplente"]);
+  if (scope.userId) query = query.eq("user_id", scope.userId);
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+
+  let canceledCount = 0;
+  for (const listed of (data ?? []) as SubscriptionRow[]) {
+    let row = listed;
+    if (row.status === "pendente") {
+      const activated = await expirePendingRow(row, CREATOR_CANCEL_REASONS[cause]);
+      if (!activated) continue;
+      row = activated;
+    }
+    const canceled = await cancelRow(row, actor, CREATOR_CANCEL_REASONS[cause]);
+    if (!canceled) continue;
+    canceledCount += 1;
+
+    const info = await areaInfo(row.area_id);
+    const periodEnd = row.current_period_end ? new Date(row.current_period_end) : null;
+    const body =
+      cause === "manual_access"
+        ? "O criador liberou seu acesso sem cobrança. Não haverá novas cobranças."
+        : cause === "area_unpublished"
+          ? "A área saiu do ar e a assinatura foi cancelada. Não haverá novas cobranças."
+          : "O criador encerrou sua participação na área. Não haverá novas cobranças.";
+    await createNotification({
+      userId: row.user_id,
+      type: "membership_canceled",
+      title: `Assinatura cancelada: ${info.name}`,
+      body:
+        cause === "area_unpublished" && periodEnd && periodEnd > new Date()
+          ? `${body} Se a área voltar até ${periodEnd.toLocaleDateString("pt-BR", DATE_PT)}, seu acesso volta junto.`
+          : body,
+      href: "/my-memberships",
+      metadata: { areaId: row.area_id, subscriptionId: row.id, cause },
+    });
+  }
+  return canceledCount;
+}
+
+/** Quantas assinaturas pagas estão vivas na área (para a confirmação na UI). */
+export async function countLiveSubscriptions(areaId: string): Promise<number> {
+  const admin = createSupabaseAdminClient();
+  const { count, error } = await admin
+    .from("member_subscriptions")
+    .select("id", { count: "exact", head: true })
+    .eq("area_id", areaId)
+    .in("status", ["ativa", "inadimplente"]);
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}

@@ -26,6 +26,8 @@ export function CreatorMemberAreaPanel() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
+  /** Assinantes que perdem a assinatura ao tirar do ar (null = ainda não perguntou). */
+  const [unpublishSubscribers, setUnpublishSubscribers] = useState<number | null>(null);
 
   const loadPlans = useCallback(async (areaId: string) => {
     setPlans(await memberAreaRepository.listPlans(areaId));
@@ -73,10 +75,27 @@ export function CreatorMemberAreaPanel() {
     }
     setStatusBusy(true);
     try {
+      // Tirar do ar cancela as assinaturas (D16): com assinantes, confirma antes.
+      if (isPublished && unpublishSubscribers === null) {
+        const response = await fetch("/api/member-area/status");
+        const body = (await response.json().catch(() => null)) as { liveSubscriptions?: number } | null;
+        const count = body?.liveSubscriptions ?? 0;
+        if (count > 0) {
+          setUnpublishSubscribers(count);
+          return;
+        }
+      }
       const next = isPublished ? "draft" : "active";
       await memberAreaRepository.setStatus(area.id, next);
       setArea({ ...area, status: next });
-      toast.success(next === "active" ? "Área publicada." : "Área fora do ar.");
+      setUnpublishSubscribers(null);
+      toast.success(
+        next === "active"
+          ? "Área publicada."
+          : unpublishSubscribers
+            ? "Área fora do ar. As assinaturas foram canceladas."
+            : "Área fora do ar."
+      );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Não foi possível mudar o status.");
     } finally {
@@ -146,12 +165,21 @@ export function CreatorMemberAreaPanel() {
                 </Link>
               </Button>
             )}
+            {unpublishSubscribers !== null && (
+              <Button variant="ghost" onClick={() => setUnpublishSubscribers(null)} disabled={statusBusy}>
+                Manter no ar
+              </Button>
+            )}
             <Button
-              variant={isPublished ? "outline" : "secondary"}
+              variant={unpublishSubscribers !== null ? "destructive" : isPublished ? "outline" : "secondary"}
               onClick={() => void toggleStatus()}
               disabled={statusBusy}
             >
-              {isPublished ? "Tirar do ar" : "Publicar área"}
+              {unpublishSubscribers !== null
+                ? `Tirar do ar e cancelar ${unpublishSubscribers === 1 ? "1 assinatura" : `${unpublishSubscribers} assinaturas`}`
+                : isPublished
+                  ? "Tirar do ar"
+                  : "Publicar área"}
             </Button>
           </div>
         )}
