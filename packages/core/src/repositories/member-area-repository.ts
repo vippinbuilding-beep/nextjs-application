@@ -31,7 +31,11 @@ export interface MemberAreaRepository {
   getByCreator(creatorId: string): Promise<MemberArea | null>;
   /** Cria a área do criador ou atualiza a existente. */
   save(creatorId: string, data: MemberAreaInput): Promise<MemberArea>;
-  setStatus(areaId: string, status: MemberAreaStatus): Promise<void>;
+  /**
+   * Publica ou tira do ar. `cancelPending`: a área saiu do ar, mas nem todas
+   * as assinaturas foram canceladas agora (o cron diário completa).
+   */
+  setStatus(areaId: string, status: MemberAreaStatus): Promise<{ cancelPending: boolean }>;
   /** Sobe a capa (upload presigned) e grava o caminho na área. */
   uploadCover(areaId: string, file: File): Promise<MemberArea>;
   removeCover(areaId: string): Promise<void>;

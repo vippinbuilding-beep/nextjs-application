@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { createSupabaseServerClient } from "@vippin/supabase/client/server";
+import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import {
   cancelLiveSubscriptions,
   countLiveSubscriptions,
@@ -38,9 +38,10 @@ export async function PATCH(request: NextRequest) {
   try {
     const area = await requireOwnedArea();
 
-    // Com a sessão do criador: valem as regras do banco (RLS e publicação).
-    const server = await createSupabaseServerClient();
-    const { error } = await server.from("member_areas").update({ status }).eq("id", area.id);
+    // O browser não muda o status (gatilho `member_areas_status_server_only`):
+    // só esta rota, com a service role, depois de conferir o dono.
+    const admin = createSupabaseAdminClient();
+    const { error } = await admin.from("member_areas").update({ status }).eq("id", area.id);
     if (error) return Response.json({ error: error.message }, { status: 400 });
 
     if (status === "active") return Response.json({ status, canceledSubscriptions: 0 });

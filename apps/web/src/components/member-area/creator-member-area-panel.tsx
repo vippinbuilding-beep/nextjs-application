@@ -86,16 +86,22 @@ export function CreatorMemberAreaPanel() {
         }
       }
       const next = isPublished ? "draft" : "active";
-      await memberAreaRepository.setStatus(area.id, next);
+      const { cancelPending } = await memberAreaRepository.setStatus(area.id, next);
       setArea({ ...area, status: next });
       setUnpublishSubscribers(null);
-      toast.success(
-        next === "active"
-          ? "Área publicada."
-          : unpublishSubscribers
-            ? "Área fora do ar. As assinaturas foram canceladas."
-            : "Área fora do ar."
-      );
+      if (cancelPending) {
+        toast.error(
+          "Área fora do ar. Não conseguimos cancelar todas as assinaturas agora; tentaremos de novo automaticamente."
+        );
+      } else {
+        toast.success(
+          next === "active"
+            ? "Área publicada."
+            : unpublishSubscribers
+              ? "Área fora do ar. As assinaturas foram canceladas."
+              : "Área fora do ar."
+        );
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Não foi possível mudar o status.");
     } finally {

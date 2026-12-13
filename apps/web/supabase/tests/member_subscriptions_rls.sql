@@ -1,7 +1,7 @@
 -- Testes das assinaturas da área de membros (issue #25, PR 7, entrega 07a).
 --
 -- Como rodar: cole no SQL Editor do Supabase (ou `psql` como postgres) num
--- projeto com as migrations aplicadas (até `20261225`). Tudo roda numa
+-- projeto com as migrations aplicadas (até `20261227`). Tudo roda numa
 -- transação e termina em ROLLBACK: nada fica no banco. Se alguma regra
 -- falhar, o `assert` aborta com a mensagem do caso.
 --
@@ -333,6 +333,19 @@ do $$ begin
   update public.membership_charges set transfer_status = 'sent' where abacate_payment_id = 'card_teste_1';
   assert false, 'criador: não marca o próprio repasse';
 exception when insufficient_privilege then null;
+end $$;
+do $$ begin
+  update public.member_areas set status = 'draft' where id = '00000000-0000-4000-b100-000000000001';
+  assert false, 'criador: não tira a área do ar pelo banco (só pela rota, que cancela as assinaturas)';
+exception when insufficient_privilege then null;
+end $$;
+do $$
+declare
+  changed integer;
+begin
+  update public.member_areas set name = 'Clube renomeado' where id = '00000000-0000-4000-b100-000000000001';
+  get diagnostics changed = row_count;
+  assert changed = 1, 'criador: ainda edita o nome da área';
 end $$;
 reset role;
 

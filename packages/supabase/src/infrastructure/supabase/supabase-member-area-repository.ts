@@ -128,7 +128,7 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
     return toMemberArea(saved as MemberAreaRow);
   }
 
-  async setStatus(_areaId: string, status: MemberAreaStatus): Promise<void> {
+  async setStatus(_areaId: string, status: MemberAreaStatus): Promise<{ cancelPending: boolean }> {
     // Pelo servidor: tirar do ar cancela as assinaturas na AbacatePay.
     const response = await fetch("/api/member-area/status", {
       method: "PATCH",
@@ -136,6 +136,8 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
       body: JSON.stringify({ status }),
     });
     if (!response.ok) throw await readApiError(response, "Não foi possível mudar o status.");
+    const body = (await response.json().catch(() => null)) as { cancelPending?: boolean } | null;
+    return { cancelPending: body?.cancelPending === true };
   }
 
   async uploadCover(areaId: string, file: File): Promise<MemberArea> {

@@ -318,6 +318,24 @@ export async function syncMemberSubscription(
     : null;
   const paidEvent = event?.type === "completed" || event?.type === "renewed";
 
+  // Valor diferente do contratado (troca de plano no portal ou no suporte):
+  // não estende o acesso por um preço que não é o do plano. A cobrança, se
+  // veio, é registrada (o dinheiro entrou) e a equipe confere.
+  const paidAmount = paidEvent ? event?.payment?.amountCents : undefined;
+  if (
+    provider.amountCents !== row.amount_cents ||
+    (paidAmount !== undefined && paidAmount < row.amount_cents)
+  ) {
+    const chargeRecorded = event ? await recordCharge(row, row.membership_id, event, provider) : false;
+    console.error("[assinatura] ALERTA: valor da assinatura diferente do contratado; acesso não estendido:", {
+      subscriptionId: row.id,
+      expectedCents: row.amount_cents,
+      providerCents: provider.amountCents,
+      paidCents: paidAmount,
+    });
+    return { status: row.status, activated: false, chargeRecorded };
+  }
+
   // Sem um pagamento no evento (polling, cron), assinatura em curso só muda se
   // a AbacatePay mostra um período novo: senão um inadimplente voltaria a
   // "ativa" sem ter pago.
@@ -905,7 +923,13 @@ export async function handleSubscriptionChargeEvent(
 
 /** Webhook `subscription.*`. `plan_changed` e `trial_started` não são usados no v1. */
 export async function handleSubscriptionEvent(event: SubscriptionEvent): Promise<void> {
-  if (event.type === "plan_changed" || event.type === "trial_started") {
+  if (event.type === "plan_changed") {
+    // Troca de plano não existe no v1: o sync recusa estender o acesso se o
+    // valor mudou; aqui só avisa a equipe.
+    console.error("[assinatura] ALERTA: plano trocado na AbacatePay (não suportado); conferir:", event.subscriptionId);
+    return;
+  }
+  if (event.type === "trial_started") {
     console.warn("[assinatura] evento não tratado:", event.type, event.subscriptionId);
     return;
   }

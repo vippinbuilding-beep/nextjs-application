@@ -1,5 +1,6 @@
 import "server-only";
 
+import { gracePeriodEnd } from "@vippin/core/domain/member-subscription";
 import type { MemberSubscriptionCanceledBy } from "@vippin/core/models/member-subscription";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import { getSubscriptionGateway } from "@vippin/supabase/factories/payment-factory";
@@ -137,8 +138,12 @@ export async function cancelSubscriptionByMember(
   if (!canceled) return { activeUntil: periodEnd };
 
   // O período do momento do cancelamento, não o da leitura: uma renovação
-  // paga no meio do caminho já estendeu a linha.
-  await endSubscriptionMembershipAccess(row, canceled.periodEnd ?? periodEnd ?? new Date());
+  // paga no meio do caminho já estendeu a linha. Em atraso, vale a carência
+  // que a tela prometeu (fim do período + 7 dias).
+  const paidUntil = canceled.periodEnd ?? periodEnd;
+  const accessUntil =
+    row.status === "inadimplente" && paidUntil ? gracePeriodEnd(paidUntil) : paidUntil ?? new Date();
+  await endSubscriptionMembershipAccess(row, accessUntil);
 
   const info = await areaInfo(row.area_id);
   await createNotification({
@@ -149,7 +154,7 @@ export async function cancelSubscriptionByMember(
     href: "/painel/membros",
     metadata: { areaId: row.area_id, subscriptionId: row.id, cause: "member" },
   });
-  return { activeUntil: canceled.periodEnd ?? periodEnd };
+  return { activeUntil: accessUntil };
 }
 
 export type CreatorCancelCause = "member_removed" | "manual_access" | "area_unpublished";

@@ -113,7 +113,11 @@ export function MyMembershipsList({ userId }: MyMembershipsListProps) {
               <div className="flex flex-col gap-3">{content}</div>
             )}
             {item.subscription && (
-              <SubscriptionSummary subscription={item.subscription} onChanged={() => load()} />
+              <SubscriptionSummary
+                subscription={item.subscription}
+                accessUntil={item.activeUntil}
+                onChanged={() => load()}
+              />
             )}
           </li>
         );
@@ -143,9 +147,12 @@ async function postForJson<T>(url: string, fallback: string): Promise<T> {
 /** Assinatura que mantém o acesso: valor, próximo passo, cartão e ações. */
 function SubscriptionSummary({
   subscription,
+  accessUntil,
   onChanged,
 }: {
   subscription: MyMembershipSubscription;
+  /** Até quando a membership dá acesso (inclui a carência de quem cancelou em atraso). */
+  accessUntil?: Date;
   onChanged: () => Promise<void>;
 }) {
   const [busy, setBusy] = useState<"portal" | "cancel" | null>(null);
@@ -222,7 +229,11 @@ function SubscriptionSummary({
           {graceEnd ? `; seu acesso vale até ${graceEnd}` : ""}.
         </p>
       ) : subscription.status === "cancelada" ? (
-        periodEnd && <p className="text-muted-foreground">Cancelada. Acesso até {periodEnd}.</p>
+        (accessUntil || periodEnd) && (
+          <p className="text-muted-foreground">
+            Cancelada. Acesso até {accessUntil?.toLocaleDateString("pt-BR", DATE_FORMAT) ?? periodEnd}.
+          </p>
+        )
       ) : (
         periodEnd && <p className="text-muted-foreground">Próxima cobrança em {periodEnd}.</p>
       )}
@@ -259,9 +270,10 @@ function SubscriptionSummary({
           )}
         </div>
       )}
-      {confirming && periodEnd && (
+      {confirming && (periodEnd || graceEnd) && (
         <p className="text-muted-foreground" role="status">
-          Não haverá novas cobranças. Seu acesso continua até {periodEnd}.
+          Não haverá novas cobranças. Seu acesso continua até{" "}
+          {subscription.status === "inadimplente" && graceEnd ? graceEnd : periodEnd}.
         </p>
       )}
       {canManagePayment && !confirming && (
