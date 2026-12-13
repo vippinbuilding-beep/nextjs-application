@@ -19,6 +19,7 @@ import {
   markMembershipChargesSent,
   summarizeAwaitingRelease,
 } from "@/lib/payments/membership-payouts";
+import { withCreatorPayoutLock } from "@/lib/payments/payout-lock";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import { getOrderRepository, getPaymentGateway } from "@vippin/supabase/factories/payment-factory";
 
@@ -153,6 +154,11 @@ export async function getCreatorPayoutBalance(
 export async function withdrawCreatorPayout(
   creatorId: string
 ): Promise<CreatorWithdrawResult> {
+  const result = await withCreatorPayoutLock(creatorId, () => withdrawLocked(creatorId));
+  return result ?? { ok: false, error: "Já existe um saque em andamento. Aguarde alguns instantes." };
+}
+
+async function withdrawLocked(creatorId: string): Promise<CreatorWithdrawResult> {
   const admin = createSupabaseAdminClient();
   const orderRepo = getOrderRepository();
   const askMeRepo = new SupabaseAskMeQuestionRepository(admin);

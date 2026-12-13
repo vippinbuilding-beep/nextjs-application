@@ -363,7 +363,22 @@ export async function changeAreaMemberPlan(
   planId: string
 ): Promise<void> {
   const admin = createSupabaseAdminClient();
-  await requireMembershipOfArea(admin, area.id, membershipId);
+  const membership = await requireMembershipOfArea(admin, area.id, membershipId);
+  // Quem assina fica no plano que paga: a renovação regrava o plano da
+  // assinatura, e o valor cobrado não mudaria. Trocar de plano = assinar
+  // de novo (não há troca de plano no v1).
+  if (
+    membership.source === "subscription" &&
+    isMembershipActive({
+      status: membership.status as MembershipStatus,
+      activeUntil: membership.active_until ? new Date(membership.active_until) : undefined,
+    })
+  ) {
+    throw new MemberAreaApiError(
+      "O plano de quem assina segue a assinatura. Para mudar, a pessoa cancela e assina o outro plano.",
+      409
+    );
+  }
   await requirePlanOfArea(admin, area.id, planId);
 
   const { error } = await admin

@@ -16,6 +16,7 @@ import {
   markMembershipChargesFailed,
   markMembershipChargesSent,
 } from "@/lib/payments/membership-payouts";
+import { withCreatorPayoutLock } from "@/lib/payments/payout-lock";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import { getOrderRepository, getPaymentGateway } from "@vippin/supabase/factories/payment-factory";
 
@@ -92,88 +93,119 @@ export async function runRetryFailedPayments(): Promise<RetryFailedPaymentsSumma
   const batches = groupFailedByCreator(failedOrders, failedAskMeRepasses, failedCharges);
 
   for (const batch of batches.values()) {
-    if (batch.netCents <= 0) continue;
+    // Um saque por criador por vez: o saque manual e esta nova tentativa não
+    // podem mandar o mesmo saldo duas vezes. Dentro da reserva, confere que o
+    // lote continua falho (um saque manual pode ter acabado de enviá-lo).
+    await withCreatorPayoutLock(batch.creatorId, async () => {
+      if (!(await batchStillFailed(admin, batch))) return;
+      if (batch.netCents <= 0) return;
 
-    summary.creatorRepassesRetried += 1;
-    const withdrawNetCents = creatorWithdrawNetCents(batch.netCents);
+      summary.creatorRepassesRetried += 1;
+      const withdrawNetCents = creatorWithdrawNetCents(batch.netCents);
 
-    if (withdrawNetCents < 100) continue;
+      if (withdrawNetCents < 100) return;
 
-    const { data: profile, error: profileError } = await admin
-      .from("profiles")
-      .select("pix_key, pix_key_type")
-      .eq("id", batch.creatorId)
-      .maybeSingle();
+      const { data: profile, error: profileError } = await admin
+        .from("profiles")
+        .select("pix_key, pix_key_type")
+        .eq("id", batch.creatorId)
+        .maybeSingle();
 
-    if (profileError || !profile?.pix_key || !profile.pix_key_type) {
-      const message = "Criador sem chave PIX cadastrada.";
-      await markCreatorBatchFailed(admin, batch, message);
-      await notifyCreatorWithdrawFailed({
-        creatorId: batch.creatorId,
-        netCents: withdrawNetCents,
-        orderCount: batch.orderIds.length,
-        askMeCount: batch.askMeQuestionIds.length,
-        membershipCount: batch.membershipChargeIds.length,
-        error: message,
-      });
-      continue;
-    }
-
-    try {
-      const transfer = await gateway.sendPix({
-        amountCents: pixSendGrossCents(withdrawNetCents),
-        externalId: `retry-${batch.creatorId}-${randomUUID()}`,
-        description: "Repasse Vippin (retry)",
-        pixKey: profile.pix_key,
-        pixKeyType: profile.pix_key_type.toUpperCase() as PixKeyType,
-      });
-
-      await markCreatorBatchSent(admin, batch, transfer.id);
-      summary.creatorRepassesSucceeded += 1;
-
-      const kinds = [batch.orderIds, batch.askMeQuestionIds, batch.membershipChargeIds].filter(
-        (ids) => ids.length > 0
-      ).length;
-      if (kinds > 1 || batch.membershipChargeIds.length > 0) {
-        await notifyCreatorWithdrawSent({
+      if (profileError || !profile?.pix_key || !profile.pix_key_type) {
+        const message = "Criador sem chave PIX cadastrada.";
+        await markCreatorBatchFailed(admin, batch, message);
+        await notifyCreatorWithdrawFailed({
           creatorId: batch.creatorId,
           netCents: withdrawNetCents,
           orderCount: batch.orderIds.length,
           askMeCount: batch.askMeQuestionIds.length,
           membershipCount: batch.membershipChargeIds.length,
+          error: message,
         });
-      } else if (batch.orderIds.length > 0) {
-        await notifyPixTransferSent({
-          creatorId: batch.creatorId,
-          kind: "order",
-          entityId: batch.orderIds[0],
-          amountCents: withdrawNetCents,
-          label: `${batch.orderIds.length} venda(s)`,
+        return;
+      }
+
+      try {
+        const transfer = await gateway.sendPix({
+          amountCents: pixSendGrossCents(withdrawNetCents),
+          externalId: `retry-${batch.creatorId}-${randomUUID()}`,
+          description: "Repasse Vippin (retry)",
+          pixKey: profile.pix_key,
+          pixKeyType: profile.pix_key_type.toUpperCase() as PixKeyType,
         });
-      } else {
-        await notifyPixTransferSent({
+
+        await markCreatorBatchSent(admin, batch, transfer.id);
+        summary.creatorRepassesSucceeded += 1;
+
+        const kinds = [batch.orderIds, batch.askMeQuestionIds, batch.membershipChargeIds].filter(
+          (ids) => ids.length > 0
+        ).length;
+        if (kinds > 1 || batch.membershipChargeIds.length > 0) {
+          await notifyCreatorWithdrawSent({
+            creatorId: batch.creatorId,
+            netCents: withdrawNetCents,
+            orderCount: batch.orderIds.length,
+            askMeCount: batch.askMeQuestionIds.length,
+            membershipCount: batch.membershipChargeIds.length,
+          });
+        } else if (batch.orderIds.length > 0) {
+          await notifyPixTransferSent({
+            creatorId: batch.creatorId,
+            kind: "order",
+            entityId: batch.orderIds[0],
+            amountCents: withdrawNetCents,
+            label: `${batch.orderIds.length} venda(s)`,
+          });
+        } else {
+          await notifyPixTransferSent({
+            creatorId: batch.creatorId,
+            kind: "ask_me",
+            entityId: batch.askMeQuestionIds[0],
+            amountCents: withdrawNetCents,
+            label: `${batch.askMeQuestionIds.length} Me pergunte`,
+          });
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Falha no repasse PIX.";
+        await markCreatorBatchFailed(admin, batch, message);
+        await notifyCreatorWithdrawFailed({
           creatorId: batch.creatorId,
-          kind: "ask_me",
-          entityId: batch.askMeQuestionIds[0],
-          amountCents: withdrawNetCents,
-          label: `${batch.askMeQuestionIds.length} Me pergunte`,
+          netCents: withdrawNetCents,
+          orderCount: batch.orderIds.length,
+          askMeCount: batch.askMeQuestionIds.length,
+          membershipCount: batch.membershipChargeIds.length,
+          error: message,
         });
       }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Falha no repasse PIX.";
-      await markCreatorBatchFailed(admin, batch, message);
-      await notifyCreatorWithdrawFailed({
-        creatorId: batch.creatorId,
-        netCents: withdrawNetCents,
-        orderCount: batch.orderIds.length,
-        askMeCount: batch.askMeQuestionIds.length,
-        membershipCount: batch.membershipChargeIds.length,
-        error: message,
-      });
-    }
+    });
   }
 
   return summary;
+}
+
+/** Todos os itens do lote ainda estão com o repasse falho (nada foi enviado no meio). */
+async function batchStillFailed(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  batch: CreatorFailedBatch
+): Promise<boolean> {
+  const checks: [string, string[]][] = [
+    ["orders", batch.orderIds],
+    ["ask_me_questions", batch.askMeQuestionIds],
+    ["membership_charges", batch.membershipChargeIds],
+  ];
+  for (const [table, ids] of checks) {
+    if (ids.length === 0) continue;
+    let query = admin
+      .from(table)
+      .select("id", { count: "exact", head: true })
+      .in("id", ids)
+      .eq("transfer_status", "failed");
+    if (table === "membership_charges") query = query.eq("status", "paid");
+    const { count, error } = await query;
+    if (error) throw new Error(error.message);
+    if ((count ?? 0) !== ids.length) return false;
+  }
+  return true;
 }
 
 function groupFailedByCreator(

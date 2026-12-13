@@ -366,6 +366,11 @@ function MemberRow({
 
       {isActive ? (
         <div className="flex items-center gap-2">
+          {member.source === "subscription" ? (
+            <p className="text-muted-foreground w-44 truncate text-sm" title="O plano segue a assinatura">
+              {member.planName} (assinatura)
+            </p>
+          ) : (
           <Select
             value={planInList ? member.planId : undefined}
             onValueChange={(value) => void handlePlanChange(value)}
@@ -382,6 +387,7 @@ function MemberRow({
               ))}
             </SelectContent>
           </Select>
+          )}
           <Button
             type="button"
             size="sm"
