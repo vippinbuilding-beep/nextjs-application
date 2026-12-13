@@ -211,10 +211,24 @@ export async function cancelLiveSubscriptions(
 
   // Retém antes de cancelar: mesmo que algo falhe depois, o repasse do que
   // foi pago e não vai ser usado já não sai no próximo saque.
-  await holdChargesAfterCreatorCut(scope, cause);
+  const { heldIds, relabeledIds } = await holdChargesAfterCreatorCut(scope, cause);
+  try {
+    return await cancelEach((data ?? []) as SubscriptionRow[], cause, actor);
+  } catch (error) {
+    // Remover falhou (a AbacatePay não cancelou): o membro segue com acesso e
+    // pagando. Tirar do ar não volta: a área já saiu e o cron completa.
+    if (cause === "member_removed") await undoMemberRemovalHolds(scope.areaId, heldIds, relabeledIds);
+    throw error;
+  }
+}
 
+async function cancelEach(
+  rows: SubscriptionRow[],
+  cause: CreatorCancelCause,
+  actor: MemberSubscriptionCanceledBy
+): Promise<number> {
   let canceledCount = 0;
-  for (const listed of (data ?? []) as SubscriptionRow[]) {
+  for (const listed of rows) {
     let row = listed;
     if (row.status === "pendente") {
       const activated = await expirePendingRow(row, CREATOR_CANCEL_REASONS[cause]);
@@ -249,6 +263,14 @@ export async function cancelLiveSubscriptions(
 }
 
 /**
+ * Cobrança de período ainda em curso. Sem a data de fim (a AbacatePay não
+ * mandou o período), conta como em curso: retém e libera pela mesma regra.
+ */
+function inPeriodFilter(): string {
+  return `period_end.is.null,period_end.gt.${new Date().toISOString()}`;
+}
+
+/**
  * O criador cortou um acesso já pago (removeu o membro ou tirou a área do
  * ar): as cobranças com período ainda em curso e ainda não repassadas ficam
  * retidas (`held`), para o criador não sacar no D+30 o que o membro pagou e
@@ -258,8 +280,8 @@ export async function cancelLiveSubscriptions(
 async function holdChargesAfterCreatorCut(
   scope: { areaId: string; userId?: string },
   cause: CreatorCancelCause
-): Promise<void> {
-  if (cause === "manual_access") return;
+): Promise<{ heldIds: string[]; relabeledIds: string[] }> {
+  if (cause === "manual_access") return { heldIds: [], relabeledIds: [] };
   const admin = createSupabaseAdminClient();
   let query = admin
     .from("membership_charges")
@@ -267,47 +289,89 @@ async function holdChargesAfterCreatorCut(
     .eq("area_id", scope.areaId)
     .eq("status", "paid")
     .in("transfer_status", ["pending", "failed"])
-    .or(`period_end.is.null,period_end.gt.${new Date().toISOString()}`);
+    .or(inPeriodFilter());
   if (scope.userId) query = query.eq("user_id", scope.userId);
   const { data, error } = await query.select("id, user_id, creator_net_cents");
   if (error) throw new Error(error.message);
+  const heldIds = (data ?? []).map((row) => row.id as string);
+  let relabeledIds: string[] = [];
 
-  // Repasse do período já pago ao criador (ex.: o ano inteiro de um plano
-  // anual, liberado no D+30): não dá para reter; a equipe cobra do criador.
-  let sentQuery = admin
-    .from("membership_charges")
-    .select("id, user_id, creator_net_cents, period_end, abacate_transfer_id")
-    .eq("area_id", scope.areaId)
-    .eq("status", "paid")
-    .eq("transfer_status", "sent")
-    .gt("period_end", new Date().toISOString());
-  if (scope.userId) sentQuery = sentQuery.eq("user_id", scope.userId);
-  const { data: alreadySent, error: sentError } = await sentQuery;
-  if (sentError) throw new Error(sentError.message);
-  if ((alreadySent ?? []).length > 0) {
-    console.error(
-      "[repasse] ALERTA: criador cortou acesso de período já repassado; reembolsar o membro e cobrar do criador:",
-      { areaId: scope.areaId, cause, charges: alreadySent }
-    );
-  }
-
-  // Removido com a área fora do ar: a retenção dele deixa de ser "área fora
-  // do ar" (que a republicação libera) e passa a "membro removido".
-  if (cause === "member_removed" && scope.userId) {
-    const { error: reasonError } = await admin
+  try {
+    // Repasse do período já pago ao criador (ex.: o ano inteiro de um plano
+    // anual, liberado no D+30): não dá para reter; a equipe cobra do criador.
+    let sentQuery = admin
       .from("membership_charges")
-      .update({ hold_reason: "member_removed" })
+      .select("id, user_id, creator_net_cents, period_end, abacate_transfer_id")
       .eq("area_id", scope.areaId)
-      .eq("user_id", scope.userId)
-      .eq("transfer_status", "held")
-      .eq("hold_reason", "area_unpublished");
-    if (reasonError) throw new Error(reasonError.message);
+      .eq("status", "paid")
+      .eq("transfer_status", "sent")
+      .gt("period_end", new Date().toISOString());
+    if (scope.userId) sentQuery = sentQuery.eq("user_id", scope.userId);
+    const { data: alreadySent, error: sentError } = await sentQuery;
+    if (sentError) throw new Error(sentError.message);
+    if ((alreadySent ?? []).length > 0) {
+      console.error(
+        "[repasse] ALERTA: criador cortou acesso de período já repassado; reembolsar o membro e cobrar do criador:",
+        { areaId: scope.areaId, cause, charges: alreadySent }
+      );
+    }
+
+    // Removido com a área fora do ar: a retenção dele deixa de ser "área fora
+    // do ar" (que a republicação libera) e passa a "membro removido".
+    if (cause === "member_removed" && scope.userId) {
+      const { data: relabeled, error: reasonError } = await admin
+        .from("membership_charges")
+        .update({ hold_reason: "member_removed" })
+        .eq("area_id", scope.areaId)
+        .eq("user_id", scope.userId)
+        .eq("transfer_status", "held")
+        .eq("hold_reason", "area_unpublished")
+        .select("id");
+      if (reasonError) throw new Error(reasonError.message);
+      relabeledIds = (relabeled ?? []).map((row) => row.id as string);
+    }
+  } catch (error) {
+    // Falhou depois de reter: nada foi cancelado, então desfaz o que reteve.
+    if (cause === "member_removed") await undoMemberRemovalHolds(scope.areaId, heldIds, relabeledIds);
+    throw error;
   }
   if ((data ?? []).length > 0) {
     console.error(
       "[repasse] ALERTA: criador cortou acesso já pago; repasse retido até a equipe decidir (reembolso proporcional ou liberar):",
       { areaId: scope.areaId, cause, charges: data }
     );
+  }
+  return { heldIds, relabeledIds };
+}
+
+/**
+ * A remoção do membro não aconteceu: o repasse retido volta a ser pagável e
+ * as retenções remarcadas voltam a "área fora do ar". Se a área estiver fora
+ * do ar agora, o que foi retido fica retido por esse motivo (sem acesso,
+ * nada sai até ela voltar).
+ */
+async function undoMemberRemovalHolds(areaId: string, heldIds: string[], relabeledIds: string[]): Promise<void> {
+  const admin = createSupabaseAdminClient();
+  const { data: area } = await admin.from("member_areas").select("status").eq("id", areaId).maybeSingle();
+  const areaOffline = area?.status !== "active";
+  if (heldIds.length > 0) {
+    const { error } = await admin
+      .from("membership_charges")
+      .update(areaOffline ? { hold_reason: "area_unpublished" } : { transfer_status: "pending", hold_reason: null })
+      .in("id", heldIds)
+      .eq("transfer_status", "held")
+      .eq("hold_reason", "member_removed")
+      .is("abacate_transfer_id", null);
+    if (error) console.error("[repasse] não desfez a retenção da remoção que falhou:", error.message);
+  }
+  if (relabeledIds.length > 0) {
+    const { error } = await admin
+      .from("membership_charges")
+      .update({ hold_reason: "area_unpublished" })
+      .in("id", relabeledIds)
+      .eq("transfer_status", "held")
+      .eq("hold_reason", "member_removed");
+    if (error) console.error("[repasse] não devolveu o motivo da retenção:", error.message);
   }
 }
 
@@ -326,9 +390,12 @@ export async function releaseChargesHeldForUnpublish(areaId: string): Promise<nu
     .eq("status", "paid")
     .eq("transfer_status", "held")
     .eq("hold_reason", "area_unpublished")
-    // Só o período que ainda está correndo: o que acabou com a área fora do
-    // ar não foi entregue e segue retido para a equipe decidir.
-    .gt("period_end", new Date().toISOString())
+    // Já repassada no meio de um saque (a retenção chegou com o Pix saindo):
+    // liberar pagaria de novo.
+    .is("abacate_transfer_id", null)
+    // Só o período que ainda está correndo (mesma regra da retenção): o que
+    // acabou com a área fora do ar não foi entregue e segue retido.
+    .or(inPeriodFilter())
     .select("id");
   if (error) throw new Error(error.message);
   return (data ?? []).length;

@@ -38,6 +38,8 @@ export async function listPayableMembershipCharges(
     .in("transfer_status", ["pending", "failed"])
     .in("dispute_status", PAYABLE_DISPUTE_STATUSES)
     .lte("funds_available_at", now.toISOString())
+    // Já tem Pix registrado (pago num saque enquanto estava retida): nunca de novo.
+    .is("abacate_transfer_id", null)
     .order("paid_at", { ascending: true });
   if (error) throw new Error(error.message);
   return (data ?? []).map(toPayout);
@@ -83,6 +85,7 @@ export async function listFailedMembershipChargePayouts(
     .eq("status", "paid")
     .eq("transfer_status", "failed")
     .in("dispute_status", PAYABLE_DISPUTE_STATUSES)
+    .is("abacate_transfer_id", null)
     .lte("funds_available_at", new Date().toISOString())
     .lt("updated_at", cutoff)
     .order("updated_at", { ascending: true })
@@ -113,8 +116,26 @@ export async function markMembershipChargesSent(
   const updated = new Set((data ?? []).map((row) => row.id as string));
   const missed = ids.filter((id) => !updated.has(id));
   if (missed.length > 0) {
+    // Retida, estornada ou contestada no meio do saque: o dinheiro saiu
+    // mesmo assim. Grava a transferência nela, para nenhuma liberação
+    // (republicar a área, liberação à mão) pagar de novo.
+    const { error: stampError } = await admin
+      .from("membership_charges")
+      .update({ abacate_transfer_id: transferId })
+      .in("id", missed)
+      .is("abacate_transfer_id", null);
+    if (stampError) console.error("[repasse] não gravou a transferência nas cobranças retidas:", stampError.message);
+    // Voltou a pendente entre as duas escritas (a retenção foi desfeita ou
+    // liberada no meio): agora fica como repassada.
+    const { error: resendError } = await admin
+      .from("membership_charges")
+      .update({ transfer_status: "sent", transfer_error: null })
+      .in("id", missed)
+      .eq("abacate_transfer_id", transferId)
+      .in("transfer_status", ["pending", "failed"]);
+    if (resendError) console.error("[repasse] não marcou como repassada a cobrança que voltou a pendente:", resendError.message);
     console.error(
-      "[repasse] ALERTA: cobrança estornada/contestada durante o saque, repassada mesmo assim; cobrar do criador:",
+      "[repasse] ALERTA: cobrança retida/estornada/contestada durante o saque, repassada mesmo assim; não liberar de novo, cobrar do criador se for o caso:",
       { chargeIds: missed, transferId }
     );
   }

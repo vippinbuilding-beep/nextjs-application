@@ -342,6 +342,103 @@ test("republicar não libera período já encerrado nem membro removido com a á
   assert.deepEqual(r.data, { transfer_status: "held", hold_reason: "member_removed" });
 });
 
+test("saque e tirar do ar ao mesmo tempo: a cobrança paga no meio não é liberada de novo ao republicar", async () => {
+  // Revisão de segurança: a retenção chegava com o Pix saindo; republicar
+  // soltava a cobrança e o próximo saque pagava de novo.
+  const { releaseChargesHeldForUnpublish } = await import("@/lib/member-subscriptions/cancel-server");
+  const now = Date.now();
+  const c = await charge({ period_start: new Date(now - 5 * DAY).toISOString(), period_end: new Date(now + 300 * DAY).toISOString() });
+  pix.onSend = async () => {
+    await admin.from("membership_charges").update({ transfer_status: "held", hold_reason: "area_unpublished" }).eq("id", c.id);
+  };
+  const r = await withdrawCreatorPayout(CREATOR);
+  assert.equal(r.ok, true, r.error);
+  const during = await get(c.id);
+  assert.equal(during.transfer_status, "held");
+  assert.match(during.abacate_transfer_id!, /^tran_fake_/, "transferência gravada na retida");
+  await releaseChargesHeldForUnpublish(AREA);
+  assert.equal((await get(c.id)).transfer_status, "held", "republicar não libera o que já foi pago");
+  const sentBefore = pix.sent.length;
+  const again = await withdrawCreatorPayout(CREATOR);
+  assert.equal(pix.sent.length, sentBefore, "nenhum Pix novo");
+  void again;
+});
+
+test("remover membro falha na AbacatePay: retenção desfeita (membro segue pagando e com acesso)", async () => {
+  // Revisão: a retenção ficava para sempre quando o cancelamento falhava.
+  const { cancelLiveSubscriptions } = await import("@/lib/member-subscriptions/cancel-server");
+  const now = Date.now();
+  const c = await charge({ period_start: new Date(now - 5 * DAY).toISOString(), period_end: new Date(now + 300 * DAY).toISOString() });
+  await admin.from("member_subscriptions").update({ status: "ativa", canceled_at: null, canceled_by: null, abacate_subscription_id: SUBS, current_period_end: new Date(now + 300 * DAY).toISOString() }).eq("id", ROW);
+  fake.subscription = { id: SUBS, status: "active", method: "card", amountCents: 1990, currentPeriodEnd: "2027-12-30" };
+  fake.cancelFails = true;
+  try {
+    await assert.rejects(() => cancelLiveSubscriptions({ areaId: AREA, userId: U }, "member_removed"), /AbacatePay fora/);
+  } finally {
+    fake.cancelFails = false;
+  }
+  const after = await get(c.id);
+  assert.equal(after.transfer_status, "pending", "repasse volta a ser pagável");
+  await admin.from("member_subscriptions").update({ status: "expirada", abacate_subscription_id: null }).eq("id", ROW);
+});
+
+test("cobrança sem fim de período: retida ao tirar do ar e liberada ao republicar (mesma regra)", async () => {
+  const { cancelLiveSubscriptions, releaseChargesHeldForUnpublish } = await import("@/lib/member-subscriptions/cancel-server");
+  const c = await charge({ period_start: null, period_end: null });
+  await cancelLiveSubscriptions({ areaId: AREA }, "area_unpublished");
+  assert.equal((await get(c.id)).transfer_status, "held");
+  await releaseChargesHeldForUnpublish(AREA);
+  assert.equal((await get(c.id)).transfer_status, "pending");
+});
+
+test("cobrança com Pix registrado nunca entra no saque de novo, mesmo pendente", async () => {
+  // Revisão: entre marcar e gravar o Pix, a cobrança podia voltar a pendente
+  // (retenção desfeita) com a transferência gravada; o próximo saque pagava de novo.
+  const c = await charge({ abacate_transfer_id: "tran_ja_pago" });
+  const b = await getCreatorPayoutBalance(CREATOR);
+  const sentBefore = pix.sent.length;
+  const r = await withdrawCreatorPayout(CREATOR);
+  assert.equal(pix.sent.length - sentBefore, r.ok ? 1 : 0);
+  assert.equal((await get(c.id)).transfer_status, "pending", "não foi incluída no saque");
+  void b;
+});
+
+test("remoção que falha devolve as retenções já existentes ao motivo original", async () => {
+  const { cancelLiveSubscriptions } = await import("@/lib/member-subscriptions/cancel-server");
+  const now = Date.now();
+  const c = await charge({ period_start: new Date(now - 5 * DAY).toISOString(), period_end: new Date(now + 300 * DAY).toISOString(), transfer_status: "held", hold_reason: "area_unpublished" });
+  await admin.from("member_subscriptions").update({ status: "ativa", canceled_at: null, canceled_by: null, abacate_subscription_id: SUBS, current_period_end: new Date(now + 300 * DAY).toISOString() }).eq("id", ROW);
+  fake.subscription = { id: SUBS, status: "active", method: "card", amountCents: 1990, currentPeriodEnd: "2027-12-30" };
+  fake.cancelFails = true;
+  try {
+    await assert.rejects(() => cancelLiveSubscriptions({ areaId: AREA, userId: U }, "member_removed"), /AbacatePay fora/);
+  } finally {
+    fake.cancelFails = false;
+  }
+  const { data } = await admin.from("membership_charges").select("transfer_status, hold_reason").eq("id", c.id).single();
+  assert.deepEqual(data, { transfer_status: "held", hold_reason: "area_unpublished" });
+  await admin.from("member_subscriptions").update({ status: "expirada", abacate_subscription_id: null }).eq("id", ROW);
+});
+
+test("remoção que falha com a área fora do ar: retenção fica como área fora do ar (nada sai sem acesso)", async () => {
+  const { cancelLiveSubscriptions } = await import("@/lib/member-subscriptions/cancel-server");
+  const now = Date.now();
+  const c = await charge({ period_start: new Date(now - 5 * DAY).toISOString(), period_end: new Date(now + 300 * DAY).toISOString() });
+  await admin.from("member_subscriptions").update({ status: "ativa", canceled_at: null, canceled_by: null, abacate_subscription_id: SUBS, current_period_end: new Date(now + 300 * DAY).toISOString() }).eq("id", ROW);
+  fake.subscription = { id: SUBS, status: "active", method: "card", amountCents: 1990, currentPeriodEnd: "2027-12-30" };
+  await admin.from("member_areas").update({ status: "draft" }).eq("id", AREA);
+  fake.cancelFails = true;
+  try {
+    await assert.rejects(() => cancelLiveSubscriptions({ areaId: AREA, userId: U }, "member_removed"), /AbacatePay fora/);
+  } finally {
+    fake.cancelFails = false;
+    await admin.from("member_areas").update({ status: "active" }).eq("id", AREA);
+  }
+  const { data } = await admin.from("membership_charges").select("transfer_status, hold_reason").eq("id", c.id).single();
+  assert.deepEqual(data, { transfer_status: "held", hold_reason: "area_unpublished" });
+  await admin.from("member_subscriptions").update({ status: "expirada", abacate_subscription_id: null }).eq("id", ROW);
+});
+
 test("renovação processada depois do corte pelo criador: repasse retido", async () => {
   await rowCancelledWithMembership();
   await admin.from("member_subscriptions").update({ canceled_by: "criador", current_period_end: new Date(Date.now() + 2 * DAY).toISOString() }).eq("id", ROW);
