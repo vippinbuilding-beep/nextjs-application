@@ -1,7 +1,7 @@
 -- Testes das assinaturas da área de membros (issue #25, PR 7, entrega 07a).
 --
 -- Como rodar: cole no SQL Editor do Supabase (ou `psql` como postgres) num
--- projeto com as migrations aplicadas (até `20261221`). Tudo roda numa
+-- projeto com as migrations aplicadas (até `20261223`). Tudo roda numa
 -- transação e termina em ROLLBACK: nada fica no banco. Se alguma regra
 -- falhar, o `assert` aborta com a mensagem do caso.
 --
@@ -174,6 +174,11 @@ begin
     assert false, 'refunded sem refunded_at deveria falhar';
   exception when check_violation then null;
   end;
+  begin
+    update public.membership_charges set transfer_status = 'sent' where abacate_payment_id = 'card_teste_1';
+    assert false, 'sent sem transferência deveria falhar';
+  exception when check_violation then null;
+  end;
 
   -- Notificações novas.
   -- Assinatura sempre com prazo; inadimplente só por assinatura.
@@ -231,6 +236,7 @@ begin
   assert private.has_membership_access('00000000-0000-4000-b100-000000000001'), 'assinante: acesso à área';
   assert (select count(*) from public.member_subscriptions) = 1, 'assinante: vê só a própria assinatura';
   assert (select count(*) from public.membership_charges) = 1, 'assinante: vê a própria cobrança';
+  assert (select amount_cents from public.membership_charges) = 1990, 'assinante: lê as colunas liberadas da cobrança';
   assert (select annual_price_cents from public.member_plans where id = '00000000-0000-4000-c100-00000000000a') = 19900,
     'assinante: vê o preço anual do plano';
   assert (select amount_cents from public.member_subscriptions) = 1990, 'assinante: lê as colunas liberadas';
@@ -249,6 +255,16 @@ end $$;
 do $$ begin
   perform abacate_customer_id from public.member_subscriptions;
   assert false, 'assinante: não lê o cliente da AbacatePay';
+exception when insufficient_privilege then null;
+end $$;
+do $$ begin
+  perform transfer_error from public.membership_charges;
+  assert false, 'assinante: não lê o repasse do criador (erro)';
+exception when insufficient_privilege then null;
+end $$;
+do $$ begin
+  perform abacate_transfer_id from public.membership_charges;
+  assert false, 'assinante: não lê o repasse do criador (transferência)';
 exception when insufficient_privilege then null;
 end $$;
 do $$ begin
