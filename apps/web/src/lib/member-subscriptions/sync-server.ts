@@ -363,14 +363,60 @@ async function recomputeAccessAfterReversal(row: SubscriptionRow): Promise<void>
   const admin = createSupabaseAdminClient();
   const { data: others, error } = await admin
     .from("member_subscriptions")
-    .select("id, status, canceled_by, current_period_end, carried_over_seconds")
+    .select("id, status, canceled_by, current_period_end, carried_over_seconds, created_at")
     .eq("area_id", row.area_id)
     .eq("user_id", row.user_id)
     .neq("id", row.id)
     .in("status", ["ativa", "inadimplente", "cancelada"]);
   if (error) throw new Error(error.message);
 
-  const carried = (others ?? []).filter((other) => ((other.carried_over_seconds as number) ?? 0) > 0);
+  // O criador removeu o membro em algum momento: nada assinado antes disso
+  // volta a valer (senão assinar barato e pedir o reembolso recuperaria o
+  // acesso cortado).
+  const { data: cut, error: cutError } = await admin
+    .from("memberships")
+    .select("access_cut_at")
+    .eq("area_id", row.area_id)
+    .eq("user_id", row.user_id)
+    .maybeSingle();
+  if (cutError) throw new Error(cutError.message);
+  const cutAt = cut?.access_cut_at ? new Date(cut.access_cut_at as string).getTime() : null;
+
+  // Os dias trazidos saem só das assinaturas que nasceram durante o período
+  // pago da reembolsada (vieram dela); os de outras origens continuam.
+  const { data: reversed, error: reversedError } = await admin
+    .from("member_subscriptions")
+    .select("created_at, current_period_end, carried_over_seconds")
+    .eq("id", row.id)
+    .single();
+  if (reversedError) throw new Error(reversedError.message);
+  const reversedStart = new Date(reversed.created_at as string).getTime();
+  const reversedEnd = reversed.current_period_end
+    ? withCarryOver(
+        { carried_over_seconds: (reversed.carried_over_seconds as number) ?? 0 },
+        new Date(reversed.current_period_end as string)
+      ).getTime()
+    : reversedStart;
+  // Em cadeia (A → B → C): cada assinatura que perde os dias estende a
+  // janela até o fim do período dela, porque os dias de A seguiram adiante.
+  const carried: NonNullable<typeof others> = [];
+  let windowEnd = reversedEnd;
+  const byCreation = [...(others ?? [])].sort(
+    (a, b) => new Date(a.created_at as string).getTime() - new Date(b.created_at as string).getTime()
+  );
+  for (const other of byCreation) {
+    const createdAt = new Date(other.created_at as string).getTime();
+    const carry = (other.carried_over_seconds as number) ?? 0;
+    if (carry <= 0 || createdAt <= reversedStart || createdAt >= windowEnd) continue;
+    if (other.current_period_end) {
+      windowEnd = Math.max(
+        windowEnd,
+        withCarryOver({ carried_over_seconds: carry }, new Date(other.current_period_end as string)).getTime()
+      );
+    }
+    carried.push(other);
+  }
+  for (const other of carried) other.carried_over_seconds = 0;
   if (carried.length > 0) {
     const { error: zeroError } = await admin
       .from("member_subscriptions")
@@ -386,6 +432,7 @@ async function recomputeAccessAfterReversal(row: SubscriptionRow): Promise<void>
   let best: { until: Date; status: string } | null = null;
   for (const other of others ?? []) {
     if (!other.current_period_end) continue;
+    if (cutAt !== null && new Date(other.created_at as string).getTime() <= cutAt) continue;
     // Viva: a AbacatePay cobra por ela (a cobrança pode ainda não ter sido
     // registrada, se o webhook atrasou). Cancelada: só se a última cobrança
     // continua paga (não foi reembolsada nem contestada).
@@ -404,7 +451,10 @@ async function recomputeAccessAfterReversal(row: SubscriptionRow): Promise<void>
       if (chargeError) throw new Error(chargeError.message);
       if (!lastCharge || lastCharge.status !== "paid") continue;
     }
-    const paidEnd = new Date(other.current_period_end as string);
+    const paidEnd = withCarryOver(
+      { carried_over_seconds: (other.carried_over_seconds as number) ?? 0 },
+      new Date(other.current_period_end as string)
+    );
     const until = other.status === "inadimplente" ? gracePeriodEnd(paidEnd) : paidEnd;
     if (!best || until > best.until) best = { until, status: other.status as string };
   }
@@ -590,7 +640,7 @@ export async function syncMemberSubscription(
         userId: row.user_id,
         type: "membership_renewed",
         title: `Assinatura renovada: ${info.name}`,
-        body: `Seu acesso vai até ${activeUntil.toLocaleDateString("pt-BR", DATE_PT)}.`,
+        body: `Seu acesso vai até ${withCarryOver({ carried_over_seconds: carriedOverSeconds }, activeUntil).toLocaleDateString("pt-BR", DATE_PT)}.`,
         href,
         metadata: { areaId: row.area_id, subscriptionId: row.id },
       });

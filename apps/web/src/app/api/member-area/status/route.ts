@@ -85,7 +85,12 @@ export async function PATCH(request: NextRequest) {
     const live = await countLiveSubscriptions(area.id);
     if (live > INLINE_CANCEL_LIMIT) {
       after(async () => {
-        await cancelLiveSubscriptions({ areaId: area.id }, "area_unpublished").catch((err) =>
+        // Republicada antes de o cancelamento rodar: ninguém perde a assinatura.
+        const { data: current } = await admin.from("member_areas").select("status").eq("id", area.id).maybeSingle();
+        if (current?.status !== "draft") return;
+        await cancelLiveSubscriptions({ areaId: area.id }, "area_unpublished", "criador", {
+          stopIfRepublished: true,
+        }).catch((err) =>
           console.error("[membros] cancelamento em segundo plano ao tirar do ar falhou; o cron completa:", err)
         );
       });

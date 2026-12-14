@@ -315,7 +315,9 @@ export async function removeAreaMember(area: OwnedArea, membershipId: string): P
 
   const { error } = await admin
     .from("memberships")
-    .update({ status: "cancelada", canceled_at: new Date().toISOString() })
+    // `access_cut_at` fica mesmo se a pessoa assinar de novo: nada pago antes
+    // da remoção volta a valer (ver recomputeAccessAfterReversal).
+    .update({ status: "cancelada", canceled_at: new Date().toISOString(), access_cut_at: new Date().toISOString() })
     .eq("id", membershipId);
   if (error) throw new MemberAreaApiError(error.message, 500);
 }

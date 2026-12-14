@@ -153,7 +153,7 @@ export async function cancelSubscriptionByMember(
     throw new SubscriptionCancelError("Assinatura não encontrada.", 404);
   }
   const periodEnd = row.current_period_end ? new Date(row.current_period_end) : null;
-  if (row.status === "cancelada") return { activeUntil: periodEnd };
+  if (row.status === "cancelada") return { activeUntil: periodEnd ? withCarryOver(row, periodEnd) : null };
   if (row.status !== "ativa" && row.status !== "inadimplente") {
     throw new SubscriptionCancelError("Essa assinatura não está ativa.", 409);
   }
@@ -200,7 +200,9 @@ const CREATOR_CANCEL_REASONS: Record<CreatorCancelCause, string> = {
 export async function cancelLiveSubscriptions(
   scope: { areaId: string; userId?: string },
   cause: CreatorCancelCause,
-  actor: MemberSubscriptionCanceledBy = "criador"
+  actor: MemberSubscriptionCanceledBy = "criador",
+  /** Em segundo plano: para se a área voltar ao ar no meio. */
+  options: { stopIfRepublished?: boolean } = {}
 ): Promise<number> {
   const admin = createSupabaseAdminClient();
   let query = admin
@@ -216,7 +218,7 @@ export async function cancelLiveSubscriptions(
   // foi pago e não vai ser usado já não sai no próximo saque.
   const { heldIds, relabeledIds } = await holdChargesAfterCreatorCut(scope, cause);
   try {
-    return await cancelEach((data ?? []) as SubscriptionRow[], cause, actor);
+    return await cancelEach((data ?? []) as SubscriptionRow[], cause, actor, options.stopIfRepublished === true);
   } catch (error) {
     // Remover falhou (a AbacatePay não cancelou): o membro segue com acesso e
     // pagando. Tirar do ar não volta: a área já saiu e o cron completa.
@@ -225,13 +227,21 @@ export async function cancelLiveSubscriptions(
   }
 }
 
+async function areaStillUnpublished(areaId: string): Promise<boolean> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin.from("member_areas").select("status").eq("id", areaId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data?.status === "draft";
+}
+
 /** Quantas assinaturas são canceladas ao mesmo tempo (área grande). */
 const CANCEL_CONCURRENCY = 5;
 
 async function cancelEach(
   rows: SubscriptionRow[],
   cause: CreatorCancelCause,
-  actor: MemberSubscriptionCanceledBy
+  actor: MemberSubscriptionCanceledBy,
+  stopIfRepublished = false
 ): Promise<number> {
   const infos = new Map<string, Awaited<ReturnType<typeof areaInfo>>>();
   const infoOf = async (areaId: string) => {
@@ -242,6 +252,15 @@ async function cancelEach(
   let canceledCount = 0;
   const failures: { subscriptionId: string; error: unknown }[] = [];
   for (let start = 0; start < rows.length; start += CANCEL_CONCURRENCY) {
+    // Tirar do ar em segundo plano: se a área voltou ao ar no meio, para.
+    if (stopIfRepublished && rows[start] && !(await areaStillUnpublished(rows[start]!.area_id))) {
+      console.warn("[membros] área republicada durante o cancelamento; o resto das assinaturas segue ativo.");
+      // A retenção feita no começo (área fora do ar) não vale mais.
+      await releaseChargesHeldForUnpublish(rows[start]!.area_id).catch((err) =>
+        console.error("[repasse] não liberou a retenção depois da republicação:", err)
+      );
+      break;
+    }
     const chunk = rows.slice(start, start + CANCEL_CONCURRENCY);
     // Uma assinatura com erro não para as outras (senão todas depois dela
     // seguiriam cobradas); as falhas sobem juntas no fim.
