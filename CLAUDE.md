@@ -311,9 +311,29 @@ Nunca chame o Supabase direto da UI. O fluxo é:
 - Handle público do criador: `/@{slug}`; produto: `/@{slug}/{productSlug}`.
   A resolução aceita slug com ou sem `@` (removemos o `@` inicial).
 
+## Testes de regressão (obrigatório)
+
+- **Todo bug encontrado ganha um teste** que reproduz o cenário e falha sem a
+  correção, para não voltar. Vale para bug achado em revisão, em produção ou
+  durante o desenvolvimento, e para brecha de segurança. O teste entra no mesmo
+  commit da correção.
+- No começo do teste, um comentário curto diz qual era o bug (ex.:
+  `// Bug: o reembolso devolvia o dinheiro e o acesso continuava.`).
+- Os testes ficam em `apps/web/tests` (ver o README de lá), com o test runner do
+  Node:
+  - `unit/`: regras puras, sem banco (`pnpm --filter @vippin/web test`). Se a
+    regra está presa num componente ou rota, extraia uma função pura para testar.
+  - `integration/`: fluxos com banco e AbacatePay falsa
+    (`pnpm --filter @vippin/web test:integration`). Só rodam com
+    `VIPPIN_TEST_DB_REF` igual ao ref do projeto de teste; nunca aponte para
+    produção.
+- Se um bug não der para testar de forma automática, explique no commit o
+  motivo e como foi conferido.
+
 ## Antes de finalizar
 
-Rode na raiz do monorepo e garanta que passam sem erros:
+Rode na raiz do monorepo e garanta que passam sem erros (e os testes de
+`apps/web/tests`, quando a mudança mexe no que eles cobrem):
 
 ```bash
 pnpm lint
