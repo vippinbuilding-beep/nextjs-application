@@ -11,6 +11,7 @@ import {
   type SubscriptionRow,
   areaInfo,
   endSubscriptionMembershipAccess,
+  withCarryOver,
 } from "./sync-server";
 
 /**
@@ -163,7 +164,9 @@ export async function cancelSubscriptionByMember(
   // O período do momento do cancelamento, não o da leitura: uma renovação
   // paga no meio do caminho já estendeu a linha. Em atraso, vale a carência
   // que a tela prometeu (fim do período + RENEWAL_GRACE_DAYS).
-  const paidUntil = canceled.periodEnd ?? periodEnd;
+  const paidPeriodEnd = canceled.periodEnd ?? periodEnd;
+  // Dias trazidos de uma assinatura anterior também estavam pagos.
+  const paidUntil = paidPeriodEnd ? withCarryOver(row, paidPeriodEnd) : null;
   const accessUntil =
     row.status === "inadimplente" && paidUntil ? gracePeriodEnd(paidUntil) : paidUntil ?? new Date();
   const grantedUntil = await endSubscriptionMembershipAccess(row, accessUntil, { neverShorten: true });
@@ -222,44 +225,78 @@ export async function cancelLiveSubscriptions(
   }
 }
 
+/** Quantas assinaturas são canceladas ao mesmo tempo (área grande). */
+const CANCEL_CONCURRENCY = 5;
+
 async function cancelEach(
   rows: SubscriptionRow[],
   cause: CreatorCancelCause,
   actor: MemberSubscriptionCanceledBy
 ): Promise<number> {
-  let canceledCount = 0;
-  for (const listed of rows) {
-    let row = listed;
-    if (row.status === "pendente") {
-      const activated = await expirePendingRow(row, CREATOR_CANCEL_REASONS[cause]);
-      if (!activated) continue;
-      row = activated;
-    }
-    const canceled = await cancelRow(row, actor, CREATOR_CANCEL_REASONS[cause]);
-    if (!canceled) continue;
-    canceledCount += 1;
+  const infos = new Map<string, Awaited<ReturnType<typeof areaInfo>>>();
+  const infoOf = async (areaId: string) => {
+    if (!infos.has(areaId)) infos.set(areaId, await areaInfo(areaId));
+    return infos.get(areaId)!;
+  };
 
-    const info = await areaInfo(row.area_id);
-    const periodEnd = row.current_period_end ? new Date(row.current_period_end) : null;
-    const body =
-      cause === "manual_access"
-        ? "O criador liberou seu acesso sem cobrança. Não haverá novas cobranças."
-        : cause === "area_unpublished"
-          ? "A área saiu do ar e a assinatura foi cancelada. Não haverá novas cobranças."
-          : "O criador encerrou sua participação na área. Não haverá novas cobranças.";
-    await createNotification({
-      userId: row.user_id,
-      type: "membership_canceled",
-      title: `Assinatura cancelada: ${info.name}`,
-      body:
-        cause === "area_unpublished" && periodEnd && periodEnd > new Date()
-          ? `${body} Se a área voltar até ${periodEnd.toLocaleDateString("pt-BR", DATE_PT)}, seu acesso volta junto.`
-          : body,
-      href: "/my-memberships",
-      metadata: { areaId: row.area_id, subscriptionId: row.id, cause },
-    });
+  let canceledCount = 0;
+  const failures: { subscriptionId: string; error: unknown }[] = [];
+  for (let start = 0; start < rows.length; start += CANCEL_CONCURRENCY) {
+    const chunk = rows.slice(start, start + CANCEL_CONCURRENCY);
+    // Uma assinatura com erro não para as outras (senão todas depois dela
+    // seguiriam cobradas); as falhas sobem juntas no fim.
+    const results = await Promise.allSettled(chunk.map((row) => cancelOne(row, cause, actor, infoOf)));
+    for (const [index, result] of results.entries()) {
+      if (result.status === "fulfilled") {
+        if (result.value) canceledCount += 1;
+      } else {
+        failures.push({ subscriptionId: chunk[index]!.id, error: result.reason });
+      }
+    }
+  }
+  if (failures.length > 0) {
+    console.error("[assinatura] falha ao cancelar algumas assinaturas:", failures);
+    const first = failures[0]!.error;
+    throw first instanceof Error ? first : new Error(String(first));
   }
   return canceledCount;
+}
+
+async function cancelOne(
+  listed: SubscriptionRow,
+  cause: CreatorCancelCause,
+  actor: MemberSubscriptionCanceledBy,
+  infoOf: (areaId: string) => Promise<Awaited<ReturnType<typeof areaInfo>>>
+): Promise<boolean> {
+  let row = listed;
+  if (row.status === "pendente") {
+    const activated = await expirePendingRow(row, CREATOR_CANCEL_REASONS[cause]);
+    if (!activated) return false;
+    row = activated;
+  }
+  const canceled = await cancelRow(row, actor, CREATOR_CANCEL_REASONS[cause]);
+  if (!canceled) return false;
+
+  const info = await infoOf(row.area_id);
+  const periodEnd = row.current_period_end ? new Date(row.current_period_end) : null;
+  const body =
+    cause === "manual_access"
+      ? "O criador liberou seu acesso sem cobrança. Não haverá novas cobranças."
+      : cause === "area_unpublished"
+        ? "A área saiu do ar e a assinatura foi cancelada. Não haverá novas cobranças."
+        : "O criador encerrou sua participação na área. Não haverá novas cobranças.";
+  await createNotification({
+    userId: row.user_id,
+    type: "membership_canceled",
+    title: `Assinatura cancelada: ${info.name}`,
+    body:
+      cause === "area_unpublished" && periodEnd && periodEnd > new Date()
+        ? `${body} Se a área voltar até ${periodEnd.toLocaleDateString("pt-BR", DATE_PT)}, seu acesso volta junto.`
+        : body,
+    href: "/my-memberships",
+    metadata: { areaId: row.area_id, subscriptionId: row.id, cause },
+  });
+  return true;
 }
 
 /**

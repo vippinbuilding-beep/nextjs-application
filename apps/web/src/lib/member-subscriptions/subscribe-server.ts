@@ -211,13 +211,17 @@ export async function startSubscription(input: {
 
   const { data: membership, error: membershipError } = await admin
     .from("memberships")
-    .select("status, active_until")
+    .select("status, active_until, source")
     .eq("area_id", context.area.id)
     .eq("user_id", input.userId)
     .maybeSingle();
   if (membershipError) throw new MemberAreaApiError(membershipError.message, 500);
+  // Quem cancelou a assinatura segue com acesso até o fim do período e pode
+  // assinar de novo (voltar atrás ou trocar mensal/anual, D18): o acesso
+  // nunca encurta. Uma assinatura ainda viva é recusada logo abaixo.
   if (
     membership &&
+    membership.source !== "subscription" &&
     isMembershipActive({
       status: membership.status as MembershipStatus,
       activeUntil: membership.active_until ? new Date(membership.active_until) : undefined,

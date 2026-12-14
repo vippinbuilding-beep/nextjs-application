@@ -100,10 +100,12 @@ export function CreatorMemberAreaPanel() {
         }
       }
       const next = isPublished ? "draft" : "active";
-      const { cancelPending } = await memberAreaRepository.setStatus(area.id, next);
+      const { cancelPending, inBackground } = await memberAreaRepository.setStatus(area.id, next);
       setArea({ ...area, status: next });
       setUnpublishSubscribers(null);
-      if (cancelPending) {
+      if (inBackground) {
+        toast.success("Área fora do ar. As assinaturas estão sendo canceladas; os assinantes serão avisados.");
+      } else if (cancelPending) {
         toast.error(
           "Área fora do ar. Não conseguimos cancelar todas as assinaturas agora; tentaremos de novo automaticamente."
         );

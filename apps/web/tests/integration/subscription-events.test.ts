@@ -273,6 +273,194 @@ test("cron: rodízio das assinaturas relidas (as mais antigas na releitura vêm 
   assert.ok(data!.last_reconciled_at && new Date(data!.last_reconciled_at).getTime() >= before - 1000, "marcou a releitura");
 });
 
+test("tirar do ar com muitas assinaturas: todas canceladas (em lotes), um aviso cada", async () => {
+  // Revisão: uma por vez estourava o tempo da requisição em área grande.
+  const { cancelLiveSubscriptions } = await import("@/lib/member-subscriptions/cancel-server");
+  await reset();
+  const { data: product } = await admin.from("member_plan_products").select("id").eq("plan_id", fx.planId).eq("interval", "month").is("archived_at", null).single();
+  const extra: string[] = [];
+  try {
+    for (let i = 0; i < 7; i += 1) {
+      const { data: user } = await admin.auth.admin.createUser({ email: `lote-${i}-${fx.tag}@teste.vippin`, email_confirm: true });
+      extra.push(user.user!.id);
+      await admin.from("profiles").upsert({ id: user.user!.id, email: `lote-${i}-${fx.tag}@teste.vippin`, role: "consumer", consumer_name: "Lote" }, { onConflict: "id" });
+      await admin.from("member_subscriptions").insert({
+        area_id: fx.areaId, plan_id: fx.planId, product_id: product!.id, user_id: user.user!.id, creator_id: fx.creatorId,
+        interval: "month", amount_cents: 1990, status: "ativa", abacate_subscription_id: `subs_lote_${i}_${fx.tag}`,
+        current_period_end: new Date(Date.now() + 20 * DAY).toISOString(),
+      });
+    }
+    fake.calls.length = 0;
+    const canceled = await cancelLiveSubscriptions({ areaId: fx.areaId }, "area_unpublished");
+    assert.equal(canceled, 7);
+    assert.equal(fake.calls.filter((c: string) => c.startsWith("cancel:subs_lote_")).length, 7);
+    const { count } = await admin.from("notifications").select("id", { count: "exact", head: true }).in("user_id", extra).eq("type", "membership_canceled");
+    assert.equal(count, 7, "um aviso por assinante");
+  } finally {
+    for (const id of extra) await admin.auth.admin.deleteUser(id);
+  }
+});
+
+test("assinar de novo antes do fim: dias pagos somam e não se perdem na renovação nem no cancelamento", async () => {
+  // Revisão: quem cancelava e assinava de novo pagava duas vezes pelos dias
+  // que já tinha; e, somados, eles sumiam se a assinatura nova caísse.
+  await reset();
+  const remaining = 20 * DAY;
+  await setMembership({ status: "ativa", source: "subscription", active_until: new Date(Date.now() + remaining).toISOString() });
+  await setRow(fx.otherRowId, {
+    status: "cancelada", canceled_at: new Date().toISOString(), canceled_by: "membro",
+    abacate_subscription_id: OTHER_SUBS, current_period_end: new Date(Date.now() + remaining).toISOString(),
+  });
+  await setRow(fx.rowId, { status: "pendente" });
+  const newEnd = isoDay(30 * DAY);
+  fake.subscription = provider(newEnd);
+  await syncMemberSubscription(fx.rowId, event("completed", { payment: payment() }));
+  const { data: r } = await admin.from("member_subscriptions").select("carried_over_seconds").eq("id", fx.rowId).single();
+  assert.ok(Math.abs(r!.carried_over_seconds - remaining / 1000) < 120, "guardou os dias que faltavam");
+  const paidEnd = new Date(`${newEnd}T23:59:59.999-03:00`).getTime();
+  let m = await membership();
+  assert.ok(Math.abs(new Date(m!.active_until).getTime() - (paidEnd + remaining)) < 120000, "acesso = período novo + dias que faltavam");
+
+  // Renovação: o acesso continua período + dias trazidos.
+  const renewedEnd = isoDay(60 * DAY);
+  fake.subscription = provider(renewedEnd);
+  await syncMemberSubscription(fx.rowId, event("renewed", { payment: payment() }));
+  m = await membership();
+  const renewedPaid = new Date(`${renewedEnd}T23:59:59.999-03:00`).getTime();
+  assert.ok(Math.abs(new Date(m!.active_until).getTime() - (renewedPaid + remaining)) < 120000, "renovação mantém os dias trazidos");
+
+  // Tentativas esgotadas com o período pago vencido: os dias trazidos seguem valendo.
+  await admin.from("member_subscriptions").update({ status: "inadimplente", current_period_end: new Date(Date.now() - DAY).toISOString() }).eq("id", fx.rowId);
+  fake.subscription = provider(isoDay(DAY), SUBS, "cancelled");
+  await handleSubscriptionEvent(event("cancelled", { subscriptionStatus: "cancelled", cancelledDueTo: "max_payment_retries_exceeded" }));
+  m = await membership();
+  assert.equal(m!.status, "ativa", "ainda tem os dias trazidos");
+  assert.ok(new Date(m!.active_until).getTime() > Date.now() + remaining - 2 * DAY);
+});
+
+test("dias trazidos: nunca a carência de quem estava em atraso", async () => {
+  // Revisão: em atraso, cancelar mantinha a carência como 'ativa' e ela
+  // virava dias pagos na assinatura nova.
+  await reset();
+  const periodEnd = new Date(Date.now() - DAY);
+  await setMembership({ status: "ativa", source: "subscription", active_until: new Date(periodEnd.getTime() + 10 * DAY).toISOString() });
+  await setRow(fx.otherRowId, {
+    status: "cancelada", canceled_at: new Date().toISOString(), canceled_by: "membro",
+    abacate_subscription_id: OTHER_SUBS, current_period_end: periodEnd.toISOString(),
+  });
+  await setRow(fx.rowId, { status: "pendente" });
+  fake.subscription = provider(isoDay(30 * DAY));
+  await syncMemberSubscription(fx.rowId, event("completed", { payment: payment() }));
+  const { data: r } = await admin.from("member_subscriptions").select("carried_over_seconds").eq("id", fx.rowId).single();
+  assert.equal(r!.carried_over_seconds, 0, "carência não é dia pago");
+});
+
+test("dias trazidos saem se a assinatura anterior for reembolsada", async () => {
+  // Revisão: o dinheiro voltava e os dias continuavam na assinatura nova.
+  await reset();
+  const remaining = 20 * DAY;
+  const mid = await setMembership({ status: "ativa", source: "subscription", active_until: new Date(Date.now() + remaining).toISOString() });
+  await setRow(fx.otherRowId, {
+    status: "cancelada", canceled_at: new Date().toISOString(), canceled_by: "membro",
+    abacate_subscription_id: OTHER_SUBS, current_period_end: new Date(Date.now() + remaining).toISOString(), membership_id: mid,
+  });
+  await setRow(fx.rowId, { status: "pendente" });
+  const newEnd = isoDay(30 * DAY);
+  fake.subscription = provider(newEnd);
+  await syncMemberSubscription(fx.rowId, event("completed", { payment: payment() }));
+  const { data: before } = await admin.from("member_subscriptions").select("carried_over_seconds").eq("id", fx.rowId).single();
+  assert.ok(before!.carried_over_seconds > 0);
+
+  // A anterior é reembolsada pelo portal (evento de cancelamento por reembolso).
+  fake.subscription = provider(isoDay(remaining), OTHER_SUBS, "cancelled");
+  await handleSubscriptionEvent(event("cancelled", { subscriptionStatus: "cancelled", cancelledDueTo: "Cancelada pelo reembolso pedido pelo cliente no portal" }, fx.otherRowId, OTHER_SUBS));
+  const { data: after } = await admin.from("member_subscriptions").select("carried_over_seconds").eq("id", fx.rowId).single();
+  assert.equal(after!.carried_over_seconds, 0, "dias trazidos retirados");
+  const m = await membership();
+  const paidEnd = new Date(`${newEnd}T23:59:59.999-03:00`).getTime();
+  assert.ok(Math.abs(new Date(m!.active_until).getTime() - paidEnd) < 120000, "acesso volta ao período da assinatura nova");
+  assert.equal(m!.status, "ativa", "a nova segue pagando o acesso");
+});
+
+test("reembolso de uma assinatura cancelada não corta o período pago da outra (também cancelada)", async () => {
+  // Revisão: com duas canceladas (A, depois B que trouxe dias de A), o
+  // reembolso de A cortava na hora o acesso que B pagou.
+  await reset();
+  const bEnd = new Date(Date.now() + 25 * DAY);
+  const mid = await setMembership({ status: "ativa", source: "subscription", active_until: new Date(bEnd.getTime() + 10 * DAY).toISOString() });
+  await setRow(fx.otherRowId, {
+    status: "cancelada", canceled_at: new Date(Date.now() - DAY).toISOString(), canceled_by: "membro",
+    abacate_subscription_id: OTHER_SUBS, current_period_end: new Date(Date.now() + 10 * DAY).toISOString(), membership_id: mid,
+  });
+  await setRow(fx.rowId, {
+    status: "cancelada", canceled_at: new Date().toISOString(), canceled_by: "membro",
+    abacate_subscription_id: SUBS, current_period_end: bEnd.toISOString(), membership_id: mid, carried_over_seconds: 10 * 86400,
+  });
+  // B tem a cobrança paga.
+  const pay = payment();
+  await admin.from("membership_charges").insert({
+    subscription_id: fx.rowId, membership_id: mid, area_id: fx.areaId, creator_id: fx.creatorId, user_id: fx.memberId,
+    abacate_payment_id: pay.id, payment_method: "card", amount_cents: 1990, gateway_fee_cents: 130, platform_fee_cents: 37, creator_net_cents: 1823,
+    paid_at: new Date().toISOString(), funds_available_at: new Date(Date.now() + 30 * DAY).toISOString(),
+  });
+  fake.subscription = provider(isoDay(10 * DAY), OTHER_SUBS, "cancelled");
+  await handleSubscriptionEvent(event("cancelled", { subscriptionStatus: "cancelled", cancelledDueTo: "Cancelada pelo reembolso pedido pelo cliente no portal" }, fx.otherRowId, OTHER_SUBS));
+  const m = await membership();
+  assert.equal(m!.status, "ativa", "B segue pagando o acesso");
+  assert.ok(Math.abs(new Date(m!.active_until).getTime() - bEnd.getTime()) < 120000, "acesso = período pago de B (sem os dias de A)");
+  const { data: b } = await admin.from("member_subscriptions").select("carried_over_seconds").eq("id", fx.rowId).single();
+  assert.equal(b!.carried_over_seconds, 0);
+});
+
+test("reembolso da assinatura nova não devolve o acesso que o criador cortou", async () => {
+  // Revisão: removido pelo criador (A), assinou de novo (B), B reembolsada:
+  // o recálculo trazia de volta o período de A.
+  await reset();
+  const mid = await setMembership({ status: "ativa", source: "subscription", active_until: new Date(Date.now() + 30 * DAY).toISOString() });
+  await setRow(fx.otherRowId, {
+    status: "cancelada", canceled_at: new Date(Date.now() - DAY).toISOString(), canceled_by: "criador",
+    abacate_subscription_id: OTHER_SUBS, current_period_end: new Date(Date.now() + 20 * DAY).toISOString(), membership_id: mid,
+  });
+  const pay = payment();
+  await admin.from("membership_charges").insert({
+    subscription_id: fx.otherRowId, membership_id: mid, area_id: fx.areaId, creator_id: fx.creatorId, user_id: fx.memberId,
+    abacate_payment_id: pay.id, payment_method: "card", amount_cents: 1990, gateway_fee_cents: 130, platform_fee_cents: 37, creator_net_cents: 1823,
+    paid_at: new Date().toISOString(), funds_available_at: new Date(Date.now() + 30 * DAY).toISOString(), transfer_status: "held", hold_reason: "member_removed",
+  });
+  await setRow(fx.rowId, { status: "ativa", abacate_subscription_id: SUBS, membership_id: mid, current_period_end: new Date(Date.now() + 30 * DAY).toISOString() });
+  fake.subscription = provider(isoDay(30 * DAY), SUBS, "cancelled");
+  await handleSubscriptionEvent(event("cancelled", { subscriptionStatus: "cancelled", cancelledDueTo: "Cancelada pelo reembolso pedido pelo cliente no portal" }));
+  assert.equal((await membership())!.status, "cancelada", "acesso acaba: o período de A foi cortado pelo criador");
+});
+
+test("tirar do ar: uma assinatura com erro não impede o cancelamento das outras", async () => {
+  const { cancelLiveSubscriptions } = await import("@/lib/member-subscriptions/cancel-server");
+  await reset();
+  const { data: product } = await admin.from("member_plan_products").select("id").eq("plan_id", fx.planId).eq("interval", "month").is("archived_at", null).single();
+  const extra: string[] = [];
+  try {
+    for (let i = 0; i < 6; i += 1) {
+      const { data: user } = await admin.auth.admin.createUser({ email: `falha-${i}-${fx.tag}@teste.vippin`, email_confirm: true });
+      extra.push(user.user!.id);
+      await admin.from("profiles").upsert({ id: user.user!.id, email: `falha-${i}-${fx.tag}@teste.vippin`, role: "consumer", consumer_name: "Lote" }, { onConflict: "id" });
+      await admin.from("member_subscriptions").insert({
+        area_id: fx.areaId, plan_id: fx.planId, product_id: product!.id, user_id: user.user!.id, creator_id: fx.creatorId,
+        interval: "month", amount_cents: 1990, status: "ativa", abacate_subscription_id: `subs_falha_${i}_${fx.tag}`,
+        current_period_end: new Date(Date.now() + 20 * DAY).toISOString(),
+      });
+    }
+    fake.calls.length = 0;
+    fake.cancelFailIds.add(`subs_falha_0_${fx.tag}`);
+    await assert.rejects(() => cancelLiveSubscriptions({ areaId: fx.areaId }, "area_unpublished"), /AbacatePay fora/);
+    assert.equal(fake.calls.filter((c: string) => c.startsWith("cancel:subs_falha_")).length, 5, "as outras 5 foram canceladas");
+    const { count } = await admin.from("member_subscriptions").select("id", { count: "exact", head: true }).in("user_id", extra).eq("status", "ativa");
+    assert.equal(count, 1, "só a que falhou segue viva (o cron tenta de novo)");
+  } finally {
+    fake.cancelFailIds.clear();
+    for (const id of extra) await admin.auth.admin.deleteUser(id);
+  }
+});
+
 after(async () => {
   await fx.cleanup();
 });

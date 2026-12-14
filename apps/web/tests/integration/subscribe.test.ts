@@ -65,6 +65,35 @@ test("quem já é membro ativo não assina de novo", async () => {
   }
 });
 
+test("assinante que cancelou pode assinar de novo; com assinatura viva, não", async () => {
+  // Revisão: quem cancelava ficava preso até o acesso acabar (no anual, até um ano).
+  await expireLive();
+  const end = new Date(Date.now() + 20 * 86400000).toISOString();
+  await admin.from("memberships").insert({
+    area_id: fx.areaId, user_id: fx.memberId, plan_id: fx.planId,
+    status: "ativa", source: "subscription", active_until: end,
+  });
+  try {
+    await admin.from("member_subscriptions").update({
+      status: "cancelada", canceled_at: new Date().toISOString(), canceled_by: "membro",
+      abacate_subscription_id: `subs_resub_${fx.tag}`, current_period_end: end,
+    }).eq("id", fx.otherRowId);
+    const result = await start();
+    assert.ok(result.checkoutUrl, "cancelada: pode assinar de novo");
+    await expireLive();
+
+    await admin.from("member_subscriptions").update({
+      status: "ativa", canceled_at: null, canceled_by: null,
+    }).eq("id", fx.otherRowId);
+    await assert.rejects(() => start(), /já tem uma assinatura/, "viva: recusa");
+  } finally {
+    await admin.from("member_subscriptions").update({
+      status: "expirada", canceled_at: null, canceled_by: null, abacate_subscription_id: null, current_period_end: null,
+    }).eq("id", fx.otherRowId);
+    await admin.from("memberships").delete().eq("area_id", fx.areaId).eq("user_id", fx.memberId);
+  }
+});
+
 test("checkout aberto é reaproveitado (duas abas não criam dois)", async () => {
   await expireLive();
   const first = await start();

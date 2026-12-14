@@ -11,6 +11,8 @@ export const fake = {
   subscription: null as Record<string, unknown> | null,
   calls: [] as string[],
   cancelFails: false,
+  /** Assinaturas cujo cancelamento falha (as outras seguem normais). */
+  cancelFailIds: new Set<string>(),
   onGet: null as Hook,
   onCancel: null as Hook,
   onDelete: null as Hook,
@@ -68,7 +70,7 @@ export function getSubscriptionGateway() {
       return fake.subscription;
     },
     async cancelSubscription(id: string) {
-      if (fake.cancelFails) throw new Error("AbacatePay fora");
+      if (fake.cancelFails || fake.cancelFailIds.has(id)) throw new Error("AbacatePay fora");
       fake.calls.push(`cancel:${id}`);
       await once("onCancel");
       if (fake.subscription) fake.subscription.status = "cancelled";

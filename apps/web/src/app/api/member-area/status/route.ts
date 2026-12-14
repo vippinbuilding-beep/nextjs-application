@@ -1,4 +1,4 @@
-import type { NextRequest } from "next/server";
+import { after, type NextRequest } from "next/server";
 
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import { hasPayoutDetails } from "@/lib/profile/payout-details";
@@ -15,6 +15,9 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
+
+/** Até quantas assinaturas a rota cancela antes de responder. */
+const INLINE_CANCEL_LIMIT = 10;
 
 /** Quantas assinaturas pagas a área tem (a UI avisa antes de tirar do ar). */
 export async function GET() {
@@ -76,8 +79,18 @@ export async function PATCH(request: NextRequest) {
       return Response.json({ status, canceledSubscriptions: 0 });
     }
 
-    // Fora do ar ninguém pode seguir sendo cobrado (D16). Se a AbacatePay
-    // falhar agora, o cron diário cancela o que sobrou.
+    // Fora do ar ninguém pode seguir sendo cobrado (D16). Área grande: o
+    // cancelamento roda depois da resposta (não estoura o tempo da
+    // requisição); o que sobrar, o cron diário cancela.
+    const live = await countLiveSubscriptions(area.id);
+    if (live > INLINE_CANCEL_LIMIT) {
+      after(async () => {
+        await cancelLiveSubscriptions({ areaId: area.id }, "area_unpublished").catch((err) =>
+          console.error("[membros] cancelamento em segundo plano ao tirar do ar falhou; o cron completa:", err)
+        );
+      });
+      return Response.json({ status, canceledSubscriptions: null, cancelPending: false, inBackground: true });
+    }
     try {
       const canceled = await cancelLiveSubscriptions({ areaId: area.id }, "area_unpublished");
       return Response.json({ status, canceledSubscriptions: canceled });

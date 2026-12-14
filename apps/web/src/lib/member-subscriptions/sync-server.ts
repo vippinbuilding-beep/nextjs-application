@@ -46,10 +46,17 @@ export type SubscriptionRow = {
   current_period_end: string | null;
   cancel_reason: string | null;
   canceled_by: string | null;
+  /** Dias já pagos de uma assinatura anterior, somados ao acesso desta. */
+  carried_over_seconds: number;
 };
 
+/** Fim do acesso para um fim de período pago, somando os dias trazidos. */
+export function withCarryOver(row: Pick<SubscriptionRow, "carried_over_seconds">, periodEnd: Date): Date {
+  return new Date(periodEnd.getTime() + (row.carried_over_seconds ?? 0) * 1000);
+}
+
 export const SUBSCRIPTION_ROW_COLUMNS =
-  "id, membership_id, area_id, plan_id, user_id, creator_id, interval, amount_cents, status, abacate_subscription_id, abacate_checkout_id, current_period_end, cancel_reason, canceled_by";
+  "id, membership_id, area_id, plan_id, user_id, creator_id, interval, amount_cents, status, abacate_subscription_id, abacate_checkout_id, current_period_end, cancel_reason, canceled_by, carried_over_seconds";
 
 /**
  * Marca do checkout pendente que o criador encerrou (remover, acesso manual,
@@ -304,6 +311,122 @@ async function holdChargeOfPayment(
 }
 
 /**
+ * Dias já pagos da assinatura anterior (cancelada) que ainda não foram
+ * usados, em segundos. Vem do período pago dela (mais o que ela mesma já
+ * tinha trazido), nunca da carência de quem estava em atraso, e só se a
+ * membership ainda está ativa por assinatura (reembolso e disputa cortam).
+ */
+async function paidDaysToCarry(row: SubscriptionRow): Promise<number> {
+  const admin = createSupabaseAdminClient();
+  const { data: membership, error: membershipError } = await admin
+    .from("memberships")
+    .select("source, status, active_until")
+    .eq("area_id", row.area_id)
+    .eq("user_id", row.user_id)
+    .maybeSingle();
+  if (membershipError) throw new Error(membershipError.message);
+  if (membership?.source !== "subscription" || membership.status !== "ativa" || !membership.active_until) {
+    return 0;
+  }
+  const { data: previous, error } = await admin
+    .from("member_subscriptions")
+    .select("current_period_end, carried_over_seconds")
+    .eq("area_id", row.area_id)
+    .eq("user_id", row.user_id)
+    .neq("id", row.id)
+    .eq("status", "cancelada")
+    .not("abacate_subscription_id", "is", null)
+    .not("current_period_end", "is", null)
+    .order("canceled_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!previous) return 0;
+  const paidEnd = withCarryOver(
+    { carried_over_seconds: (previous.carried_over_seconds as number) ?? 0 },
+    new Date(previous.current_period_end as string)
+  ).getTime();
+  // Nunca além do acesso que a pessoa tem hoje.
+  const until = Math.min(paidEnd, new Date(membership.active_until).getTime());
+  const remainingMs = until - Date.now();
+  return remainingMs > 0 ? Math.floor(remainingMs / 1000) : 0;
+}
+
+/**
+ * Uma assinatura foi reembolsada ou contestada: o que ela pagou deixa de
+ * valer, mas o que as outras assinaturas da pessoa pagaram continua. Zera os
+ * dias trazidos das assinaturas seguintes (vieram desta, ou passaram por
+ * ela) e recalcula o acesso pelo maior período pago entre as outras que não
+ * foram reembolsadas nem contestadas. Sem nenhum, o acesso acaba agora.
+ */
+async function recomputeAccessAfterReversal(row: SubscriptionRow): Promise<void> {
+  const admin = createSupabaseAdminClient();
+  const { data: others, error } = await admin
+    .from("member_subscriptions")
+    .select("id, status, canceled_by, current_period_end, carried_over_seconds")
+    .eq("area_id", row.area_id)
+    .eq("user_id", row.user_id)
+    .neq("id", row.id)
+    .in("status", ["ativa", "inadimplente", "cancelada"]);
+  if (error) throw new Error(error.message);
+
+  const carried = (others ?? []).filter((other) => ((other.carried_over_seconds as number) ?? 0) > 0);
+  if (carried.length > 0) {
+    const { error: zeroError } = await admin
+      .from("member_subscriptions")
+      .update({ carried_over_seconds: 0 })
+      .in("id", carried.map((other) => other.id as string));
+    if (zeroError) throw new Error(zeroError.message);
+    console.error("[assinatura] dias trazidos retirados (assinatura anterior reembolsada/contestada):", {
+      reversedSubscriptionId: row.id,
+      subscriptionIds: carried.map((other) => other.id),
+    });
+  }
+
+  let best: { until: Date; status: string } | null = null;
+  for (const other of others ?? []) {
+    if (!other.current_period_end) continue;
+    // Viva: a AbacatePay cobra por ela (a cobrança pode ainda não ter sido
+    // registrada, se o webhook atrasou). Cancelada: só se a última cobrança
+    // continua paga (não foi reembolsada nem contestada).
+    if (other.status === "cancelada") {
+      // Só a que o próprio membro cancelou mantém o período pago; o que o
+      // criador ou o sistema cortou (membro removido, área fora do ar,
+      // duplicata) não volta.
+      if (other.canceled_by !== "membro") continue;
+      const { data: lastCharge, error: chargeError } = await admin
+        .from("membership_charges")
+        .select("status")
+        .eq("subscription_id", other.id)
+        .order("paid_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (chargeError) throw new Error(chargeError.message);
+      if (!lastCharge || lastCharge.status !== "paid") continue;
+    }
+    const paidEnd = new Date(other.current_period_end as string);
+    const until = other.status === "inadimplente" ? gracePeriodEnd(paidEnd) : paidEnd;
+    if (!best || until > best.until) best = { until, status: other.status as string };
+  }
+
+  if (!best || best.until.getTime() <= Date.now()) {
+    await endSubscriptionMembershipAccess(row, "now");
+    return;
+  }
+  const { error: updateError } = await admin
+    .from("memberships")
+    .update({
+      active_until: best.until.toISOString(),
+      status: best.status === "inadimplente" ? "inadimplente" : "ativa",
+    })
+    .eq("area_id", row.area_id)
+    .eq("user_id", row.user_id)
+    .eq("source", "subscription")
+    .in("status", ["ativa", "inadimplente"]);
+  if (updateError) throw new Error(updateError.message);
+}
+
+/**
  * Sincroniza uma assinatura com a AbacatePay. Idempotente: relê o estado no
  * provedor (não confia no payload) e pode rodar várias vezes (webhook repetido,
  * polling da página de volta, cron). Trata pagamento (ativação e renovação),
@@ -389,8 +512,16 @@ export async function syncMemberSubscription(
   }
 
   const admin = createSupabaseAdminClient();
+  const activatingNow = row.status === "pendente" || row.status === "expirada";
+  // Assinou de novo antes de acabar o período que já tinha pago (cancelou e
+  // voltou atrás, ou trocou mensal/anual): os dias que faltavam passam para
+  // esta assinatura, para ninguém pagar duas vezes pelos mesmos dias. Só o
+  // que foi pago (`ativa`), não a carência de quem está em atraso.
+  let carriedOverSeconds = row.carried_over_seconds ?? 0;
+  if (activatingNow) carriedOverSeconds = await paidDaysToCarry(row);
   const fields = {
     status: "ativa",
+    ...(activatingNow ? { carried_over_seconds: carriedOverSeconds } : {}),
     abacate_subscription_id: provider.id,
     abacate_customer_id: provider.customerId ?? null,
     current_period_end: activeUntil.toISOString(),
@@ -419,7 +550,11 @@ export async function syncMemberSubscription(
   }
   const activated = activating;
 
-  const membershipId = await upsertSubscriptionMembership(row, activeUntil, transitionAt);
+  const membershipId = await upsertSubscriptionMembership(
+    row,
+    withCarryOver({ carried_over_seconds: carriedOverSeconds }, activeUntil),
+    transitionAt
+  );
   if (membershipId && membershipId !== row.membership_id) {
     const { error: linkError } = await admin
       .from("member_subscriptions")
@@ -700,7 +835,7 @@ async function applyPaymentFailure(
     console.warn("[assinatura] falha de cobrança de um ciclo já renovado; ignorada:", event.eventId);
     return unchanged;
   }
-  const graceUntil = gracePeriodEnd(periodEnd ?? new Date());
+  const graceUntil = gracePeriodEnd(periodEnd ? withCarryOver(row, periodEnd) : new Date());
 
   const admin = createSupabaseAdminClient();
   const { data: transitioned, error } = await admin
@@ -789,13 +924,9 @@ async function applyCancellationToAccess(
     // ela, então o reembolso dela não corta o acesso da original).
     // A membership é a mesma se a pessoa assinou de novo depois: com outra
     // assinatura viva pagando por ela, o reembolso da antiga não corta nada.
-    if (
-      row.status === "cancelada" &&
-      row.membership_id &&
-      cancelCauseEndsAccessNow(cause) &&
-      !(await findOtherLiveAttempts(row)).hasLiveSubscription
-    ) {
-      await endSubscriptionMembershipAccess(row, "now");
+    if (row.status === "cancelada" && row.membership_id && cancelCauseEndsAccessNow(cause)) {
+      // O que outras assinaturas da pessoa pagaram continua valendo.
+      await recomputeAccessAfterReversal(row);
     }
     // Renovação cobrada pouco antes do cancelamento e processada depois dele.
     if (row.status === "cancelada" && chargeRecorded && !cancelCauseEndsAccessNow(cause)) {
@@ -826,12 +957,15 @@ async function applyCancellationToAccess(
   }
 
   const endsNow = cancelCauseEndsAccessNow(cause);
-  await endSubscriptionMembershipAccess(row, endsNow ? "now" : periodEnd);
+  // Os dias trazidos de uma assinatura anterior já estavam pagos: valem aqui.
+  const accessEnd = withCarryOver(row, periodEnd);
+  if (endsNow) await recomputeAccessAfterReversal(row);
+  else await endSubscriptionMembershipAccess(row, accessEnd);
 
   const info = await areaInfo(row.area_id);
-  const accessText = endsNow || periodEnd <= new Date()
+  const accessText = endsNow || accessEnd <= new Date()
     ? "Seu acesso foi encerrado."
-    : `Seu acesso continua até ${periodEnd.toLocaleDateString("pt-BR", DATE_PT)}.`;
+    : `Seu acesso continua até ${accessEnd.toLocaleDateString("pt-BR", DATE_PT)}.`;
   await createNotification({
     userId: row.user_id,
     type: "membership_canceled",
@@ -963,14 +1097,9 @@ export async function handleSubscriptionChargeEvent(
   // Só corta o acesso de assinatura já encerrada (o reembolso pelo portal
   // cancela a assinatura). Um estorno avulso pela equipe numa assinatura que
   // segue cobrando não tira o acesso: isso fica com a equipe/criador.
-  if (
-    changed &&
-    event.kind === "refunded" &&
-    row.status === "cancelada" &&
-    row.membership_id &&
-    !(await findOtherLiveAttempts(row)).hasLiveSubscription
-  ) {
-    await endSubscriptionMembershipAccess(row, "now");
+  if (changed && event.kind === "refunded" && row.status === "cancelada" && row.membership_id) {
+    // O que outras assinaturas da pessoa pagaram continua valendo.
+    await recomputeAccessAfterReversal(row);
   }
 }
 

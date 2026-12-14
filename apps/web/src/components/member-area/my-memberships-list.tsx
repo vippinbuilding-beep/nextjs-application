@@ -116,6 +116,7 @@ export function MyMembershipsList({ userId }: MyMembershipsListProps) {
               <SubscriptionSummary
                 subscription={item.subscription}
                 accessUntil={item.activeUntil}
+                resubscribeHref={item.area.creatorSlug ? `/@${item.area.creatorSlug}/membros` : undefined}
                 onChanged={() => load()}
               />
             )}
@@ -148,11 +149,14 @@ async function postForJson<T>(url: string, fallback: string): Promise<T> {
 function SubscriptionSummary({
   subscription,
   accessUntil,
+  resubscribeHref,
   onChanged,
 }: {
   subscription: MyMembershipSubscription;
   /** Até quando a membership dá acesso (inclui a carência de quem cancelou em atraso). */
   accessUntil?: Date;
+  /** Página da área, para assinar de novo depois de cancelar. */
+  resubscribeHref?: string;
   onChanged: () => Promise<void>;
 }) {
   const [busy, setBusy] = useState<"portal" | "cancel" | null>(null);
@@ -257,6 +261,11 @@ function SubscriptionSummary({
                 ? "Trocar cartão"
                 : "Gerenciar pagamento"}
           </Button>
+          {subscription.status === "cancelada" && resubscribeHref && (
+            <Button asChild size="sm" variant="secondary">
+              <Link href={resubscribeHref}>Assinar de novo</Link>
+            </Button>
+          )}
           {live && (
             <Button
               type="button"
