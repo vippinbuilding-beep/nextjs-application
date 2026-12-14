@@ -38,15 +38,36 @@ export async function processAbacatePayEvent(payload: WebhookPayload): Promise<v
     await handleSubscriptionEvent(subscriptionEvent);
     return;
   }
+  // O formato do reembolso/disputa de assinatura não foi visto na sandbox:
+  // o que não reconhecemos vira alerta em vez de sumir em silêncio.
+  const eventName = typeof payload.event === "string" ? payload.event : "";
+  if (eventName.startsWith("subscription.")) {
+    console.error("[assinatura] ALERTA: evento de assinatura em formato não reconhecido; conferir:", {
+      id: payload.id,
+      event: eventName,
+    });
+    return;
+  }
 
   const orderId = await resolveOrderId(payload);
   if (orderId) await finalizeOrder(orderId);
 
   const askMeQuestionId = await resolveAskMeQuestionId(payload);
   if (askMeQuestionId) await finalizeAskMeQuestion(askMeQuestionId);
+
+  if (!orderId && !askMeQuestionId && UNMATCHED_REVERSAL_EVENTS.has(eventName)) {
+    console.error(
+      "[assinatura] ALERTA: reembolso/contestação que não ligamos a nada; se for de assinatura, conferir o acesso e travar o repasse:",
+      { id: payload.id, event: eventName }
+    );
+  }
 }
 
+/** Reembolso e disputa: nunca devem passar sem dono. */
+const UNMATCHED_REVERSAL_EVENTS = new Set(["checkout.refunded", "checkout.disputed", "checkout.lost"]);
+
 export interface WebhookPayload {
+  id?: string;
   event?: string;
   data?: {
     id?: string;

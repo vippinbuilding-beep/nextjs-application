@@ -974,6 +974,15 @@ async function applyCancellation(
   // último: se a cobrança ainda não foi registrada, o erro faz o webhook
   // voltar, e o acesso (idempotente) já foi resolvido.
   const cause = event ? parseCancelledDueTo(event.cancelledDueTo) : "unknown";
+  // Texto de cancelamento que não reconhecemos: pode ser um reembolso ou uma
+  // contestação num formato novo. O acesso segue até o fim do período, então
+  // a equipe confere antes do repasse (D+30).
+  if (event && cause === "unknown") {
+    console.error(
+      "[assinatura] ALERTA: cancelamento com motivo não reconhecido; conferir na AbacatePay se foi reembolso/contestação antes do repasse:",
+      { subscriptionId: row.id, cancelledDueTo: event.cancelledDueTo }
+    );
+  }
   if (cause === "customer_refund" || cause === "dispute") {
     await reverseSubscriptionCharge(
       row.id,

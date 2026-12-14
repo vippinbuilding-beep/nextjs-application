@@ -682,6 +682,54 @@ test("área tirada do ar e republicada: reembolso da assinatura nova mantém o p
   assert.ok(Math.abs(new Date(m!.active_until).getTime() - Date.parse(end)) < 60000, "até o fim do período pago da anterior");
 });
 
+async function captureAlerts(fn: () => Promise<unknown>): Promise<string[]> {
+  const original = console.error;
+  const alerts: string[] = [];
+  console.error = (...args: unknown[]) => {
+    alerts.push(args.map(String).join(" "));
+  };
+  try {
+    await fn();
+  } finally {
+    console.error = original;
+  }
+  return alerts.filter((line) => line.includes("ALERTA"));
+}
+
+test("reembolso, contestação ou cancelamento em formato que não reconhecemos vira alerta", async () => {
+  // Revisão de segurança: o formato do reembolso/disputa nunca foi visto na
+  // sandbox; o que não casava passava em silêncio (dinheiro devolvido,
+  // acesso mantido, repasse pago).
+  const { processAbacatePayEvent } = await import("@/lib/payments/abacatepay-events");
+  for (const name of ["checkout.refunded", "checkout.disputed", "checkout.lost"]) {
+    const alerts = await captureAlerts(() =>
+      processAbacatePayEvent({ id: `log_ev_odd_${name}_${fx.tag}`, event: name, data: { id: "bill_formato_novo" } } as never)
+    );
+    assert.equal(alerts.length, 1, `${name} sem dono gera alerta`);
+  }
+  const odd = await captureAlerts(() =>
+    processAbacatePayEvent({ id: `log_ev_oddsub_${fx.tag}`, event: "subscription.cancelled", data: {} } as never)
+  );
+  assert.equal(odd.length, 1, "subscription.* ilegível gera alerta");
+
+  await reset();
+  const mid = await setMembership({ status: "ativa", source: "subscription", active_until: new Date(Date.now() + 20 * DAY).toISOString() });
+  await setRow(fx.rowId, { status: "ativa", abacate_subscription_id: SUBS, membership_id: mid, current_period_end: new Date(Date.now() + 20 * DAY).toISOString() });
+  fake.subscription = provider(isoDay(20 * DAY), SUBS, "cancelled");
+  const unknown = await captureAlerts(() =>
+    handleSubscriptionEvent(event("cancelled", { subscriptionStatus: "cancelled", cancelledDueTo: "Estorno solicitado pelo titular" }))
+  );
+  assert.ok(unknown.some((line) => line.includes("motivo não reconhecido")), "motivo desconhecido gera alerta");
+  // Um cancelamento comum não alerta.
+  await reset();
+  const mid2 = await setMembership({ status: "ativa", source: "subscription", active_until: new Date(Date.now() + 20 * DAY).toISOString() });
+  await setRow(fx.rowId, { status: "ativa", abacate_subscription_id: SUBS, membership_id: mid2, current_period_end: new Date(Date.now() + 20 * DAY).toISOString() });
+  const normal = await captureAlerts(() =>
+    handleSubscriptionEvent(event("cancelled", { subscriptionStatus: "cancelled", cancelledDueTo: "Cancelada pelo cliente no portal" }))
+  );
+  assert.equal(normal.filter((line) => line.includes("motivo não reconhecido")).length, 0);
+});
+
 test("tirar do ar: uma assinatura com erro não impede o cancelamento das outras", async () => {
   const { cancelLiveSubscriptions } = await import("@/lib/member-subscriptions/cancel-server");
   await reset();
