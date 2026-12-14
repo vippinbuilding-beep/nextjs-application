@@ -707,6 +707,13 @@ test("reembolso, contestação ou cancelamento em formato que não reconhecemos 
     );
     assert.equal(alerts.length, 1, `${name} sem dono gera alerta`);
   }
+  const orphan = await captureAlerts(() =>
+    processAbacatePayEvent({
+      id: `log_ev_orphan_${fx.tag}`, event: "checkout.refunded",
+      data: { checkout: { id: "bill_sem_dono", frequency: "SUBSCRIPTION" }, payment: { id: "pay_sem_dono" } },
+    } as never)
+  );
+  assert.equal(orphan.length, 1, "reembolso de assinatura que não liga a nenhuma linha gera alerta");
   const odd = await captureAlerts(() =>
     processAbacatePayEvent({ id: `log_ev_oddsub_${fx.tag}`, event: "subscription.cancelled", data: {} } as never)
   );

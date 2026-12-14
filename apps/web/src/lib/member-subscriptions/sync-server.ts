@@ -1177,8 +1177,15 @@ export async function handleSubscriptionChargeEvent(
     if (error) throw new Error(error.message);
     row = (data as SubscriptionRow | null) ?? null;
   }
-  // Cobrança que não é de uma assinatura nossa.
-  if (!row) return;
+  // Todo checkout que criamos é de uma assinatura nossa: um reembolso ou uma
+  // disputa sem dono é um formato que não reconhecemos, nunca tráfego normal.
+  if (!row) {
+    console.error(
+      "[assinatura] ALERTA: reembolso/contestação de assinatura sem dono; conferir na AbacatePay e travar o repasse se for nosso:",
+      { eventId: event.eventId, kind: event.kind, checkoutId: event.checkoutId, paymentId: event.paymentId }
+    );
+    return;
+  }
 
   const changed = await reverseSubscriptionCharge(row.id, event.kind, event.paymentId);
   // Só corta o acesso de assinatura já encerrada (o reembolso pelo portal
