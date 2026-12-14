@@ -60,3 +60,13 @@ test("dados para receber: nome, nascimento e PIX (publicar a área exige)", () =
   assert.ok(!hasPayoutDetails({ name: "", birthDate: "1990-01-01", pixKey: "x" }));
   assert.ok(!hasPayoutDetails(null));
 });
+
+test("tirar do ar: contagem de assinaturas que falhou nunca vira zero (pularia a confirmação)", async () => {
+  const { liveSubscriptionsFromResponse } = await import("@/lib/member-area/unpublish");
+  assert.equal(liveSubscriptionsFromResponse(true, { liveSubscriptions: 3 }), 3);
+  assert.equal(liveSubscriptionsFromResponse(true, { liveSubscriptions: 0 }), 0);
+  assert.equal(liveSubscriptionsFromResponse(false, { error: "erro" }), null);
+  assert.equal(liveSubscriptionsFromResponse(true, null), null);
+  assert.equal(liveSubscriptionsFromResponse(true, { liveSubscriptions: "3" }), null);
+  assert.equal(liveSubscriptionsFromResponse(true, {}), null);
+});

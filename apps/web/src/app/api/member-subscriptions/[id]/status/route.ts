@@ -1,7 +1,9 @@
 import type { NextRequest } from "next/server";
 
 import { createSupabaseServerClient } from "@vippin/supabase/client/server";
+import { CHECKOUT_REUSE_HOURS } from "@vippin/core/domain/member-subscription";
 import { syncMemberSubscription } from "@/lib/member-subscriptions/sync-server";
+import { claimProviderCall } from "@/lib/member-subscriptions/throttle-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,7 +27,7 @@ export async function GET(
   // RLS: só o próprio membro lê a linha.
   const { data: row, error } = await server
     .from("member_subscriptions")
-    .select("id, user_id, status")
+    .select("id, user_id, status, created_at")
     .eq("id", id)
     .maybeSingle();
   if (error) return Response.json({ error: error.message }, { status: 500 });
@@ -34,7 +36,12 @@ export async function GET(
   }
 
   let status = row.status as string;
-  if (status === "pendente" || status === "expirada") {
+  // Só tentativas recentes (um checkout antigo pago depois é resolvido pelo
+  // webhook e pelo cron) e no máximo uma consulta à AbacatePay a cada poucos
+  // segundos por assinatura: o polling não pode gastar a chave da plataforma.
+  const recent =
+    Date.now() - new Date(row.created_at as string).getTime() < CHECKOUT_REUSE_HOURS * 60 * 60 * 1000;
+  if ((status === "pendente" || (status === "expirada" && recent)) && (await claimProviderCall(id, "last_reconciled_at"))) {
     try {
       status = (await syncMemberSubscription(id)).status;
     } catch (err) {

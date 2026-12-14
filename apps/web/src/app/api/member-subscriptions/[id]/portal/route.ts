@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import { createSupabaseServerClient } from "@vippin/supabase/client/server";
 import { getSubscriptionGateway } from "@vippin/supabase/factories/payment-factory";
+import { claimProviderCall } from "@/lib/member-subscriptions/throttle-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,6 +41,11 @@ export async function POST(
   }
   if (!PORTAL_STATUSES.has(row.status as string) || !row.abacate_customer_id || !row.abacate_checkout_id) {
     return Response.json({ error: "Essa assinatura não tem pagamento para gerenciar." }, { status: 409 });
+  }
+
+  // Uma sessão do portal por vez (cada pedido cria uma na AbacatePay).
+  if (!(await claimProviderCall(id, "portal_requested_at"))) {
+    return Response.json({ error: "Aguarde alguns segundos e tente de novo." }, { status: 429 });
   }
 
   try {

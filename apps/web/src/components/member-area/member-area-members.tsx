@@ -69,7 +69,7 @@ export function MemberAreaMembers({ plans }: MemberAreaMembersProps) {
   return (
     <Section
       title="Membros"
-      description="Enquanto a assinatura não chega, adicione quem vai participar pelo e-mail da conta na Vippin ou pelo @."
+      description="Quem assina entra sozinho. Você também pode adicionar alguém sem cobrança pelo e-mail da conta na Vippin ou pelo @."
     >
       {activePlans.length === 0 ? (
         <p className="text-muted-foreground">Crie um plano para adicionar membros.</p>
@@ -83,7 +83,7 @@ export function MemberAreaMembers({ plans }: MemberAreaMembersProps) {
             Ativos ({activeCount})
           </FilterButton>
           <FilterButton active={filter === "outros"} onClick={() => setFilter("outros")}>
-            Removidos ({inactiveCount})
+            Inativos ({inactiveCount})
           </FilterButton>
         </div>
 
@@ -95,7 +95,7 @@ export function MemberAreaMembers({ plans }: MemberAreaMembersProps) {
           <p className="text-muted-foreground text-sm">Carregando membros...</p>
         ) : visible.length === 0 ? (
           <p className="text-muted-foreground">
-            {filter === "ativa" ? "Nenhum membro ainda." : "Ninguém foi removido."}
+            {filter === "ativa" ? "Nenhum membro ainda." : "Nenhum membro inativo."}
           </p>
         ) : (
           <Card variant="outline" className="gap-0 py-0">

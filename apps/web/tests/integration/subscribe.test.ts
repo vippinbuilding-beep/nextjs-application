@@ -141,6 +141,41 @@ test("produto criado ao mesmo tempo por outro checkout: usa o que existe", async
   }
 });
 
+test("limite de tentativas: loop de assinar não gasta a AbacatePay (429)", async () => {
+  // Revisão de segurança: alternar mensal/anual em loop criava checkouts sem fim.
+  const { MAX_SUBSCRIBE_ATTEMPTS_PER_HOUR } = await import("@/lib/member-subscriptions/throttle-server");
+  await expireLive();
+  const { count } = await admin
+    .from("member_subscriptions")
+    .select("id", { count: "exact", head: true })
+    .eq("area_id", fx.areaId)
+    .eq("user_id", fx.memberId)
+    .gt("created_at", new Date(Date.now() - 3600000).toISOString());
+  const { data: product } = await admin.from("member_plan_products").select("id").eq("plan_id", fx.planId).eq("interval", "month").is("archived_at", null).single();
+  const missing = Math.max(0, MAX_SUBSCRIBE_ATTEMPTS_PER_HOUR - (count ?? 0));
+  if (missing > 0) {
+    await admin.from("member_subscriptions").insert(
+      Array.from({ length: missing }, () => ({
+        area_id: fx.areaId, plan_id: fx.planId, product_id: product!.id, user_id: fx.memberId,
+        creator_id: fx.creatorId, interval: "month", amount_cents: 1990, status: "expirada",
+      }))
+    );
+  }
+  const callsBefore = fake.calls.length;
+  await assert.rejects(() => start("year"), /Muitas tentativas/);
+  assert.equal(fake.calls.length, callsBefore, "nenhuma chamada à AbacatePay");
+});
+
+test("uma consulta/sessão na AbacatePay por vez por assinatura (status e portal)", async () => {
+  const { claimProviderCall } = await import("@/lib/member-subscriptions/throttle-server");
+  for (const column of ["last_reconciled_at", "portal_requested_at"] as const) {
+    await admin.from("member_subscriptions").update({ [column]: null }).eq("id", fx.rowId);
+    assert.equal(await claimProviderCall(fx.rowId, column), true, `${column}: primeira passa`);
+    assert.equal(await claimProviderCall(fx.rowId, column), false, `${column}: repetida em seguida não passa`);
+    assert.equal(await claimProviderCall(fx.rowId, column, 0), true, `${column}: depois do intervalo passa`);
+  }
+});
+
 after(async () => {
   await fx.cleanup();
 });

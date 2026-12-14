@@ -11,6 +11,7 @@ import { MemberAreaForm } from "@/components/member-area/member-area-form";
 import { MemberAreaMembers } from "@/components/member-area/member-area-members";
 import { MemberPlansEditor } from "@/components/member-area/member-plans-editor";
 import { useAuth } from "@/components/providers/auth-provider";
+import { liveSubscriptionsFromResponse } from "@/lib/member-area/unpublish";
 import { hasPayoutDetails } from "@/lib/profile/payout-details";
 import { toast } from "@/lib/toast";
 import { communityPath } from "@vippin/core/domain/community";
@@ -84,8 +85,15 @@ export function CreatorMemberAreaPanel() {
       // Tirar do ar cancela as assinaturas (D16): com assinantes, confirma antes.
       if (isPublished && unpublishSubscribers === null) {
         const response = await fetch("/api/member-area/status");
-        const body = (await response.json().catch(() => null)) as { liveSubscriptions?: number } | null;
-        const count = body?.liveSubscriptions ?? 0;
+        const count = liveSubscriptionsFromResponse(
+          response.ok,
+          await response.json().catch(() => null)
+        );
+        // Sem a contagem não dá para confirmar: nunca trata a falha como zero.
+        if (count === null) {
+          toast.error("Não foi possível conferir as assinaturas. Tente de novo.");
+          return;
+        }
         if (count > 0) {
           setUnpublishSubscribers(count);
           return;

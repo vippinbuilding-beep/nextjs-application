@@ -16,6 +16,7 @@ import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import { getSubscriptionGateway } from "@vippin/supabase/factories/payment-factory";
 import { MemberAreaApiError } from "@/lib/member-area/members-server";
 import { hasPayoutDetails } from "@/lib/profile/payout-details";
+import { tooManySubscribeAttempts } from "./throttle-server";
 
 type AdminClient = SupabaseClient;
 
@@ -260,6 +261,16 @@ export async function startSubscription(input: {
         409
       );
     }
+  }
+
+  // Cada nova tentativa chama a AbacatePay (apaga o checkout anterior, cria
+  // outro): limite por pessoa e área para um loop não gastar a chave da
+  // plataforma nem encher a tabela.
+  if (await tooManySubscribeAttempts(context.area.id, input.userId)) {
+    throw new MemberAreaApiError("Muitas tentativas de assinar. Tente de novo em alguns minutos.", 429);
+  }
+
+  if (live) {
     // Outro plano/intervalo, preço mudou ou link vencido: encerra o anterior.
     if (live.abacate_checkout_id) {
       await gateway.deleteSubscriptionCheckout(live.abacate_checkout_id as string).catch((err) => {
