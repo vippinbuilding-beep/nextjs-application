@@ -17,6 +17,8 @@ export const MAX_SUBSCRIBE_ATTEMPTS_PER_HOUR = 10;
 /**
  * Reserva a vez de chamar a AbacatePay por esta assinatura (atômico: só uma
  * chamada a cada `cooldownMs`). Devolve false se outra chamada foi recente.
+ * Nunca lança: se o banco falhar aqui, só pula a chamada (a página de volta
+ * continua consultando o status gravado em vez de cair num erro).
  */
 export async function claimProviderCall(
   subscriptionId: string,
@@ -31,7 +33,10 @@ export async function claimProviderCall(
     .eq("id", subscriptionId)
     .or(`${column}.is.null,${column}.lt.${new Date(now.getTime() - cooldownMs).toISOString()}`)
     .select("id");
-  if (error) throw new Error(error.message);
+  if (error) {
+    console.error("[assinatura] não reservou a consulta à AbacatePay:", error.message);
+    return false;
+  }
   return (data ?? []).length > 0;
 }
 

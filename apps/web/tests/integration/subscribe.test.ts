@@ -176,6 +176,13 @@ test("uma consulta/sessão na AbacatePay por vez por assinatura (status e portal
   }
 });
 
+test("reserva da consulta nunca derruba a rota: erro do banco vira 'não consulta agora'", async () => {
+  // Revisão: um erro aqui derrubava o polling da página de volta (500 sem JSON).
+  const { claimProviderCall } = await import("@/lib/member-subscriptions/throttle-server");
+  assert.equal(await claimProviderCall("nao-e-uuid", "last_reconciled_at"), false);
+  assert.equal(await claimProviderCall("nao-e-uuid", "portal_requested_at"), false);
+});
+
 after(async () => {
   await fx.cleanup();
 });
