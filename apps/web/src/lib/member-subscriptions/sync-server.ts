@@ -181,7 +181,7 @@ async function upsertSubscriptionMembership(
   const admin = createSupabaseAdminClient();
   const { data: existing, error } = await admin
     .from("memberships")
-    .select("id, source, status, active_until, canceled_at")
+    .select("id, source, status, active_until, canceled_at, plan_id")
     .eq("area_id", row.area_id)
     .eq("user_id", row.user_id)
     .maybeSingle();
@@ -226,10 +226,17 @@ async function upsertSubscriptionMembership(
     (!existing.active_until || new Date(existing.active_until).getTime() > Date.now());
   if (manualStillActive) return existing.id as string;
 
-  // Nunca encurta o acesso: um evento atrasado não volta o prazo.
+  // Nunca encurta o acesso: um evento atrasado não volta o prazo. Só vale
+  // para um acesso que ainda está de pé e no mesmo plano: o prazo de uma
+  // membership encerrada (reembolso, contestação, remoção) ou de outro plano
+  // não passa para esta assinatura.
   const currentUntil = existing.active_until ? new Date(existing.active_until) : null;
   const until =
-    existing.source === "subscription" && currentUntil && currentUntil > activeUntil
+    existing.source === "subscription" &&
+    (existing.status === "ativa" || existing.status === "inadimplente") &&
+    existing.plan_id === row.plan_id &&
+    currentUntil &&
+    currentUntil > activeUntil
       ? currentUntil
       : activeUntil;
 
@@ -439,19 +446,22 @@ async function recomputeAccessAfterReversal(row: SubscriptionRow): Promise<void>
     // registrada, se o webhook atrasou). Cancelada: só se a última cobrança
     // continua paga (não foi reembolsada nem contestada).
     if (other.status === "cancelada") {
-      // Só a que o próprio membro cancelou mantém o período pago; o que o
-      // criador ou o sistema cortou (membro removido, área fora do ar,
-      // duplicata) não volta.
-      if (other.canceled_by !== "membro") continue;
+      // Cancelada pelo membro, ou pelo criador ao tirar a área do ar (o
+      // acesso pago seguiu até o fim do período), mantém o que foi pago. O
+      // que o sistema cortou (duplicata, tentativas esgotadas) não volta, nem
+      // o período de um membro removido (`access_cut_at` acima e a retenção
+      // `member_removed` aqui).
+      if (other.canceled_by !== "membro" && other.canceled_by !== "criador") continue;
       const { data: lastCharge, error: chargeError } = await admin
         .from("membership_charges")
-        .select("status")
+        .select("status, hold_reason")
         .eq("subscription_id", other.id)
         .order("paid_at", { ascending: false })
         .limit(1)
         .maybeSingle();
       if (chargeError) throw new Error(chargeError.message);
       if (!lastCharge || lastCharge.status !== "paid") continue;
+      if (lastCharge.hold_reason === "member_removed") continue;
     }
     const paidEnd = withCarryOver(
       { carried_over_seconds: (other.carried_over_seconds as number) ?? 0 },
@@ -716,7 +726,7 @@ async function activationBlockedReason(row: SubscriptionRow): Promise<string | n
 
   const { data: membership, error: membershipError } = await admin
     .from("memberships")
-    .select("source, status, active_until")
+    .select("source, status, active_until, plan_id")
     .eq("area_id", row.area_id)
     .eq("user_id", row.user_id)
     .maybeSingle();
@@ -727,6 +737,18 @@ async function activationBlockedReason(row: SubscriptionRow): Promise<string | n
     (!membership.active_until || new Date(membership.active_until).getTime() > Date.now())
   ) {
     return "Membro já tem acesso manual";
+  }
+  // Aba antiga de outro plano paga enquanto o acesso pago de um plano corre:
+  // o período pago não passa para outro plano (mesma regra do início).
+  if (
+    membership?.source === "subscription" &&
+    (membership.status === "ativa" || membership.status === "inadimplente") &&
+    membership.plan_id &&
+    membership.plan_id !== row.plan_id &&
+    membership.active_until &&
+    new Date(membership.active_until).getTime() > Date.now()
+  ) {
+    return "Outro plano com acesso pago em curso";
   }
   return null;
 }
@@ -837,7 +859,8 @@ export async function endSubscriptionMembershipAccess(
   const now = new Date();
   const fields =
     until === "now"
-      ? { status: "cancelada", canceled_at: now.toISOString() }
+      ? // O prazo vai junto: uma assinatura nova não herda o período cortado.
+        { status: "cancelada", canceled_at: now.toISOString(), active_until: now.toISOString() }
       : until > now
         ? { status: "ativa", active_until: until.toISOString() }
         : { status: "expirada", active_until: until.toISOString() };

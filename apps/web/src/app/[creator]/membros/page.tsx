@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 
 import { MemberAreaCover } from "@/components/member-area/member-area-cover";
 import { SubscribePlanButtons } from "@/components/member-area/subscribe-plan-buttons";
+import { resubscribeDescription } from "@/lib/member-area/resubscribe-copy";
 import { PublicNavBar } from "@/components/navigation/public-nav-bar";
 import { createMemberAreaMetadata } from "@/lib/metadata";
 import {
@@ -104,6 +105,25 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
     canResubscribe = (count ?? 0) === 0;
   }
 
+  // Os dias que faltam só passam para o mesmo plano, se ele ainda está à
+  // venda, e só se ainda há período pago (a carência de quem estava em
+  // atraso não conta).
+  const currentPlanAvailable = !!membership?.plan_id && plans.some((plan) => plan.id === membership.plan_id);
+  let hasPaidDaysLeft = false;
+  if (canResubscribe && authUser) {
+    const { data: lastCancelled } = await supabase
+      .from("member_subscriptions")
+      .select("current_period_end")
+      .eq("area_id", area.id)
+      .eq("user_id", authUser.id)
+      .eq("status", "cancelada")
+      .order("canceled_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    hasPaidDaysLeft =
+      !!lastCancelled?.current_period_end && new Date(lastCancelled.current_period_end).getTime() > Date.now();
+  }
+
   const accessUntilLabel = membership?.active_until
     ? new Date(membership.active_until).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })
     : null;
@@ -168,7 +188,7 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
           title="Planos"
           description={
             canResubscribe
-              ? `Sua assinatura foi cancelada e o acesso continua${accessUntilLabel ? ` até ${accessUntilLabel}` : " até o fim do período pago"}. Se assinar o mesmo plano de novo agora (mensal ou anual), os dias que faltam são somados ao novo período.`
+              ? resubscribeDescription({ accessUntilLabel, currentPlanAvailable, hasPaidDaysLeft })
               : isMember
               ? "Você já é membro desta área."
               : "Assinatura no cartão, renovada automaticamente. Cancele quando quiser: o acesso vai até o fim do período pago."

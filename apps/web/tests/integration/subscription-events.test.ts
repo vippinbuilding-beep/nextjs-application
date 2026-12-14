@@ -231,6 +231,24 @@ test("cron: evento preso na caixa de entrada é reprocessado; reserva em curso �
   }
 });
 
+test("cobrança depois do nosso cancelamento: o acesso soma os dias trazidos", async () => {
+  // Revisão: o acesso ia só até o fim do período da AbacatePay, sem os dias
+  // trazidos da assinatura anterior.
+  await reset();
+  const mid = await setMembership({ status: "ativa", source: "subscription", active_until: new Date(Date.now() + 12 * DAY).toISOString() });
+  await setRow(fx.rowId, {
+    status: "cancelada", canceled_at: new Date().toISOString(), canceled_by: "membro",
+    abacate_subscription_id: SUBS, current_period_end: new Date(Date.now() + 2 * DAY).toISOString(),
+    membership_id: mid, carried_over_seconds: 10 * 86400,
+  });
+  // A renovação cobrada pouco antes do cancelamento chega junto do aviso de
+  // cancelamento (o membro cancelou aqui).
+  fake.subscription = provider(isoDay(32 * DAY), SUBS, "cancelled");
+  await handleSubscriptionEvent(event("cancelled", { payment: payment(), subscriptionStatus: "cancelled", cancelledDueTo: "Cancelada pelo cliente" }));
+  const m = await membership();
+  assert.ok(new Date(m!.active_until).getTime() > Date.now() + 41 * DAY, "32 dias pagos + 10 trazidos");
+});
+
 test("cancelada aqui e ainda ativa na AbacatePay: renovação registrada retida e cancelamento refeito", async () => {
   // Bug: a função morria entre gravar o cancelamento e chamar a API; o
   // membro seguia cobrado sem acesso e nada corrigia.
@@ -576,6 +594,92 @@ test("contestação no cartão de quem já cancelou corta o acesso", async () =>
   // A disputa perdida depois não dá erro nem devolve o acesso.
   await processAbacatePayEvent({ id: `log_ev_lost_${fx.tag}`, event: "checkout.lost", data: { checkout: { id: "bill_d", externalId: fx.rowId, frequency: "SUBSCRIPTION" }, payment: { id: pay.id } } } as never);
   assert.equal((await membership())!.status, "cancelada");
+});
+
+test("reembolsado não recupera o prazo antigo assinando um mês", async () => {
+  // Revisão de segurança: o fim na hora deixava o active_until antigo (um
+  // ano), e a assinatura nova herdava esse prazo pelo "nunca encurta".
+  await reset();
+  const yearEnd = new Date(Date.now() + 360 * DAY).toISOString();
+  const mid = await setMembership({ status: "ativa", source: "subscription", active_until: yearEnd });
+  await setRow(fx.otherRowId, { status: "ativa", abacate_subscription_id: OTHER_SUBS, membership_id: mid, current_period_end: yearEnd });
+  fake.subscription = provider(isoDay(360 * DAY), OTHER_SUBS, "cancelled");
+  await handleSubscriptionEvent(event("cancelled", { subscriptionStatus: "cancelled", cancelledDueTo: "Cancelada pelo reembolso pedido pelo cliente no portal" }, fx.otherRowId, OTHER_SUBS));
+  const ended = await membership();
+  assert.equal(ended!.status, "cancelada");
+  assert.ok(new Date(ended!.active_until).getTime() <= Date.now() + 60000, "o prazo vai junto com o fim");
+
+  // Mesmo com um prazo antigo esquecido na membership encerrada, a nova não herda.
+  await admin.from("memberships").update({ active_until: yearEnd }).eq("id", mid!);
+  await setRow(fx.rowId, { status: "pendente" });
+  fake.subscription = provider(isoDay(30 * DAY));
+  await syncMemberSubscription(fx.rowId, event("completed", { payment: payment() }));
+  const m = await membership();
+  assert.equal(m!.status, "ativa");
+  assert.ok(new Date(m!.active_until).getTime() < Date.now() + 40 * DAY, "só o mês pago");
+});
+
+test("aba antiga de outro plano paga com acesso pago correndo: não herda o período", async () => {
+  // Revisão de segurança: checkout do plano caro aberto, assina anual
+  // barato, cancela e paga a aba antiga: o plano caro ficava com o ano.
+  await reset();
+  const { data: premium } = await admin.from("member_plans").insert({ area_id: fx.areaId, name: "Plano Caro", price_cents: 9990 }).select("id").single();
+  let originalProduct: { product_id: string; amount_cents: number } | null = null;
+  try {
+    const yearEnd = new Date(Date.now() + 360 * DAY).toISOString();
+    const mid = await setMembership({ status: "ativa", source: "subscription", active_until: yearEnd });
+    await setRow(fx.otherRowId, {
+      status: "cancelada", canceled_at: new Date().toISOString(), canceled_by: "membro",
+      abacate_subscription_id: OTHER_SUBS, current_period_end: yearEnd, membership_id: mid,
+    });
+    const { data: premiumProduct } = await admin.from("member_plan_products")
+      .insert({ plan_id: premium!.id, interval: "month", price_cents: 9990, abacate_product_id: `prod_caro_${fx.tag}` })
+      .select("id").single();
+    const { data: original } = await admin.from("member_subscriptions").select("product_id, amount_cents").eq("id", fx.rowId).single();
+    originalProduct = original!;
+    const { error: moveError } = await admin.from("member_subscriptions")
+      .update({ plan_id: premium!.id, product_id: premiumProduct!.id, amount_cents: 9990 }).eq("id", fx.rowId);
+    assert.ifError(moveError);
+    await setRow(fx.rowId, { status: "expirada" });
+    fake.subscription = { ...provider(isoDay(30 * DAY)), amountCents: 9990 };
+    const pay = { ...payment(), amountCents: 9990 };
+    await syncMemberSubscription(fx.rowId, event("completed", { payment: pay }));
+    const m = (await admin.from("memberships").select("plan_id, active_until").eq("id", mid!).single()).data!;
+    assert.equal(m.plan_id, fx.planId, "o plano da membership não muda");
+    assert.equal((await row()).status, "cancelada", "a assinatura paga é cancelada (reembolso manual)");
+  } finally {
+    if (originalProduct) {
+      await admin.from("member_subscriptions").update({ plan_id: fx.planId, ...originalProduct }).eq("id", fx.rowId);
+    }
+    await admin.from("membership_charges").delete().eq("subscription_id", fx.rowId);
+    await admin.from("member_plan_products").delete().eq("plan_id", premium!.id);
+    await admin.from("member_plans").delete().eq("id", premium!.id);
+  }
+});
+
+test("área tirada do ar e republicada: reembolso da assinatura nova mantém o período pago da anterior", async () => {
+  // Revisão: o recálculo só aceitava canceladas pelo membro; a cancelada ao
+  // tirar do ar (acesso pago até o fim) era ignorada.
+  await reset();
+  const end = new Date(Date.now() + 20 * DAY).toISOString();
+  const mid = await setMembership({ status: "ativa", source: "subscription", active_until: end });
+  await setRow(fx.otherRowId, {
+    status: "cancelada", canceled_at: new Date().toISOString(), canceled_by: "criador",
+    abacate_subscription_id: OTHER_SUBS, current_period_end: end, membership_id: mid,
+  });
+  const pay = payment();
+  await admin.from("membership_charges").insert({
+    subscription_id: fx.otherRowId, membership_id: mid, area_id: fx.areaId, creator_id: fx.creatorId, user_id: fx.memberId,
+    abacate_payment_id: pay.id, payment_method: "card", amount_cents: 1990, gateway_fee_cents: 130, platform_fee_cents: 37, creator_net_cents: 1823,
+    paid_at: new Date().toISOString(), funds_available_at: new Date(Date.now() + 30 * DAY).toISOString(),
+  });
+  await orderCreation(fx.otherRowId, fx.rowId);
+  await setRow(fx.rowId, { status: "ativa", abacate_subscription_id: SUBS, membership_id: mid, current_period_end: new Date(Date.now() + 30 * DAY).toISOString() });
+  fake.subscription = provider(isoDay(30 * DAY), SUBS, "cancelled");
+  await handleSubscriptionEvent(event("cancelled", { subscriptionStatus: "cancelled", cancelledDueTo: "Cancelada pelo reembolso pedido pelo cliente no portal" }));
+  const m = await membership();
+  assert.equal(m!.status, "ativa");
+  assert.ok(Math.abs(new Date(m!.active_until).getTime() - Date.parse(end)) < 60000, "até o fim do período pago da anterior");
 });
 
 test("tirar do ar: uma assinatura com erro não impede o cancelamento das outras", async () => {

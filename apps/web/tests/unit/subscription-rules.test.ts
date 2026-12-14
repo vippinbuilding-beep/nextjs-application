@@ -70,3 +70,17 @@ test("tirar do ar: contagem de assinaturas que falhou nunca vira zero (pularia a
   assert.equal(liveSubscriptionsFromResponse(true, { liveSubscriptions: "3" }), null);
   assert.equal(liveSubscriptionsFromResponse(true, {}), null);
 });
+
+test("texto de quem cancelou: só promete os dias pagos quando eles existem e o plano segue à venda", async () => {
+  // Revisão: a página prometia somar dias a quem cancelou em atraso (só
+  // carência, nada pago) e a quem tinha o plano desativado (não pode assinar).
+  const { resubscribeDescription } = await import("@/lib/member-area/resubscribe-copy");
+  const base = { accessUntilLabel: "20/12/2026", currentPlanAvailable: true, hasPaidDaysLeft: true };
+  assert.match(resubscribeDescription(base), /até 20\/12\/2026.*dias pagos que faltam são somados/);
+  const grace = resubscribeDescription({ ...base, hasPaidDaysLeft: false });
+  assert.doesNotMatch(grace, /somados/);
+  assert.match(grace, /pode assinar o mesmo plano/);
+  const gone = resubscribeDescription({ ...base, currentPlanAvailable: false });
+  assert.doesNotMatch(gone, /somados|assinar o mesmo plano/);
+  assert.match(gone, /não está mais disponível/);
+});
