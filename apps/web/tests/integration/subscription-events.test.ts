@@ -554,6 +554,30 @@ test("tirar do ar em segundo plano: se a área voltar ao ar, para e libera o rep
   assert.deepEqual(charge, { transfer_status: "pending", hold_reason: null }, "retenção desfeita");
 });
 
+test("contestação no cartão de quem já cancelou corta o acesso", async () => {
+  // Revisão de segurança: só o reembolso recalculava; com a disputa o membro
+  // tinha o dinheiro de volta e o acesso até o fim do período.
+  await reset();
+  const end = new Date(Date.now() + 300 * DAY).toISOString();
+  const mid = await setMembership({ status: "ativa", source: "subscription", active_until: end });
+  await setRow(fx.rowId, {
+    status: "cancelada", canceled_at: new Date().toISOString(), canceled_by: "membro",
+    abacate_subscription_id: SUBS, current_period_end: end, membership_id: mid,
+  });
+  const pay = payment();
+  await admin.from("membership_charges").insert({
+    subscription_id: fx.rowId, membership_id: mid, area_id: fx.areaId, creator_id: fx.creatorId, user_id: fx.memberId,
+    abacate_payment_id: pay.id, payment_method: "card", amount_cents: 1990, gateway_fee_cents: 130, platform_fee_cents: 37, creator_net_cents: 1823,
+    paid_at: new Date().toISOString(), funds_available_at: new Date(Date.now() + 30 * DAY).toISOString(),
+  });
+  const { processAbacatePayEvent } = await import("@/lib/payments/abacatepay-events");
+  await processAbacatePayEvent({ id: `log_ev_disp_${fx.tag}`, event: "checkout.disputed", data: { checkout: { id: "bill_d", externalId: fx.rowId, frequency: "SUBSCRIPTION" }, payment: { id: pay.id } } } as never);
+  assert.equal((await membership())!.status, "cancelada", "acesso acaba com a contestação");
+  // A disputa perdida depois não dá erro nem devolve o acesso.
+  await processAbacatePayEvent({ id: `log_ev_lost_${fx.tag}`, event: "checkout.lost", data: { checkout: { id: "bill_d", externalId: fx.rowId, frequency: "SUBSCRIPTION" }, payment: { id: pay.id } } } as never);
+  assert.equal((await membership())!.status, "cancelada");
+});
+
 test("tirar do ar: uma assinatura com erro não impede o cancelamento das outras", async () => {
   const { cancelLiveSubscriptions } = await import("@/lib/member-subscriptions/cancel-server");
   await reset();

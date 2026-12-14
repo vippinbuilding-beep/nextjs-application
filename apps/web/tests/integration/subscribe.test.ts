@@ -94,6 +94,43 @@ test("assinante que cancelou pode assinar de novo; com assinatura viva, não", a
   }
 });
 
+test("com acesso pago correndo, assinar de novo só no mesmo plano", async () => {
+  // Revisão: anual barato cancelado + mensal caro levava os meses pagos
+  // para o plano caro (canais restritos por plano).
+  await expireLive();
+  const { data: premium } = await admin
+    .from("member_plans")
+    .insert({ area_id: fx.areaId, name: "Plano Caro", price_cents: 9990 })
+    .select("id")
+    .single();
+  const end = new Date(Date.now() + 300 * 86400000).toISOString();
+  await admin.from("memberships").insert({
+    area_id: fx.areaId, user_id: fx.memberId, plan_id: fx.planId,
+    status: "ativa", source: "subscription", active_until: end,
+  });
+  try {
+    await admin.from("member_subscriptions").update({
+      status: "cancelada", canceled_at: new Date().toISOString(), canceled_by: "membro",
+      abacate_subscription_id: `subs_plan_${fx.tag}`, current_period_end: end,
+    }).eq("id", fx.otherRowId);
+    await assert.rejects(
+      () => startSubscription({ userId: fx.memberId, planId: premium!.id, interval: "month", origin: ORIGIN }),
+      /espere esse acesso acabar/,
+      "outro plano: recusa"
+    );
+    const same = await start("year");
+    assert.ok(same.checkoutUrl, "mesmo plano (anual): pode");
+    await expireLive();
+  } finally {
+    await admin.from("member_subscriptions").update({
+      status: "expirada", canceled_at: null, canceled_by: null, abacate_subscription_id: null, current_period_end: null,
+    }).eq("id", fx.otherRowId);
+    await admin.from("memberships").delete().eq("area_id", fx.areaId).eq("user_id", fx.memberId);
+    await admin.from("member_plan_products").delete().eq("plan_id", premium!.id);
+    await admin.from("member_plans").delete().eq("id", premium!.id);
+  }
+});
+
 test("checkout aberto é reaproveitado (duas abas não criam dois)", async () => {
   await expireLive();
   const first = await start();

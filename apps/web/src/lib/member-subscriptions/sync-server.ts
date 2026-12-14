@@ -330,7 +330,7 @@ async function paidDaysToCarry(row: SubscriptionRow): Promise<number> {
   }
   const { data: previous, error } = await admin
     .from("member_subscriptions")
-    .select("current_period_end, carried_over_seconds")
+    .select("current_period_end, carried_over_seconds, plan_id")
     .eq("area_id", row.area_id)
     .eq("user_id", row.user_id)
     .neq("id", row.id)
@@ -342,6 +342,8 @@ async function paidDaysToCarry(row: SubscriptionRow): Promise<number> {
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!previous) return 0;
+  // Dias pagos valem só para o mesmo plano (mensal ↔ anual, D18).
+  if (previous.plan_id !== row.plan_id) return 0;
   const paidEnd = withCarryOver(
     { carried_over_seconds: (previous.carried_over_seconds as number) ?? 0 },
     new Date(previous.current_period_end as string)
@@ -1087,7 +1089,8 @@ async function settleChargeAfterOurCancel(
       if (membership?.source === "subscription" && membership.status !== "cancelada") {
         const { error: updateError } = await admin
           .from("memberships")
-          .update({ status: "ativa", active_until: providerEnd.toISOString() })
+          // Os dias trazidos de antes continuam valendo.
+          .update({ status: "ativa", active_until: withCarryOver(row, providerEnd).toISOString() })
           .eq("id", membership.id)
           .eq("source", "subscription")
           .neq("status", "cancelada");
@@ -1116,7 +1119,9 @@ async function settleChargeAfterOurCancel(
  * `checkout.refunded` / `disputed` / `lost` de uma cobrança de assinatura:
  * marca a cobrança (repasse cancelado ou travado). O reembolso de uma
  * assinatura já cancelada também corta o acesso, a não ser que outra
- * assinatura viva da pessoa sustente a membership. A disputa corta pelo `subscription.cancelled` (`dispute_opened`).
+ * assinatura da pessoa sustente a membership. A disputa de uma assinatura
+ * viva corta pelo `subscription.cancelled` (`dispute_opened`); a de uma já
+ * cancelada só chega aqui, então corta aqui também.
  */
 export async function handleSubscriptionChargeEvent(
   event: SubscriptionCheckoutChargeEvent
@@ -1147,7 +1152,9 @@ export async function handleSubscriptionChargeEvent(
   // Só corta o acesso de assinatura já encerrada (o reembolso pelo portal
   // cancela a assinatura). Um estorno avulso pela equipe numa assinatura que
   // segue cobrando não tira o acesso: isso fica com a equipe/criador.
-  if (changed && event.kind === "refunded" && row.status === "cancelada" && row.membership_id) {
+  // Contestação no cartão de quem já cancelou: sem isso o membro teria o
+  // dinheiro de volta e o acesso até o fim do período.
+  if (changed && row.status === "cancelada" && row.membership_id) {
     // O que outras assinaturas da pessoa pagaram continua valendo.
     await recomputeAccessAfterReversal(row);
   }

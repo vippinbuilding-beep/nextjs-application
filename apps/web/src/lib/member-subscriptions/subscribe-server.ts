@@ -211,23 +211,31 @@ export async function startSubscription(input: {
 
   const { data: membership, error: membershipError } = await admin
     .from("memberships")
-    .select("status, active_until, source")
+    .select("status, active_until, source, plan_id")
     .eq("area_id", context.area.id)
     .eq("user_id", input.userId)
     .maybeSingle();
   if (membershipError) throw new MemberAreaApiError(membershipError.message, 500);
-  // Quem cancelou a assinatura segue com acesso até o fim do período e pode
-  // assinar de novo (voltar atrás ou trocar mensal/anual, D18): o acesso
-  // nunca encurta. Uma assinatura ainda viva é recusada logo abaixo.
-  if (
-    membership &&
-    membership.source !== "subscription" &&
+  const stillActive =
+    !!membership &&
     isMembershipActive({
       status: membership.status as MembershipStatus,
       activeUntil: membership.active_until ? new Date(membership.active_until) : undefined,
-    })
-  ) {
+    });
+  // Quem cancelou a assinatura segue com acesso até o fim do período e pode
+  // assinar de novo (voltar atrás ou trocar mensal/anual, D18): o acesso
+  // nunca encurta. Uma assinatura ainda viva é recusada logo abaixo.
+  if (stillActive && membership!.source !== "subscription") {
     throw new MemberAreaApiError("Você já é membro desta área.", 409);
+  }
+  // Com acesso pago correndo, só o mesmo plano: a data de acesso nunca
+  // encurta, então outro plano herdaria o período pago do anterior
+  // (anual barato virando acesso ao plano caro).
+  if (stillActive && membership!.plan_id && membership!.plan_id !== input.planId) {
+    throw new MemberAreaApiError(
+      "Você ainda tem acesso pelo seu plano atual. Para trocar de plano, espere esse acesso acabar.",
+      409
+    );
   }
 
   // Assinatura viva da mesma pessoa nesta área.

@@ -168,7 +168,7 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
           title="Planos"
           description={
             canResubscribe
-              ? `Sua assinatura foi cancelada e o acesso continua${accessUntilLabel ? ` até ${accessUntilLabel}` : " até o fim do período pago"}. Se assinar de novo agora, os dias que faltam são somados ao novo período.`
+              ? `Sua assinatura foi cancelada e o acesso continua${accessUntilLabel ? ` até ${accessUntilLabel}` : " até o fim do período pago"}. Se assinar o mesmo plano de novo agora (mensal ou anual), os dias que faltam são somados ao novo período.`
               : isMember
               ? "Você já é membro desta área."
               : "Assinatura no cartão, renovada automaticamente. Cancele quando quiser: o acesso vai até o fim do período pago."
@@ -215,6 +215,12 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
                       <div className="mt-auto">
                         {isCurrent ? (
                           <p className="text-sm font-medium">Seu plano</p>
+                        ) : canResubscribe && membership?.plan_id !== plan.id ? (
+                          // Enquanto o acesso corre, só o mesmo plano (mensal ou
+                          // anual): os dias pagos valem para ele.
+                          <p className="text-muted-foreground text-sm">
+                            Disponível quando seu acesso atual acabar.
+                          </p>
                         ) : (isMember && !canResubscribe) || isOwner || area.status !== "active" ? null : (
                           <SubscribePlanButtons
                             planId={plan.id}
