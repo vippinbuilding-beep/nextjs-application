@@ -57,17 +57,19 @@ test("saldo: só entra a cobrança liberada e sem disputa; a do cartão aguarda"
   assert.ok(b.nextReleaseAt);
 });
 
-test("saque falha: cobranças ficam failed; o cron tenta de novo e envia", async () => {
+test("saque falha: parcelas ficam failed; o cron tenta de novo e envia", async () => {
   pix.fail = true;
   const r = await withdrawCreatorPayout(CREATOR);
   assert.equal(r.ok, false);
-  const { data: failed } = await admin.from("membership_charges").select("id, transfer_status, transfer_error").like("abacate_payment_id", `card_${tag}_%`).eq("transfer_status", "failed");
+  // O repasse sai por parcela (migration 20270104): quem falha é a parcela.
+  const { data: mine } = await admin.from("membership_charges").select("id").like("abacate_payment_id", `card_${tag}_%`);
+  const { data: failed } = await admin.from("membership_charge_parcels").select("*").in("charge_id", mine!.map((c) => c.id)).eq("transfer_status", "failed");
   assert.equal(failed!.length, 2);
+  assert.ok(failed!.every((f: any) => f.transfer_error));
   // O cron só pega falhas com mais de 5 min: envelhece sem passar pelo gatilho de updated_at.
-  const ids = failed!.map((f) => f.id);
-  const { data: rows } = await admin.from("membership_charges").select("*").in("id", ids);
-  await admin.from("membership_charges").delete().in("id", ids);
-  await admin.from("membership_charges").insert(rows!.map((row: any) => ({ ...row, updated_at: new Date(Date.now() - 10 * 60000).toISOString() })));
+  const ids = [...new Set(failed!.map((f: any) => f.charge_id as string))];
+  await admin.from("membership_charge_parcels").delete().in("id", failed!.map((f: any) => f.id));
+  await admin.from("membership_charge_parcels").insert(failed!.map((row: any) => ({ ...row, updated_at: new Date(Date.now() - 10 * 60000).toISOString() })));
   pix.fail = false;
   const sentBefore = pix.sent.length;
   const summary = await runRetryFailedPayments({ creatorId: CREATOR });
@@ -195,12 +197,26 @@ test("saques em paralelo: um Pix só", async () => {
     const results = await Promise.all([1, 2, 3, 4].map(() => withdrawCreatorPayout(CREATOR)));
     assert.equal(results.filter((r) => r.ok).length, 1, JSON.stringify(results));
     assert.equal(pix.sent.length - sentBefore, 1);
-    assert.ok(results.some((r) => r.error?.includes("andamento")));
+    assert.ok(results.some((r) => r.error?.includes("andamento")), JSON.stringify(results));
   } finally {
     pix.delayMs = 0;
   }
   const { count } = await admin.from("creator_payout_locks").select("creator_id", { count: "exact", head: true }).eq("creator_id", CREATOR);
   assert.equal(count, 0, "reserva liberada");
+});
+
+test("clique durante o Pix de outro saque: 'em andamento', não 'em conferência'", async () => {
+  // Bug: com o Pix saindo (reserva com `sending:`), um segundo clique dizia
+  // que o saque estava em conferência pela equipe.
+  await admin.from("creator_payout_locks").delete().eq("creator_id", CREATOR);
+  await admin.from("creator_payout_locks").insert({ creator_id: CREATOR, stuck_transfer_id: `sending:withdraw-${CREATOR}-agora` });
+  try {
+    const r = await withdrawCreatorPayout(CREATOR);
+    assert.equal(r.ok, false);
+    assert.match(r.error!, /andamento/);
+  } finally {
+    await admin.from("creator_payout_locks").delete().eq("creator_id", CREATOR);
+  }
 });
 
 test("reserva velha (função caiu) é retomada", async () => {
@@ -448,6 +464,149 @@ test("renovação processada depois do corte pelo criador: repasse retido", asyn
     checkoutExternalId: ROW, metadata: {}, payment: { id: pid, amountCents: 1990, feeCents: 130, method: "card", status: "APPROVED", createdAt: new Date() } } as any);
   const { data: c } = await admin.from("membership_charges").select("transfer_status, hold_reason").eq("abacate_payment_id", pid).single();
   assert.deepEqual(c, { transfer_status: "held", hold_reason: "charged_after_cancel" });
+});
+
+// ── Repasse pró-rata do plano anual (migration 20270104) ──────────────────
+
+/** Cobrança anual: a assinatura do teste passa a anual só para criar as parcelas. */
+let yearlyProductId: string | null = null;
+async function annualCharge(paidDaysAgo: number, fields: Record<string, unknown> = {}) {
+  // O gatilho de consistência exige o produto do mesmo intervalo.
+  if (!yearlyProductId) {
+    const { data, error } = await admin.from("member_plan_products")
+      .insert({ plan_id: PLAN, interval: "year", price_cents: 19900, abacate_product_id: `prod_ano_${tag}` })
+      .select("id").single();
+    if (error) throw new Error(error.message);
+    yearlyProductId = data!.id as string;
+  }
+  const { data: original } = await admin.from("member_subscriptions").select("product_id").eq("id", ROW).single();
+  const { error: toYear } = await admin.from("member_subscriptions").update({ interval: "year", product_id: yearlyProductId }).eq("id", ROW);
+  if (toYear) throw new Error(toYear.message);
+  try {
+    const paid = new Date(Date.now() - paidDaysAgo * DAY);
+    return await charge({
+      amount_cents: 19900, gateway_fee_cents: 900, platform_fee_cents: 400, creator_net_cents: 18600,
+      paid_at: paid.toISOString(), funds_available_at: new Date(paid.getTime() + 30 * DAY).toISOString(),
+      period_start: paid.toISOString(), period_end: new Date(paid.getTime() + 365 * DAY).toISOString(),
+      ...fields,
+    });
+  } finally {
+    await admin.from("member_subscriptions").update({ interval: "month", product_id: original!.product_id }).eq("id", ROW);
+  }
+}
+const parcels = async (chargeId: string) =>
+  (await admin.from("membership_charge_parcels").select("seq, amount_cents, available_at, transfer_status, abacate_transfer_id").eq("charge_id", chargeId).order("seq")).data!;
+/** Esvazia o saldo do criador antes do cenário (outros testes deixam itens pagáveis). */
+async function drain() {
+  await withdrawCreatorPayout(CREATOR);
+}
+async function captureAlerts(fn: () => Promise<unknown>): Promise<string[]> {
+  const original = console.error;
+  const lines: string[] = [];
+  console.error = (...args: unknown[]) => {
+    lines.push(args.map((arg) => (typeof arg === "string" ? arg : JSON.stringify(arg))).join(" "));
+  };
+  try {
+    await fn();
+  } finally {
+    console.error = original;
+  }
+  return lines.filter((line) => line.includes("ALERTA"));
+}
+
+test("anual: 12 parcelas que somam a parte do criador, uma por mês a partir do D+30", async () => {
+  // Bug: o ano inteiro ia para o criador no D+30; um corte depois não tinha o que reter.
+  const c = await annualCharge(1);
+  const list = await parcels(c.id);
+  assert.equal(list.length, 12);
+  assert.equal(list.reduce((sum, p) => sum + p.amount_cents, 0), 18600);
+  assert.deepEqual(list.map((p) => p.amount_cents), Array(12).fill(1550));
+  const { data: row } = await admin.from("membership_charges").select("funds_available_at").eq("id", c.id).single();
+  const first = new Date(list[0]!.available_at);
+  assert.equal(first.getTime(), new Date(row!.funds_available_at).getTime(), "a primeira no D+30");
+  const last = new Date(list[11]!.available_at);
+  const expected = new Date(first);
+  expected.setUTCMonth(expected.getUTCMonth() + 11);
+  assert.ok(Math.abs(last.getTime() - expected.getTime()) < 3 * DAY, "a última 11 meses depois");
+  // Mensal segue com uma parcela só.
+  const m = await charge({ funds_available_at: new Date(Date.now() + 29 * DAY).toISOString(), paid_at: new Date(Date.now() - DAY).toISOString() });
+  assert.equal((await parcels(m.id)).length, 1);
+  await admin.from("membership_charges").delete().in("id", [c.id, m.id]);
+});
+
+test("anual: o saque leva só os meses já liberados; o resto aparece aguardando", async () => {
+  await drain();
+  const c = await annualCharge(100); // D+30 há 70 dias: 3 parcelas liberadas
+  const before = await getCreatorPayoutBalance(CREATOR);
+  assert.equal(before.membershipCount, 3);
+  assert.equal(before.awaitingReleaseCents >= 9 * 1550, true);
+  const r = await withdrawCreatorPayout(CREATOR);
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.membershipCount, 3);
+  const list = await parcels(c.id);
+  assert.equal(list.filter((p) => p.transfer_status === "sent").length, 3);
+  assert.ok(list.slice(0, 3).every((p) => p.abacate_transfer_id === r.abacateTransferId));
+  const row = await get(c.id);
+  assert.deepEqual([row.transfer_status, row.abacate_transfer_id], ["pending", null], "a cobrança segue aberta");
+  const again = await withdrawCreatorPayout(CREATOR);
+  assert.equal(again.ok, false, "nada mais liberado agora");
+
+  // Os meses seguintes chegam: só as parcelas novas saem; na última, a cobrança vira sent.
+  const paid = new Date(Date.now() - 400 * DAY);
+  await admin.from("membership_charges").update({ paid_at: paid.toISOString(), funds_available_at: new Date(paid.getTime() + 30 * DAY).toISOString() }).eq("id", c.id);
+  const rest = await withdrawCreatorPayout(CREATOR);
+  assert.equal(rest.ok, true, rest.error);
+  assert.equal(rest.membershipCount, 9);
+  const done = await parcels(c.id);
+  assert.ok(done.every((p) => p.transfer_status === "sent"));
+  assert.ok(done.slice(0, 3).every((p) => p.abacate_transfer_id === r.abacateTransferId), "as já pagas não mudam");
+  const final = await get(c.id);
+  assert.deepEqual([final.transfer_status, final.abacate_transfer_id], ["sent", rest.abacateTransferId]);
+});
+
+test("anual: criador remove o membro no meio do ano; as parcelas que restam não saem", async () => {
+  const { cancelLiveSubscriptions } = await import("@/lib/member-subscriptions/cancel-server");
+  await drain();
+  const c = await annualCharge(100);
+  const first = await withdrawCreatorPayout(CREATOR);
+  assert.equal(first.membershipCount, 3);
+  await cancelLiveSubscriptions({ areaId: AREA, userId: U }, "member_removed");
+  assert.equal((await get(c.id)).transfer_status, "held");
+  // Mesmo com o resto do ano liberado, nada sai enquanto retida.
+  const paid = new Date(Date.now() - 400 * DAY);
+  await admin.from("membership_charges").update({ paid_at: paid.toISOString(), funds_available_at: new Date(paid.getTime() + 30 * DAY).toISOString() }).eq("id", c.id);
+  const b = await getCreatorPayoutBalance(CREATOR);
+  assert.equal(b.membershipCount, 0);
+  assert.equal((await parcels(c.id)).filter((p) => p.transfer_status === "sent").length, 3);
+  await admin.from("membership_charges").update({ transfer_status: "cancelled", hold_reason: null }).eq("id", c.id);
+});
+
+test("anual: estorno depois de parcelas repassadas para o resto e alerta o valor já enviado", async () => {
+  await drain();
+  await rowCancelledWithMembership();
+  const c = await annualCharge(100);
+  const first = await withdrawCreatorPayout(CREATOR);
+  assert.equal(first.membershipCount, 3);
+  const alerts = await captureAlerts(() =>
+    processAbacatePayEvent({ id: `log_fake_annual_ref_${tag}`, event: "checkout.refunded", data: { checkout: { id: BILL, externalId: ROW, frequency: "SUBSCRIPTION" }, payment: { id: c.abacate_payment_id } } } as any)
+  );
+  const row = await get(c.id);
+  assert.deepEqual([row.status, row.transfer_status], ["refunded", "refunded"]);
+  assert.ok(alerts.some((line) => line.includes("parte do repasse já enviada") && line.includes(String(3 * 1550))), alerts.join("\n"));
+  const paid = new Date(Date.now() - 400 * DAY);
+  await admin.from("membership_charges").update({ paid_at: paid.toISOString(), funds_available_at: new Date(paid.getTime() + 30 * DAY).toISOString() }).eq("id", c.id);
+  assert.equal((await getCreatorPayoutBalance(CREATOR)).membershipCount, 0, "o resto do ano não sai");
+});
+
+test("parcela com Pix registrado nunca entra no saque de novo", async () => {
+  // Defesa: a trava contra pagar duas vezes passou a ser por parcela.
+  await drain();
+  const c = await annualCharge(100);
+  await admin.from("membership_charge_parcels").update({ abacate_transfer_id: "tran_fake_manual" }).eq("charge_id", c.id).eq("seq", 1);
+  const b = await getCreatorPayoutBalance(CREATOR);
+  assert.equal(b.membershipCount, 2, "só as duas sem Pix");
+  await drain();
+  await admin.from("membership_charges").update({ transfer_status: "cancelled" }).eq("id", c.id);
 });
 
 test("checkout.completed de assinatura continua ignorado", async () => {

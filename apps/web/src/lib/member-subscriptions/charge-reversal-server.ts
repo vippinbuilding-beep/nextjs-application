@@ -3,6 +3,7 @@ import "server-only";
 import { formatBRL } from "@vippin/core/domain/money";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import { createNotification } from "@/lib/notifications/dispatch";
+import { sentParcelsCents } from "@/lib/payments/membership-payouts";
 
 /**
  * Reembolso e disputa de uma cobrança de assinatura (plano 07d). O repasse
@@ -132,6 +133,17 @@ export async function reverseSubscriptionCharge(
       reversal,
       transferStatus: charge.transfer_status,
     });
+  } else if (notSent) {
+    // Anual: as parcelas que restam param aqui, mas as dos meses que já
+    // passaram podem ter saído.
+    const alreadySent = await sentParcelsCents(admin, charge.id);
+    if (alreadySent > 0) {
+      console.error("[assinatura] ALERTA: parte do repasse já enviada ao criador (parcelas); cobrar manualmente:", {
+        chargeId: charge.id,
+        reversal,
+        sentCents: alreadySent,
+      });
+    }
   }
   if (reversal !== "refunded") {
     console.error("[assinatura] ALERTA: disputa no cartão; acompanhar na AbacatePay:", {

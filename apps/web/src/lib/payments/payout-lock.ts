@@ -111,11 +111,18 @@ async function tryAcquire(admin: AdminClient, creatorId: string): Promise<string
 
   const { data: current, error: readError } = await admin
     .from("creator_payout_locks")
-    .select("stuck_transfer_id")
+    .select("stuck_transfer_id, locked_at")
     .eq("creator_id", creatorId)
     .maybeSingle();
   if (readError) throw new Error(readError.message);
-  return current?.stuck_transfer_id ? "stuck" : "busy";
+  const stuckId = current?.stuck_transfer_id as string | null | undefined;
+  if (!stuckId) return "busy";
+  // `sending:` recente é um Pix saindo agora (outro clique, outra aba): em
+  // andamento. Só fica "em conferência" se a função morreu no meio (reserva
+  // velha) ou se o resultado do Pix não foi claro (`unknown:`/transferência).
+  const fresh = current?.locked_at && new Date(current.locked_at as string).getTime() >= Date.now() - STALE_MS;
+  if (stuckId.startsWith("sending:") && fresh) return "busy";
+  return "stuck";
 }
 
 /**

@@ -12,6 +12,7 @@ import {
 import { refundAskMeQuestion } from "@/lib/payments/ask-me-finalize";
 import { creatorWithdrawNetCents, pixSendGrossCents } from "@/lib/payments/split";
 import {
+  countFailedMembershipParcels,
   listFailedMembershipChargePayouts,
   markMembershipChargesFailed,
   markMembershipChargesSent,
@@ -236,19 +237,23 @@ async function batchStillFailed(
   const checks: [string, string[]][] = [
     ["orders", batch.orderIds],
     ["ask_me_questions", batch.askMeQuestionIds],
-    ["membership_charges", batch.membershipChargeIds],
   ];
   for (const [table, ids] of checks) {
     if (ids.length === 0) continue;
-    let query = admin
+    const { count, error } = await admin
       .from(table)
       .select("id", { count: "exact", head: true })
       .in("id", ids)
       .eq("transfer_status", "failed");
-    if (table === "membership_charges") query = query.eq("status", "paid");
-    const { count, error } = await query;
     if (error) throw new Error(error.message);
     if ((count ?? 0) !== ids.length) return false;
+  }
+  // Assinaturas: os ids são das parcelas de repasse.
+  if (
+    batch.membershipChargeIds.length > 0 &&
+    (await countFailedMembershipParcels(admin, batch.membershipChargeIds)) !== batch.membershipChargeIds.length
+  ) {
+    return false;
   }
   return true;
 }

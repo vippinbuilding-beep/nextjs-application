@@ -163,13 +163,14 @@ export function CreatorWithdrawCard() {
             {(balance.awaitingReleaseCents ?? 0) > 0 && (
               <div className="rounded-xl border border-dashed border-border bg-muted/40 px-3 py-2 text-sm">
                 <p className="font-semibold">
-                  {formatBRL(balance.awaitingReleaseCents!)} aguardando liberação do cartão
+                  {formatBRL(balance.awaitingReleaseCents!)} aguardando liberação
                 </p>
                 <p className="text-muted-foreground text-xs">
                   {balance.awaitingReleaseCount === 1
-                    ? "1 cobrança de assinatura."
-                    : `${balance.awaitingReleaseCount} cobranças de assinatura.`}{" "}
-                  Pagamentos no cartão entram no saldo 30 dias depois da cobrança
+                    ? "1 parcela de assinatura."
+                    : `${balance.awaitingReleaseCount} parcelas de assinatura.`}{" "}
+                  Pagamentos no cartão entram no saldo 30 dias depois da cobrança;
+                  o plano anual entra em 12 parcelas, uma por mês
                   {balance.nextReleaseAt
                     ? `; a próxima libera em ${new Date(balance.nextReleaseAt).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}.`
                     : "."}
