@@ -17,8 +17,10 @@ export interface MemberPlan {
   id: string;
   areaId: string;
   name: string;
-  /** Preço mensal guardado para quando a cobrança recorrente existir. */
+  /** Preço mensal (assinatura mensal). */
   priceCents: number;
+  /** Preço do plano anual; vazio = o criador não oferece o anual. */
+  annualPriceCents?: number;
   benefits?: string;
   sortOrder: number;
   isActive: boolean;
@@ -26,9 +28,14 @@ export interface MemberPlan {
   updatedAt: Date;
 }
 
-export type MembershipStatus = "ativa" | "cancelada" | "expirada";
+/**
+ * `inadimplente`: a cobrança da assinatura falhou e a AbacatePay ainda está
+ * tentando; o acesso continua até `activeUntil`.
+ */
+export type MembershipStatus = "ativa" | "inadimplente" | "cancelada" | "expirada";
 
-export type MembershipSource = "manual";
+/** `manual`: adicionado pelo criador; `subscription`: assinatura paga. */
+export type MembershipSource = "manual" | "subscription";
 
 export interface Membership {
   id: string;
@@ -61,9 +68,23 @@ export interface MemberAreaMember extends Membership {
   };
 }
 
+/** Resumo da assinatura que mantém uma membership (`source = 'subscription'`). */
+export interface MyMembershipSubscription {
+  id: string;
+  interval: "month" | "year";
+  amountCents: number;
+  status: "pendente" | "ativa" | "inadimplente" | "cancelada" | "expirada";
+  currentPeriodEnd?: Date;
+  canceledAt?: Date;
+  cardBrand?: string;
+  cardLastFour?: string;
+}
+
 /** Área de que o usuário participa ("Minhas áreas de membros"). */
 export interface MyMembership extends Membership {
   planName: string;
+  /** Presente quando o acesso vem de uma assinatura. */
+  subscription?: MyMembershipSubscription;
   area: {
     id: string;
     name: string;

@@ -85,7 +85,7 @@ export const getActiveMemberPlans = cache(async (areaId: string) => {
   const supabase = await getRequestSupabase();
   const { data } = await supabase
     .from("member_plans")
-    .select("id, name, price_cents, benefits")
+    .select("id, name, price_cents, annual_price_cents, benefits")
     .eq("area_id", areaId)
     .eq("is_active", true)
     .order("sort_order", { ascending: true })

@@ -1,6 +1,9 @@
 import { supabase } from "../../client/client";
 import { MEMBER_AREAS_BUCKET } from "../../constants/buckets";
-import { isMembershipActive } from "@vippin/core/domain/member-area";
+import {
+  isMembershipActive,
+  MEMBERSHIP_ACCESS_STATUSES,
+} from "@vippin/core/domain/member-area";
 import type {
   MemberArea,
   MemberAreaMember,
@@ -10,6 +13,7 @@ import type {
   MembershipSource,
   MembershipStatus,
   MyMembership,
+  MyMembershipSubscription,
 } from "@vippin/core/models/member-area";
 import type {
   AddMemberInput,
@@ -40,6 +44,7 @@ type MemberPlanRow = {
   area_id: string;
   name: string;
   price_cents: number;
+  annual_price_cents?: number | null;
   benefits: string | null;
   sort_order: number | null;
   is_active: boolean;
@@ -123,9 +128,21 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
     return toMemberArea(saved as MemberAreaRow);
   }
 
-  async setStatus(areaId: string, status: MemberAreaStatus): Promise<void> {
-    const { error } = await supabase.from(AREAS).update({ status }).eq("id", areaId);
-    if (error) throw mapWriteError(error);
+  async setStatus(
+    _areaId: string,
+    status: MemberAreaStatus
+  ): Promise<{ cancelPending: boolean; inBackground: boolean }> {
+    // Pelo servidor: tirar do ar cancela as assinaturas na AbacatePay.
+    const response = await fetch("/api/member-area/status", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+    if (!response.ok) throw await readApiError(response, "Não foi possível mudar o status.");
+    const body = (await response.json().catch(() => null)) as
+      | { cancelPending?: boolean; inBackground?: boolean }
+      | null;
+    return { cancelPending: body?.cancelPending === true, inBackground: body?.inBackground === true };
   }
 
   async uploadCover(areaId: string, file: File): Promise<MemberArea> {
@@ -190,6 +207,7 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
         area_id: areaId,
         name: data.name.trim(),
         price_cents: data.priceCents,
+        annual_price_cents: data.annualPriceCents ?? null,
         benefits: emptyToNull(data.benefits),
         sort_order: sortOrder,
       })
@@ -203,6 +221,7 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
     const row: Partial<MemberPlanRow> = {};
     if (data.name !== undefined) row.name = data.name.trim();
     if (data.priceCents !== undefined) row.price_cents = data.priceCents;
+    if (data.annualPriceCents !== undefined) row.annual_price_cents = data.annualPriceCents;
     if (data.benefits !== undefined) row.benefits = emptyToNull(data.benefits);
 
     const { error } = await supabase.from(PLANS).update(row).eq("id", planId);
@@ -286,7 +305,7 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
         "*, member_plans ( name ), member_areas ( id, name, description, cover_path, creator_id, status )"
       )
       .eq("user_id", userId)
-      .eq("status", "ativa")
+      .in("status", [...MEMBERSHIP_ACCESS_STATUSES])
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
 
@@ -321,12 +340,35 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
       (creators ?? []).map((creator) => [creator.id as string, creator])
     );
 
+    // Assinatura que mantém cada membership (o browser só lê as colunas
+    // liberadas por grant; `select("*")` seria recusado).
+    const subscribedIds = rows
+      .filter((row) => row.source === "subscription")
+      .map((row) => row.id);
+    const subscriptionByMembership = new Map<string, MyMembershipSubscription>();
+    if (subscribedIds.length > 0) {
+      const { data: subscriptions, error: subscriptionsError } = await supabase
+        .from("member_subscriptions")
+        .select(
+          "id, membership_id, interval, amount_cents, status, current_period_end, canceled_at, card_brand, card_last_four, created_at"
+        )
+        .in("membership_id", subscribedIds)
+        .order("created_at", { ascending: false });
+      if (subscriptionsError) throw new Error(subscriptionsError.message);
+      for (const sub of (subscriptions ?? []) as SubscriptionSummaryRow[]) {
+        // A mais recente de cada membership.
+        if (!sub.membership_id || subscriptionByMembership.has(sub.membership_id)) continue;
+        subscriptionByMembership.set(sub.membership_id, toSubscriptionSummary(sub));
+      }
+    }
+
     return rows.map((row) => {
       const area = row.member_areas!;
       const creator = creatorById.get(area.creator_id);
       return {
         ...toMembership(row),
         planName: row.member_plans?.name ?? "Plano",
+        subscription: subscriptionByMembership.get(row.id),
         area: {
           id: area.id,
           name: area.name,
@@ -382,12 +424,38 @@ export function toMemberArea(row: MemberAreaRow): MemberArea {
   };
 }
 
+type SubscriptionSummaryRow = {
+  id: string;
+  membership_id: string | null;
+  interval: "month" | "year";
+  amount_cents: number;
+  status: MyMembershipSubscription["status"];
+  current_period_end: string | null;
+  canceled_at: string | null;
+  card_brand: string | null;
+  card_last_four: string | null;
+};
+
+function toSubscriptionSummary(row: SubscriptionSummaryRow): MyMembershipSubscription {
+  return {
+    id: row.id,
+    interval: row.interval,
+    amountCents: row.amount_cents,
+    status: row.status,
+    currentPeriodEnd: row.current_period_end ? new Date(row.current_period_end) : undefined,
+    canceledAt: row.canceled_at ? new Date(row.canceled_at) : undefined,
+    cardBrand: row.card_brand ?? undefined,
+    cardLastFour: row.card_last_four ?? undefined,
+  };
+}
+
 export function toMemberPlan(row: MemberPlanRow): MemberPlan {
   return {
     id: row.id,
     areaId: row.area_id,
     name: row.name,
     priceCents: row.price_cents,
+    annualPriceCents: row.annual_price_cents ?? undefined,
     benefits: row.benefits ?? undefined,
     sortOrder: row.sort_order ?? 0,
     isActive: row.is_active,

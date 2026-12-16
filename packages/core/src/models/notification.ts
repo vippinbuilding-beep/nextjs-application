@@ -33,6 +33,14 @@ export type NotificationType =
   | "event_reminder_24h"
   | "event_reminder_15m"
   | "event_recording_ready"
+  | "membership_subscribed"
+  | "membership_renewed"
+  | "membership_payment_failed"
+  | "membership_expired"
+  | "membership_canceled"
+  | "membership_refunded"
+  | "creator_new_subscriber"
+  | "creator_subscriber_canceled"
   /** Para os donos da Vippin (admin_users): toda venda da plataforma. */
   | "platform_sale";
 

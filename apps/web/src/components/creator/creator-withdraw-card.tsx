@@ -29,9 +29,27 @@ interface PayoutBalance {
   netCents: number;
   orderCount: number;
   askMeCount: number;
+  membershipCount?: number;
+  awaitingReleaseCents?: number;
+  awaitingReleaseCount?: number;
+  nextReleaseAt?: string | null;
   minWithdrawalCents: number;
   canWithdraw: boolean;
   hasPixKey: boolean;
+}
+
+/** "2 vendas", "1 Me pergunte", "3 assinaturas": o que compõe o saldo. */
+function balanceSources(balance: PayoutBalance): string[] {
+  const sources: string[] = [];
+  if (balance.orderCount > 0) {
+    sources.push(`${balance.orderCount} venda${balance.orderCount === 1 ? "" : "s"}`);
+  }
+  if (balance.askMeCount > 0) sources.push(`${balance.askMeCount} Me pergunte`);
+  const memberships = balance.membershipCount ?? 0;
+  if (memberships > 0) {
+    sources.push(`${memberships} assinatura${memberships === 1 ? "" : "s"}`);
+  }
+  return sources;
 }
 
 export function CreatorWithdrawCard() {
@@ -113,14 +131,12 @@ export function CreatorWithdrawCard() {
                 {formatBRL(ABACATEPAY_PIX_SEND_FEE_CENTS)} (taxa PIX do saque)
               </p>
             )}
-            {(balance.orderCount > 0 || balance.askMeCount > 0) && (
-              <p className="text-muted-foreground text-sm">
-                {balance.orderCount > 0 &&
-                  `${balance.orderCount} venda${balance.orderCount === 1 ? "" : "s"}`}
-                {balance.orderCount > 0 && balance.askMeCount > 0 && " · "}
-                {balance.askMeCount > 0 &&
-                  `${balance.askMeCount} Me pergunte`}
-              </p>
+            {balanceSources(balance).length > 0 && (
+              <ul className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                {balanceSources(balance).map((source) => (
+                  <li key={source}>{source}</li>
+                ))}
+              </ul>
             )}
             {(balance.adjustmentsCents ?? 0) > 0 && (
               <p className="text-muted-foreground text-sm">
@@ -141,6 +157,23 @@ export function CreatorWithdrawCard() {
                   <Link href="/painel/envios" className="underline">
                     Ver envios
                   </Link>
+                </p>
+              </div>
+            )}
+            {(balance.awaitingReleaseCents ?? 0) > 0 && (
+              <div className="rounded-xl border border-dashed border-border bg-muted/40 px-3 py-2 text-sm">
+                <p className="font-semibold">
+                  {formatBRL(balance.awaitingReleaseCents!)} aguardando liberação
+                </p>
+                <p className="text-muted-foreground text-xs">
+                  {balance.awaitingReleaseCount === 1
+                    ? "1 parcela de assinatura."
+                    : `${balance.awaitingReleaseCount} parcelas de assinatura.`}{" "}
+                  Pagamentos no cartão entram no saldo 30 dias depois da cobrança;
+                  o plano anual entra em 12 parcelas, uma por mês
+                  {balance.nextReleaseAt
+                    ? `; a próxima libera em ${new Date(balance.nextReleaseAt).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}.`
+                    : "."}
                 </p>
               </div>
             )}

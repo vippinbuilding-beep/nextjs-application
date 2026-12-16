@@ -13,6 +13,19 @@ import {
   creatorWithdrawNetCents,
   pixSendGrossCents,
 } from "@/lib/payments/split";
+import {
+  listPayableMembershipCharges,
+  markMembershipChargesFailed,
+  markMembershipChargesSent,
+  summarizeAwaitingRelease,
+} from "@/lib/payments/membership-payouts";
+import {
+  holdAfterUnknownPix,
+  isClearPixRejection,
+  type PayoutLock,
+  recordPayoutSent,
+  withCreatorPayoutLock,
+} from "@/lib/payments/payout-lock";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import { getOrderRepository, getPaymentGateway } from "@vippin/supabase/factories/payment-factory";
 
@@ -31,6 +44,13 @@ export interface CreatorPayoutBalance {
   netCents: number;
   orderCount: number;
   askMeCount: number;
+  /** Cobranças de assinatura da área de membros no saldo. */
+  membershipCount: number;
+  /** Cobranças de assinatura pagas no cartão, aguardando a liberação (D+30). */
+  awaitingReleaseCents: number;
+  awaitingReleaseCount: number;
+  /** Próxima data de liberação (ISO). */
+  nextReleaseAt: string | null;
   minWithdrawalCents: number;
   canWithdraw: boolean;
   hasPixKey: boolean;
@@ -41,6 +61,7 @@ export interface CreatorWithdrawResult {
   netCents?: number;
   orderCount?: number;
   askMeCount?: number;
+  membershipCount?: number;
   abacateTransferId?: string;
   error?: string;
 }
@@ -48,6 +69,7 @@ export interface CreatorWithdrawResult {
 interface CreatorBatch {
   orderIds: string[];
   askMeQuestionIds: string[];
+  membershipChargeIds: string[];
   adjustmentIds: string[];
   accruedCents: number;
   withdrawNetCents: number;
@@ -75,11 +97,13 @@ async function listOpenCreatorAdjustments(
 
 function sumAccruedCents(
   orders: { creatorAmountCents: number }[],
-  questions: { creatorAmountCents: number }[]
+  questions: { creatorAmountCents: number }[],
+  charges: { creatorNetCents: number }[]
 ): number {
   return (
     orders.reduce((sum, o) => sum + o.creatorAmountCents, 0) +
-    questions.reduce((sum, q) => sum + q.creatorAmountCents, 0)
+    questions.reduce((sum, q) => sum + q.creatorAmountCents, 0) +
+    charges.reduce((sum, c) => sum + c.creatorNetCents, 0)
   );
 }
 
@@ -90,7 +114,7 @@ export async function getCreatorPayoutBalance(
   const orderRepo = getOrderRepository();
   const askMeRepo = new SupabaseAskMeQuestionRepository(admin);
 
-  const [orders, questions, profile, held, adjustments] = await Promise.all([
+  const [orders, questions, profile, held, adjustments, charges, awaiting] = await Promise.all([
     orderRepo.listPendingCreatorRepassesByCreator(creatorId),
     askMeRepo.listPendingCreatorRepassesByCreator(creatorId),
     admin
@@ -100,11 +124,13 @@ export async function getCreatorPayoutBalance(
       .maybeSingle(),
     orderRepo.listHeldByCreator(creatorId),
     listOpenCreatorAdjustments(admin, creatorId),
+    listPayableMembershipCharges(admin, creatorId),
+    summarizeAwaitingRelease(admin, creatorId),
   ]);
 
   const accruedCents = Math.max(
     0,
-    sumAccruedCents(orders, questions) - adjustments.totalCents
+    sumAccruedCents(orders, questions, charges) - adjustments.totalCents
   );
   const netCents = creatorWithdrawNetCents(accruedCents);
   const hasPixKey = Boolean(profile.data?.pix_key && profile.data?.pix_key_type);
@@ -117,6 +143,10 @@ export async function getCreatorPayoutBalance(
     netCents,
     orderCount: orders.length,
     askMeCount: questions.length,
+    membershipCount: charges.length,
+    awaitingReleaseCents: awaiting.cents,
+    awaitingReleaseCount: awaiting.count,
+    nextReleaseAt: awaiting.nextReleaseAt?.toISOString() ?? null,
     minWithdrawalCents: CREATOR_MIN_WITHDRAWAL_CENTS,
     canWithdraw: hasPixKey && netCents >= CREATOR_MIN_WITHDRAWAL_CENTS,
     hasPixKey,
@@ -124,38 +154,56 @@ export async function getCreatorPayoutBalance(
 }
 
 /**
- * Withdraws all pending creator earnings (product sales + answered Me Pergunte)
- * in a single PIX transfer. Creator receives the full accrued share.
+ * Withdraws all pending creator earnings (product sales, answered Me Pergunte
+ * and released member-area subscription charges) in a single PIX transfer. Creator receives the full accrued share.
  */
 export async function withdrawCreatorPayout(
   creatorId: string
 ): Promise<CreatorWithdrawResult> {
+  const result = await withCreatorPayoutLock(creatorId, (lock) => withdrawLocked(creatorId, lock));
+  if (result.status === "done") return result.value;
+  return {
+    ok: false,
+    error:
+      result.status === "stuck"
+        ? "Seu último saque está em conferência pela equipe. Avisaremos quando um novo saque for liberado."
+        : "Já existe um saque em andamento. Aguarde alguns instantes.",
+  };
+}
+
+async function withdrawLocked(creatorId: string, lock: PayoutLock): Promise<CreatorWithdrawResult> {
   const admin = createSupabaseAdminClient();
   const orderRepo = getOrderRepository();
   const askMeRepo = new SupabaseAskMeQuestionRepository(admin);
   const gateway = getPaymentGateway();
 
-  const [orders, questions, adjustments] = await Promise.all([
+  const [orders, questions, adjustments, charges] = await Promise.all([
     orderRepo.listPendingCreatorRepassesByCreator(creatorId),
     askMeRepo.listPendingCreatorRepassesByCreator(creatorId),
     listOpenCreatorAdjustments(admin, creatorId),
+    listPayableMembershipCharges(admin, creatorId),
   ]);
 
   const accruedCents = Math.max(
     0,
-    sumAccruedCents(orders, questions) - adjustments.totalCents
+    sumAccruedCents(orders, questions, charges) - adjustments.totalCents
   );
   const withdrawNetCents = creatorWithdrawNetCents(accruedCents);
 
   const batch: CreatorBatch = {
     orderIds: orders.map((o) => o.id),
     askMeQuestionIds: questions.map((q) => q.id),
+    membershipChargeIds: charges.map((c) => c.id),
     adjustmentIds: adjustments.ids,
     accruedCents,
     withdrawNetCents,
   };
 
-  if (batch.orderIds.length === 0 && batch.askMeQuestionIds.length === 0) {
+  if (
+    batch.orderIds.length === 0 &&
+    batch.askMeQuestionIds.length === 0 &&
+    batch.membershipChargeIds.length === 0
+  ) {
     return { ok: false, error: "Nenhum repasse pendente." };
   }
 
@@ -184,32 +232,33 @@ export async function withdrawCreatorPayout(
     return { ok: false, error: message };
   }
 
+  let transfer: { id: string };
+  const externalId = `withdraw-${creatorId}-${randomUUID()}`;
+  // A intenção fica gravada antes do Pix: se a função morrer no meio, o
+  // criador fica travado até a equipe conferir (sem segundo Pix).
   try {
-    const transfer = await gateway.sendPix({
+    await lock.beginPix(externalId);
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Tente de novo em instantes." };
+  }
+  try {
+    transfer = await gateway.sendPix({
       amountCents: pixSendGrossCents(batch.withdrawNetCents),
-      externalId: `withdraw-${creatorId}-${randomUUID()}`,
+      externalId,
       description: "Saque Vippin",
       pixKey: profile.pix_key,
       pixKeyType: profile.pix_key_type.toUpperCase() as PixKeyType,
     });
-
-    await markCreatorBatchSent(admin, batch, transfer.id);
-
-    await notifyCreatorWithdrawSent({
-      creatorId,
-      netCents: batch.withdrawNetCents,
-      orderCount: batch.orderIds.length,
-      askMeCount: batch.askMeQuestionIds.length,
-    });
-
-    return {
-      ok: true,
-      netCents: batch.withdrawNetCents,
-      orderCount: batch.orderIds.length,
-      askMeCount: batch.askMeQuestionIds.length,
-      abacateTransferId: transfer.id,
-    };
   } catch (err) {
+    if (!isClearPixRejection(err)) {
+      await holdAfterUnknownPix({ creatorId, externalId }, err);
+      return {
+        ok: false,
+        error: "Não conseguimos confirmar o saque com o banco. Vamos conferir e avisar antes de liberar um novo saque.",
+      };
+    }
+    // Recusa clara: o Pix não saiu e o repasse pode ser tentado de novo.
+    await lock.settle();
     const message = err instanceof Error ? err.message : "Falha no saque PIX.";
     await markCreatorBatchFailed(admin, batch, message);
     await notifyCreatorWithdrawFailed({
@@ -217,10 +266,34 @@ export async function withdrawCreatorPayout(
       netCents: batch.withdrawNetCents,
       orderCount: batch.orderIds.length,
       askMeCount: batch.askMeQuestionIds.length,
+      membershipCount: batch.membershipChargeIds.length,
       error: message,
     });
     return { ok: false, error: message };
   }
+
+  // O dinheiro saiu: daqui em diante nada marca o lote como falho.
+  await recordPayoutSent(
+    () => markCreatorBatchSent(admin, batch, transfer.id),
+    { creatorId, transferId: transfer.id },
+    lock
+  );
+  await notifyCreatorWithdrawSent({
+    creatorId,
+    netCents: batch.withdrawNetCents,
+    orderCount: batch.orderIds.length,
+    askMeCount: batch.askMeQuestionIds.length,
+    membershipCount: batch.membershipChargeIds.length,
+  }).catch((err) => console.error("[repasse] aviso de saque não enviado:", err));
+
+  return {
+    ok: true,
+    netCents: batch.withdrawNetCents,
+    orderCount: batch.orderIds.length,
+    askMeCount: batch.askMeQuestionIds.length,
+    membershipCount: batch.membershipChargeIds.length,
+    abacateTransferId: transfer.id,
+  };
 }
 
 async function markCreatorBatchSent(
@@ -249,6 +322,8 @@ async function markCreatorBatchSent(
       .in("id", batch.askMeQuestionIds);
     if (error) throw new Error(error.message);
   }
+
+  await markMembershipChargesSent(admin, batch.membershipChargeIds, transferId);
 
   if (batch.adjustmentIds.length > 0) {
     const { error } = await admin
@@ -279,4 +354,5 @@ async function markCreatorBatchFailed(
       .update(patch)
       .in("id", batch.askMeQuestionIds);
   }
+  await markMembershipChargesFailed(admin, batch.membershipChargeIds, message);
 }

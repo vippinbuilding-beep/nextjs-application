@@ -14,13 +14,14 @@ que devem sair. Marque os checkboxes conforme avançar.
 | 4 | [04-gravacoes.md](04-gravacoes.md) | Upload TUS, bucket privado, player restaurado, replay | 3 |
 | 5 | [05-venda-avulsa.md](05-venda-avulsa.md) | Página pública do evento, Pix, "Minhas compras", CTA | 4 |
 | 6 | [06-testes-e-aceite.md](06-testes-e-aceite.md) | Testes de RLS e roteiro dos critérios de aceite | todos |
+| 7 | [07-assinatura-cartao.md](07-assinatura-cartao.md) | Assinatura mensal e anual no cartão, pelas assinaturas nativas da AbacatePay (base: issue #43) | 1 + liberação de assinaturas |
+| 8 | [08-assinatura-pix.md](08-assinatura-pix.md) | Pix Automático na mesma assinatura do 7 | 7 + liberação do Pix Automático |
 
 PRs 2 e 3 podem andar em paralelo depois do 1.
 
 ## Fora do escopo (não implementar)
 
-- Assinatura / cobrança recorrente (depende do cartão de crédito, D1). Só
-  deixar `memberships.active_until` pronto.
+- ~~Assinatura / cobrança recorrente~~: retomada nos PRs 7 (cartão, issue #43) e 8 (Pix Automático) (D1).
 - Voz, vídeo ao vivo na plataforma, DMs, cargos personalizados, app nativo,
   cupons, teste grátis.
 - Textos de taxa ou `CreatorPayoutPreview` nas telas de plano e gravação.
@@ -68,8 +69,11 @@ As do PR 1 foram renumeradas no merge (conflito com `20261205`/`06` da develop).
 | `20261216_platform_sale_notification.sql` (develop, PR #40) | — |
 | `20261217_events.sql` | 3 |
 | `20261218_event_notification_types.sql` | 3 |
-| `20261219_event_recordings.sql` (+ bucket `recordings`) | 4 |
-| `20261220_recording_purchases.sql` | 5 |
+| `20261219_member_plan_billing.sql` (preço anual, produtos da AbacatePay) | 7a ✅ |
+| `20261220_member_subscriptions.sql` (assinaturas, cobranças, caixa de webhooks) | 7a ✅ |
+| `20261221_membership_billing_notification_types.sql` | 7a ✅ |
+| próxima data livre: `…_event_recordings.sql` (+ bucket `recordings`) | 4 |
+| a seguinte: `…_recording_purchases.sql` | 5 |
 
 Se as datas já estiverem ocupadas quando o PR sair, avance para o próximo dia
 livre — nunca dois arquivos com o mesmo `YYYYMMDD`. Confira a `develop` antes

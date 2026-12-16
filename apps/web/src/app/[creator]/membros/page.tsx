@@ -4,6 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { MemberAreaCover } from "@/components/member-area/member-area-cover";
+import { SubscribePlanButtons } from "@/components/member-area/subscribe-plan-buttons";
+import { resubscribeDescription } from "@/lib/member-area/resubscribe-copy";
 import { PublicNavBar } from "@/components/navigation/public-nav-bar";
 import { createMemberAreaMetadata } from "@/lib/metadata";
 import {
@@ -75,7 +77,7 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
     authUser && !isOwner
       ? supabase
           .from("memberships")
-          .select("status, active_until, plan_id")
+          .select("status, active_until, plan_id, source")
           .eq("area_id", area.id)
           .eq("user_id", authUser.id)
           .maybeSingle()
@@ -89,6 +91,42 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
       status: membership.status as MembershipStatus,
       activeUntil: membership.active_until ? new Date(membership.active_until) : undefined,
     });
+
+  // Assinante que cancelou: o acesso segue até o fim do período e ele pode
+  // assinar de novo (voltar atrás ou trocar de plano/intervalo).
+  let canResubscribe = false;
+  if (isMember && membership?.source === "subscription" && authUser) {
+    const { count } = await supabase
+      .from("member_subscriptions")
+      .select("id", { count: "exact", head: true })
+      .eq("area_id", area.id)
+      .eq("user_id", authUser.id)
+      .in("status", ["ativa", "inadimplente"]);
+    canResubscribe = (count ?? 0) === 0;
+  }
+
+  // Os dias que faltam só passam para o mesmo plano, se ele ainda está à
+  // venda, e só se ainda há período pago (a carência de quem estava em
+  // atraso não conta).
+  const currentPlanAvailable = !!membership?.plan_id && plans.some((plan) => plan.id === membership.plan_id);
+  let hasPaidDaysLeft = false;
+  if (canResubscribe && authUser) {
+    const { data: lastCancelled } = await supabase
+      .from("member_subscriptions")
+      .select("current_period_end")
+      .eq("area_id", area.id)
+      .eq("user_id", authUser.id)
+      .eq("status", "cancelada")
+      .order("canceled_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    hasPaidDaysLeft =
+      !!lastCancelled?.current_period_end && new Date(lastCancelled.current_period_end).getTime() > Date.now();
+  }
+
+  const accessUntilLabel = membership?.active_until
+    ? new Date(membership.active_until).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })
+    : null;
 
   const handle = profile.creator_name ?? profile.slug;
   const rules = area.rules?.trim() || null;
@@ -149,9 +187,11 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
         <Section
           title="Planos"
           description={
-            isMember
+            canResubscribe
+              ? resubscribeDescription({ accessUntilLabel, currentPlanAvailable, hasPaidDaysLeft })
+              : isMember
               ? "Você já é membro desta área."
-              : "A assinatura mensal chega em breve. Enquanto isso, a entrada é por convite do criador."
+              : "Assinatura no cartão, renovada automaticamente. Cancele quando quiser: o acesso vai até o fim do período pago."
           }
         >
           {plans.length === 0 ? (
@@ -160,7 +200,7 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
             <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {plans.map((plan) => {
                 const lines = benefitLines(plan.benefits);
-                const isCurrent = isMember && membership?.plan_id === plan.id;
+                const isCurrent = isMember && !canResubscribe && membership?.plan_id === plan.id;
                 return (
                   <li key={plan.id}>
                     <Card className="h-full gap-5 px-6">
@@ -173,6 +213,11 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
                             por mês
                           </span>
                         </p>
+                        {plan.annual_price_cents != null && (
+                          <p className="text-muted-foreground text-sm">
+                            ou {formatBRL(plan.annual_price_cents)} por ano
+                          </p>
+                        )}
                       </div>
                       {lines.length > 0 && (
                         <ul className="flex flex-col gap-2">
@@ -190,10 +235,20 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
                       <div className="mt-auto">
                         {isCurrent ? (
                           <p className="text-sm font-medium">Seu plano</p>
-                        ) : (
-                          <Button className="w-full" variant="secondary" disabled>
-                            Assinar (em breve)
-                          </Button>
+                        ) : canResubscribe && membership?.plan_id !== plan.id ? (
+                          // Enquanto o acesso corre, só o mesmo plano (mensal ou
+                          // anual): os dias pagos valem para ele.
+                          <p className="text-muted-foreground text-sm">
+                            Disponível quando seu acesso atual acabar.
+                          </p>
+                        ) : (isMember && !canResubscribe) || isOwner || area.status !== "active" ? null : (
+                          <SubscribePlanButtons
+                            planId={plan.id}
+                            monthlyCents={plan.price_cents}
+                            annualCents={plan.annual_price_cents ?? null}
+                            loggedIn={!!authUser}
+                            returnPath={`/@${profile.slug}/membros`}
+                          />
                         )}
                       </div>
                     </Card>

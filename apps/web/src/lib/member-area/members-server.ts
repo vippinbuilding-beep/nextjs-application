@@ -2,7 +2,10 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { isMembershipActive } from "@vippin/core/domain/member-area";
+import type { MembershipStatus } from "@vippin/core/models/member-area";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
+import { type CreatorCancelCause, cancelLiveSubscriptions } from "@/lib/member-subscriptions/cancel-server";
 import { createSupabaseServerClient } from "@vippin/supabase/client/server";
 import type { MemberAreaMemberJson } from "@vippin/supabase/infrastructure/supabase/supabase-member-area-repository";
 
@@ -224,14 +227,21 @@ export async function addAreaMember(
 
   const { data: existing, error: existingError } = await admin
     .from("memberships")
-    .select("id, status")
+    .select("id, status, active_until")
     .eq("area_id", area.id)
     .eq("user_id", target.id)
     .maybeSingle();
   if (existingError) throw new MemberAreaApiError(existingError.message, 500);
-  if (existing?.status === "ativa") {
+  if (
+    existing &&
+    isMembershipActive({
+      status: existing.status as MembershipStatus,
+      activeUntil: existing.active_until ? new Date(existing.active_until) : undefined,
+    })
+  ) {
     throw new MemberAreaApiError("Essa pessoa já é membro da sua área.", 409);
   }
+  await cancelMemberSubscriptions(area.id, target.id, "manual_access");
 
   const { data: saved, error } = await admin
     .from("memberships")
@@ -273,15 +283,41 @@ async function requireMembershipOfArea(
   return data as MembershipRow;
 }
 
-/** Tira o acesso na hora (status `cancelada`); o histórico fica. */
+/**
+ * Cancela na AbacatePay a assinatura viva do membro (D16). Falhou: o erro
+ * sobe e nada muda aqui, para não tirar o acesso de quem segue sendo cobrado.
+ */
+async function cancelMemberSubscriptions(
+  areaId: string,
+  userId: string,
+  cause: CreatorCancelCause
+): Promise<void> {
+  try {
+    await cancelLiveSubscriptions({ areaId, userId }, cause);
+  } catch (error) {
+    console.error("[membros] falha ao cancelar a assinatura:", error);
+    throw new MemberAreaApiError(
+      "Não foi possível cancelar a assinatura dessa pessoa na AbacatePay. Tente de novo.",
+      502
+    );
+  }
+}
+
+/**
+ * Tira o acesso na hora (status `cancelada`); o histórico fica. Quem assina
+ * tem a assinatura cancelada antes (para de ser cobrado).
+ */
 export async function removeAreaMember(area: OwnedArea, membershipId: string): Promise<void> {
   const admin = createSupabaseAdminClient();
   const membership = await requireMembershipOfArea(admin, area.id, membershipId);
+  await cancelMemberSubscriptions(area.id, membership.user_id, "member_removed");
   if (membership.status === "cancelada") return;
 
   const { error } = await admin
     .from("memberships")
-    .update({ status: "cancelada", canceled_at: new Date().toISOString() })
+    // `access_cut_at` fica mesmo se a pessoa assinar de novo: nada pago antes
+    // da remoção volta a valer (ver recomputeAccessAfterReversal).
+    .update({ status: "cancelada", canceled_at: new Date().toISOString(), access_cut_at: new Date().toISOString() })
     .eq("id", membershipId);
   if (error) throw new MemberAreaApiError(error.message, 500);
 }
@@ -294,10 +330,19 @@ export async function reactivateAreaMember(
 ): Promise<void> {
   const admin = createSupabaseAdminClient();
   const membership = await requireMembershipOfArea(admin, area.id, membershipId);
-  if (membership.status === "ativa") return;
+  if (
+    isMembershipActive({
+      status: membership.status as MembershipStatus,
+      activeUntil: membership.active_until ? new Date(membership.active_until) : undefined,
+    })
+  ) {
+    return;
+  }
 
   const targetPlanId = planId ?? membership.plan_id;
   await requirePlanOfArea(admin, area.id, targetPlanId);
+  // Acesso manual não convive com cobrança: a assinatura viva é cancelada.
+  await cancelMemberSubscriptions(area.id, membership.user_id, "manual_access");
 
   const { error } = await admin
     .from("memberships")
@@ -306,6 +351,9 @@ export async function reactivateAreaMember(
       canceled_at: null,
       active_until: null,
       plan_id: targetPlanId,
+      // Devolver o acesso à mão vira acesso manual (sem prazo), mesmo para
+      // quem chegou por assinatura.
+      source: "manual",
     })
     .eq("id", membershipId);
   if (error) throw new MemberAreaApiError(error.message, 500);
@@ -317,7 +365,22 @@ export async function changeAreaMemberPlan(
   planId: string
 ): Promise<void> {
   const admin = createSupabaseAdminClient();
-  await requireMembershipOfArea(admin, area.id, membershipId);
+  const membership = await requireMembershipOfArea(admin, area.id, membershipId);
+  // Quem assina fica no plano que paga: a renovação regrava o plano da
+  // assinatura, e o valor cobrado não mudaria. Trocar de plano = assinar
+  // de novo (não há troca de plano no v1).
+  if (
+    membership.source === "subscription" &&
+    isMembershipActive({
+      status: membership.status as MembershipStatus,
+      activeUntil: membership.active_until ? new Date(membership.active_until) : undefined,
+    })
+  ) {
+    throw new MemberAreaApiError(
+      "O plano de quem assina segue a assinatura. Para mudar, a pessoa cancela e assina o outro plano.",
+      409
+    );
+  }
   await requirePlanOfArea(admin, area.id, planId);
 
   const { error } = await admin

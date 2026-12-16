@@ -6,10 +6,13 @@ import { useCallback, useEffect, useState } from "react";
 
 import { CommunityChannelsEditor } from "@/components/community/community-channels-editor";
 import { CreatorModuleHeader } from "@/components/creator/creator-module-header";
+import { PayoutDetailsNotice } from "@/components/creator/payout-details-notice";
 import { MemberAreaForm } from "@/components/member-area/member-area-form";
 import { MemberAreaMembers } from "@/components/member-area/member-area-members";
 import { MemberPlansEditor } from "@/components/member-area/member-plans-editor";
 import { useAuth } from "@/components/providers/auth-provider";
+import { liveSubscriptionsFromResponse } from "@/lib/member-area/unpublish";
+import { hasPayoutDetails } from "@/lib/profile/payout-details";
 import { toast } from "@/lib/toast";
 import { communityPath } from "@vippin/core/domain/community";
 import { memberAreaPublicPath } from "@vippin/core/domain/member-area";
@@ -26,6 +29,8 @@ export function CreatorMemberAreaPanel() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
+  /** Assinantes que perdem a assinatura ao tirar do ar (null = ainda não perguntou). */
+  const [unpublishSubscribers, setUnpublishSubscribers] = useState<number | null>(null);
 
   const loadPlans = useCallback(async (areaId: string) => {
     setPlans(await memberAreaRepository.listPlans(areaId));
@@ -71,12 +76,48 @@ export function CreatorMemberAreaPanel() {
       toast.error("Crie pelo menos um plano antes de publicar.");
       return;
     }
+    if (!isPublished && !hasPayoutDetails(user)) {
+      toast.error("Complete seus dados para receber antes de publicar.");
+      return;
+    }
     setStatusBusy(true);
     try {
+      // Tirar do ar cancela as assinaturas (D16): com assinantes, confirma antes.
+      if (isPublished && unpublishSubscribers === null) {
+        const response = await fetch("/api/member-area/status");
+        const count = liveSubscriptionsFromResponse(
+          response.ok,
+          await response.json().catch(() => null)
+        );
+        // Sem a contagem não dá para confirmar: nunca trata a falha como zero.
+        if (count === null) {
+          toast.error("Não foi possível conferir as assinaturas. Tente de novo.");
+          return;
+        }
+        if (count > 0) {
+          setUnpublishSubscribers(count);
+          return;
+        }
+      }
       const next = isPublished ? "draft" : "active";
-      await memberAreaRepository.setStatus(area.id, next);
+      const { cancelPending, inBackground } = await memberAreaRepository.setStatus(area.id, next);
       setArea({ ...area, status: next });
-      toast.success(next === "active" ? "Área publicada." : "Área fora do ar.");
+      setUnpublishSubscribers(null);
+      if (inBackground) {
+        toast.success("Área fora do ar. As assinaturas estão sendo canceladas; os assinantes serão avisados.");
+      } else if (cancelPending) {
+        toast.error(
+          "Área fora do ar. Não conseguimos cancelar todas as assinaturas agora; tentaremos de novo automaticamente."
+        );
+      } else {
+        toast.success(
+          next === "active"
+            ? "Área publicada."
+            : unpublishSubscribers
+              ? "Área fora do ar. As assinaturas foram canceladas."
+              : "Área fora do ar."
+        );
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Não foi possível mudar o status.");
     } finally {
@@ -146,16 +187,27 @@ export function CreatorMemberAreaPanel() {
                 </Link>
               </Button>
             )}
+            {unpublishSubscribers !== null && (
+              <Button variant="ghost" onClick={() => setUnpublishSubscribers(null)} disabled={statusBusy}>
+                Manter no ar
+              </Button>
+            )}
             <Button
-              variant={isPublished ? "outline" : "secondary"}
+              variant={unpublishSubscribers !== null ? "destructive" : isPublished ? "outline" : "secondary"}
               onClick={() => void toggleStatus()}
               disabled={statusBusy}
             >
-              {isPublished ? "Tirar do ar" : "Publicar área"}
+              {unpublishSubscribers !== null
+                ? `Tirar do ar e cancelar ${unpublishSubscribers === 1 ? "1 assinatura" : `${unpublishSubscribers} assinaturas`}`
+                : isPublished
+                  ? "Tirar do ar"
+                  : "Publicar área"}
             </Button>
           </div>
         )}
       </CreatorModuleHeader>
+
+      {area && !hasPayoutDetails(user) && <PayoutDetailsNotice action="vender assinaturas" />}
 
       <MemberAreaForm
         key={area?.id ?? "new"}

@@ -7,7 +7,11 @@ import { UserAvatar } from "@/components/ui/user-avatar";
 import { formatDateTime } from "@/lib/community/format";
 import { toast } from "@/lib/toast";
 import { COMMUNITY_MUTE_FOREVER_YEARS, isMutedNow } from "@vippin/core/domain/community";
-import { parseMemberIdentifier } from "@vippin/core/domain/member-area";
+import {
+  isMembershipActive,
+  membershipStatusGrantsAccess,
+  parseMemberIdentifier,
+} from "@vippin/core/domain/member-area";
 import type { MemberAreaMember, MemberPlan } from "@vippin/core/models/member-area";
 import { memberAreaRepository } from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
@@ -32,6 +36,7 @@ type Filter = "ativa" | "outros";
 
 const STATUS_LABELS: Record<MemberAreaMember["status"], string> = {
   ativa: "Ativo",
+  inadimplente: "Pagamento em atraso",
   cancelada: "Removido",
   expirada: "Expirado",
 };
@@ -56,15 +61,15 @@ export function MemberAreaMembers({ plans }: MemberAreaMembersProps) {
   }, [load]);
 
   const visible = (members ?? []).filter((member) =>
-    filter === "ativa" ? member.status === "ativa" : member.status !== "ativa"
+    filter === "ativa" ? isMembershipActive(member) : !isMembershipActive(member)
   );
-  const activeCount = (members ?? []).filter((member) => member.status === "ativa").length;
+  const activeCount = (members ?? []).filter((member) => isMembershipActive(member)).length;
   const inactiveCount = (members ?? []).length - activeCount;
 
   return (
     <Section
       title="Membros"
-      description="Enquanto a assinatura não chega, adicione quem vai participar pelo e-mail da conta na Vippin ou pelo @."
+      description="Quem assina entra sozinho. Você também pode adicionar alguém sem cobrança pelo e-mail da conta na Vippin ou pelo @."
     >
       {activePlans.length === 0 ? (
         <p className="text-muted-foreground">Crie um plano para adicionar membros.</p>
@@ -78,7 +83,7 @@ export function MemberAreaMembers({ plans }: MemberAreaMembersProps) {
             Ativos ({activeCount})
           </FilterButton>
           <FilterButton active={filter === "outros"} onClick={() => setFilter("outros")}>
-            Removidos ({inactiveCount})
+            Inativos ({inactiveCount})
           </FilterButton>
         </div>
 
@@ -90,7 +95,7 @@ export function MemberAreaMembers({ plans }: MemberAreaMembersProps) {
           <p className="text-muted-foreground text-sm">Carregando membros...</p>
         ) : visible.length === 0 ? (
           <p className="text-muted-foreground">
-            {filter === "ativa" ? "Nenhum membro ainda." : "Ninguém foi removido."}
+            {filter === "ativa" ? "Nenhum membro ainda." : "Nenhum membro inativo."}
           </p>
         ) : (
           <Card variant="outline" className="gap-0 py-0">
@@ -239,7 +244,7 @@ function MemberRow({
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const confirmTimer = useRef<number | null>(null);
-  const isActive = member.status === "ativa";
+  const isActive = isMembershipActive(member);
   const planInList = plans.some((plan) => plan.id === member.planId);
 
   useEffect(
@@ -328,6 +333,16 @@ function MemberRow({
         <div className="min-w-0">
           <p className="truncate font-medium">{member.user.name}</p>
           {secondary && <p className="text-muted-foreground truncate text-sm">{secondary}</p>}
+          {member.source === "subscription" && (
+            <p
+              className={cn(
+                "text-sm",
+                member.status === "inadimplente" ? "text-destructive" : "text-muted-foreground"
+              )}
+            >
+              {member.status === "inadimplente" ? "Assinante com pagamento em atraso" : "Assinante"}
+            </p>
+          )}
           {muted && (
             <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-sm">
               <span>
@@ -351,6 +366,11 @@ function MemberRow({
 
       {isActive ? (
         <div className="flex items-center gap-2">
+          {member.source === "subscription" ? (
+            <p className="text-muted-foreground w-44 truncate text-sm" title="O plano segue a assinatura">
+              {member.planName} (assinatura)
+            </p>
+          ) : (
           <Select
             value={planInList ? member.planId : undefined}
             onValueChange={(value) => void handlePlanChange(value)}
@@ -367,6 +387,7 @@ function MemberRow({
               ))}
             </SelectContent>
           </Select>
+          )}
           <Button
             type="button"
             size="sm"
@@ -376,13 +397,20 @@ function MemberRow({
             aria-label={confirming ? undefined : `Remover ${member.user.name}`}
           >
             <UserX className="size-4" />
-            {confirming ? "Confirmar" : "Remover"}
+            {confirming
+              ? member.source === "subscription"
+                ? "Cancelar assinatura e remover"
+                : "Confirmar"
+              : "Remover"}
           </Button>
         </div>
       ) : (
         <div className="flex items-center gap-3">
           <p className="text-muted-foreground text-sm">
-            {STATUS_LABELS[member.status]}, {member.planName}
+            {membershipStatusGrantsAccess(member.status)
+              ? "Expirado"
+              : STATUS_LABELS[member.status]}
+            , {member.planName}
           </p>
           <Button
             type="button"
