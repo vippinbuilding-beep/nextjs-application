@@ -25,7 +25,7 @@ const SIDE_STYLES: Record<SheetSide, string> = {
     "inset-y-0 right-0 border-l data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right",
   // Painel de baixo (ações por toque): só sombra, sem borda.
   bottom:
-    "inset-x-0 bottom-0 max-h-[85svh] w-full rounded-t-3xl pb-[env(safe-area-inset-bottom)] data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom",
+    "inset-x-0 bottom-0 max-h-[85svh] w-full overflow-y-auto rounded-t-3xl data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom",
 };
 
 function SheetContent({
@@ -53,6 +53,10 @@ function SheetContent({
         {...props}
       >
         {children}
+        {/* Área segura do celular somada ao padding de quem usa (não é sobrescrita). */}
+        {side === "bottom" && (
+          <div aria-hidden className="h-[env(safe-area-inset-bottom)] shrink-0" />
+        )}
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="sheet-close"
