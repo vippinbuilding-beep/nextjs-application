@@ -16,7 +16,7 @@ import type { JobTriage, RawJob } from "@vippin/core/models/job-post";
 
 import { rawJobFromRow } from "./merge";
 import { finishRunLog, startRunLog } from "./runs";
-import { buildTriageMessages, callTriageModel } from "./triage-model";
+import { buildTriageMessages, callTriageModel, triageConfigError } from "./triage-model";
 
 /** Reserva vencida: a execução que reservou morreu no meio. */
 const CLAIM_TTL_MS = 5 * 60 * 1000;
@@ -161,6 +161,13 @@ async function triageBatch(
  */
 export async function runTriage(db: SupabaseClient, { deadline }: { deadline: number }): Promise<TriageSummary> {
   const summary: TriageSummary = { triaged: 0, visible: 0, failed: 0, skipped: 0, costUsd: 0 };
+  // Sem chave ou modelo, nem reserva vagas: falha de configuração não gasta
+  // as tentativas delas (senão travam e nunca mais são triadas).
+  const configError = triageConfigError(process.env);
+  if (configError) {
+    console.error("[job-board] triagem não rodou:", configError);
+    return summary;
+  }
   const startedAt = new Date();
   let logId: string | null = null;
   try {

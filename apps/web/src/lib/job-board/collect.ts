@@ -5,7 +5,7 @@ import type { JobSource } from "@vippin/core/models/job-post";
 
 import { checkJobBoardAlerts } from "./alerts";
 import { startActorRun } from "./apify";
-import { apifyWebhookUrl, enabledJobSources } from "./config";
+import { apifyWebhookUrl, enabledJobSources, freeSourceOrder } from "./config";
 import { collectHimalayas, collectYtJobs, type FreeSourceResult } from "./free-sources";
 import { finishRunLog, failStaleRuns, lastOkRunStart, startRunLog } from "./runs";
 import { APIFY_SOURCES, isApifySource } from "./sources/registry";
@@ -80,7 +80,7 @@ export async function runJobsCollect({ deadline, daily = true }: { deadline: num
   }
 
   let checked = 0;
-  for (const source of sources) {
+  for (const source of freeSourceOrder(sources)) {
     const collect = FREE_SOURCES[source];
     if (!collect) continue;
     const startedAt = new Date();

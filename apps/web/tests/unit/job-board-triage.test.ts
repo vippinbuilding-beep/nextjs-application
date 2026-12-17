@@ -167,3 +167,14 @@ test("erro da OpenRouter vira exceção", async () => {
   reply = { status: 429, body: { error: { message: "Rate limit" } } };
   await assert.rejects(() => callTriageModel(buildTriageMessages([JOB])), /Rate limit/);
 });
+
+// Bug: sem JOBS_TRIAGE_MODEL, cada lote falhava e gastava uma das 3 tentativas
+// de cada vaga; as vagas travavam e nunca mais eram triadas, mesmo depois de
+// configurar o modelo. Falta de configuração não pode contar como tentativa.
+test("triagem sem chave ou sem modelo é erro de configuração, antes de reservar vagas", async () => {
+  const { triageConfigError } = await import("@/lib/job-board/triage-model");
+  assert.equal(triageConfigError({ OPENROUTER_API_KEY: "k", JOBS_TRIAGE_MODEL: "m" }), null);
+  assert.equal(triageConfigError({ OPENROUTER_API_KEY: "k" }), "JOBS_TRIAGE_MODEL não configurado.");
+  assert.equal(triageConfigError({ JOBS_TRIAGE_MODEL: "m" }), "OPENROUTER_API_KEY não configurada.");
+  assert.equal(triageConfigError({ OPENROUTER_API_KEY: " ", JOBS_TRIAGE_MODEL: "m" }), "OPENROUTER_API_KEY não configurada.");
+});

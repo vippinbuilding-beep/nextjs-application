@@ -10,6 +10,15 @@ export function enabledJobSources(value: string | undefined): JobSource[] {
   return JOB_SOURCE_IDS.filter((source) => wanted.has(source));
 }
 
+/**
+ * Ordem das fontes grátis na coleta: a Himalayas é uma listagem rápida e vai
+ * antes do YT Jobs, que lê o detalhe de cada vaga até o fim do prazo.
+ */
+export function freeSourceOrder(sources: readonly JobSource[]): JobSource[] {
+  const rank = (source: JobSource) => (source === "himalayas" ? 0 : 1);
+  return [...sources].sort((a, b) => rank(a) - rank(b));
+}
+
 /** Compara o segredo do webhook em tempo constante; sem segredo configurado, nada passa. */
 export function isApifyWebhookAuthorized(given: string | null | undefined, secret: string | undefined): boolean {
   if (!secret || !given) return false;
