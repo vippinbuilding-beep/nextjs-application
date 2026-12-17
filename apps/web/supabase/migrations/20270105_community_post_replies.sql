@@ -31,6 +31,16 @@ create index if not exists community_posts_reply_to_idx
 alter table public.community_posts
   add column if not exists from_thread boolean not null default false;
 
+-- O feed do canal e a contagem de não lidas não filtram mais `parent_id is
+-- null` (as respostas entram no fluxo), então o índice parcial do canal
+-- deixou de servir: entra um índice inteiro. O índice das threads
+-- (`parent_id`) não tem mais consulta que o use.
+create index if not exists community_posts_channel_created_all_idx
+  on public.community_posts (channel_id, created_at desc);
+
+drop index if exists public.community_posts_channel_created_idx;
+drop index if exists public.community_posts_parent_created_idx;
+
 -- ── 2. Insert: sem thread, citação válida ───────────────────────────────────
 
 create or replace function private.community_posts_before_insert()
@@ -310,7 +320,10 @@ begin
     from unnest(new.mentions) as mention(id);
   end if;
 
-  -- Resposta citada: avisa o autor da mensagem original.
+  -- Resposta citada: avisa o autor da mensagem original, só se ele ainda
+  -- enxerga o canal (dono ou membro com acesso ao plano). Quem saiu, foi
+  -- removido ou mudou para um plano sem o canal não recebe o trecho (para
+  -- não vazar o post pela notificação, como nas menções).
   if new.reply_to_id is not null then
     select author_id into quoted_author
     from public.community_posts
@@ -318,7 +331,8 @@ begin
 
     if quoted_author is not null
       and quoted_author <> new.author_id
-      and not (quoted_author = any (new.mentions)) then
+      and not (quoted_author = any (new.mentions))
+      and private.user_has_membership_access(quoted_author, new.area_id, channel_row.plan_ids) then
       insert into public.notifications (user_id, type, title, body, href, metadata)
       values (
         quoted_author,

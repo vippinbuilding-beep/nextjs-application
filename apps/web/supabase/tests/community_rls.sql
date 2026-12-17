@@ -471,6 +471,70 @@ do $$ begin
 end $$;
 reset role;
 
+-- ── Resposta citada a quem perdeu o acesso (como postgres) ──────────────────
+--
+-- Posts antigos: um do removido em #geral (de quando era membro), um de A em
+-- #vip (de quando A estava no plano B) e um do criador em #vip. B responde
+-- citando os três.
+
+insert into public.community_posts (id, channel_id, area_id, author_id, body) values
+  ('00000000-0000-4000-e100-000000000013', '00000000-0000-4000-d100-000000000002',
+   '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000005', 'Post antigo do Rui'),
+  ('00000000-0000-4000-e100-000000000015', '00000000-0000-4000-d100-000000000003',
+   '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000002', 'Post antigo da Ana no vip'),
+  ('00000000-0000-4000-e100-000000000017', '00000000-0000-4000-d100-000000000003',
+   '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000001', 'Recado do criador no vip');
+
+insert into public.community_posts (id, channel_id, area_id, author_id, reply_to_id, body) values
+  ('00000000-0000-4000-e100-000000000014', '00000000-0000-4000-d100-000000000002',
+   '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000003',
+   '00000000-0000-4000-e100-000000000013', 'Conteúdo pago respondendo o Rui'),
+  ('00000000-0000-4000-e100-000000000016', '00000000-0000-4000-d100-000000000003',
+   '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000003',
+   '00000000-0000-4000-e100-000000000015', 'Conteúdo do vip respondendo a Ana'),
+  ('00000000-0000-4000-e100-000000000018', '00000000-0000-4000-d100-000000000003',
+   '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000003',
+   '00000000-0000-4000-e100-000000000017', 'Valeu pelo recado');
+
+do $$
+begin
+  -- Bug: a resposta citada notificava o autor da original mesmo sem acesso ao
+  -- canal, e o trecho do post pago ia parar nas notificações dele.
+  assert (
+    select count(*) from public.notifications
+    where type = 'community_reply'
+      and user_id = '00000000-0000-4000-a100-000000000005'
+  ) = 0, 'resposta citada: removido (cancelada) não recebe o trecho';
+  assert (
+    select count(*) from public.notifications
+    where type = 'community_reply'
+      and user_id = '00000000-0000-4000-a100-000000000002'
+      and metadata ->> 'postId' = '00000000-0000-4000-e100-000000000016'
+  ) = 0, 'resposta citada: membro sem o plano do canal não recebe o trecho';
+  assert (
+    select count(*) from public.notifications
+    where type = 'community_reply'
+      and user_id = '00000000-0000-4000-a100-000000000001'
+      and metadata ->> 'postId' = '00000000-0000-4000-e100-000000000018'
+  ) = 1, 'resposta citada: o criador vê todos os canais e recebe';
+end $$;
+
+-- ── Original apagada de vez (como postgres) ─────────────────────────────────
+
+-- Apagar a original de vez (conta excluída, canal removido) passa pela FK
+-- `on delete set null`: a resposta fica e só perde a citação. Se a exceção
+-- do gatilho de update não valesse, o delete falharia com "Esse campo do
+-- post não pode mudar.".
+delete from public.community_posts where id = '00000000-0000-4000-e100-000000000013';
+
+do $$
+begin
+  assert (
+    select reply_to_id is null from public.community_posts
+    where id = '00000000-0000-4000-e100-000000000014'
+  ), 'original apagada de vez: resposta fica, sem citação';
+end $$;
+
 -- ── Conversão das threads antigas (como postgres) ───────────────────────────
 --
 -- Canal novo só para isso: raiz de B antes da última leitura de A e duas
