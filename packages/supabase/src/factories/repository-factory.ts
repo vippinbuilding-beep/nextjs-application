@@ -1,3 +1,5 @@
+import type { RecordingRepository } from "@vippin/core/repositories/recording-repository";
+import { SupabaseRecordingRepository } from "../infrastructure/supabase/supabase-recording-repository";
 import type { CreatorRepository } from "@vippin/core/repositories/creator-repository";
 import type { AskMeQuestionRepository } from "@vippin/core/repositories/ask-me-repository";
 import type { AuthRepository } from "@vippin/core/repositories/auth-repository";
@@ -52,3 +54,4 @@ export const communityRepository: CommunityRepository =
   new SupabaseCommunityRepository();
 export const memberEventRepository: MemberEventRepository =
   new SupabaseMemberEventRepository();
+export const recordingRepository: RecordingRepository = new SupabaseRecordingRepository(supabase);
