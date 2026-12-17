@@ -1,16 +1,22 @@
-import { Check } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { MemberAreaCover } from "@/components/member-area/member-area-cover";
+import { ChannelsSection } from "@/components/member-area/presentation/channels-section";
+import { CreatorBlock } from "@/components/member-area/presentation/creator-block";
+import { EventsSection } from "@/components/member-area/presentation/events-section";
+import { SubscribeCta } from "@/components/member-area/presentation/subscribe-cta";
 import { SubscribePlanButtons } from "@/components/member-area/subscribe-plan-buttons";
+import { lowestMonthlyCents } from "@/lib/member-area/preview";
 import { resubscribeDescription } from "@/lib/member-area/resubscribe-copy";
 import { PublicNavBar } from "@/components/navigation/public-nav-bar";
 import { createMemberAreaMetadata } from "@/lib/metadata";
 import {
   getActiveMemberPlans,
   getCreatorMemberArea,
+  getMemberAreaPreview,
   getPublicProfile,
   getRequestSupabase,
   getRequestUser,
@@ -72,8 +78,9 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
   if (!area) notFound();
 
   const isOwner = authUser?.id === profile.id;
-  const [plans, membershipResult] = await Promise.all([
+  const [plans, preview, membershipResult] = await Promise.all([
     getActiveMemberPlans(area.id),
+    getMemberAreaPreview(area.id),
     authUser && !isOwner
       ? supabase
           .from("memberships")
@@ -131,6 +138,12 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
   const handle = profile.creator_name ?? profile.slug;
   const rules = area.rules?.trim() || null;
 
+  // Botão de assinar: só para quem pode assinar (não membro, não dono, área
+  // publicada) e com algum plano à venda.
+  const lowestCents = lowestMonthlyCents(plans);
+  const showSubscribeCta =
+    !isMember && !isOwner && area.status === "active" && lowestCents !== null;
+
   return (
     <LayoutBackground element="main" className="flex min-h-svh flex-col">
       <PublicNavBar backFallback={`/@${profile.slug}`} sticky={false} />
@@ -145,6 +158,15 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
         )}
 
         <div className="flex flex-col gap-10">
+          {area.cover_path && (
+            <MemberAreaCover
+              areaId={area.id}
+              coverPath={area.cover_path}
+              alt={area.name}
+              priority
+              sizes="(min-width: 1152px) 1088px, 100vw"
+            />
+          )}
           <PageHeader
             title={area.name}
             actions={
@@ -157,15 +179,12 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
                     <Link href={memberAgendaPath(profile.slug)}>Ver agenda</Link>
                   </Button>
                 </div>
+              ) : showSubscribeCta ? (
+                <SubscribeCta
+                  label={`Assinar a partir de ${formatBRL(lowestCents)}/mês`}
+                  targetId="planos"
+                />
               ) : undefined
-            }
-            subtitle={
-              <>
-                Área de membros de{" "}
-                <Link href={`/@${profile.slug}`} className="text-link hover:underline">
-                  {handle}
-                </Link>
-              </>
             }
             description={
               area.description ? (
@@ -173,18 +192,22 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
               ) : undefined
             }
           />
-          {area.cover_path && (
-            <MemberAreaCover
-              areaId={area.id}
-              coverPath={area.cover_path}
-              alt={area.name}
-              priority
-              className="max-w-4xl"
-            />
-          )}
+          <CreatorBlock
+            creatorId={profile.id}
+            name={handle}
+            slug={profile.slug}
+            avatarPath={profile.avatar_path}
+            avatarUrl={profile.avatar_url}
+            bio={profile.bio}
+          />
         </div>
 
+        {preview && <ChannelsSection channels={preview.channels} />}
+        {preview && <EventsSection events={preview.events} />}
+
         <Section
+          id="planos"
+          className="scroll-mt-8"
           title="Planos"
           description={
             canResubscribe
@@ -260,12 +283,23 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
         </Section>
 
         {rules && (
-          <Section title="Regras da comunidade">
-            <p className="text-muted-foreground max-w-[65ch] whitespace-pre-line break-words text-lg">
+          // Recolhidas, sem JS.
+          <details className="group">
+            <summary className="flex w-fit cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
+              <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">Regras da comunidade</h2>
+              <ChevronDown
+                className="text-muted-foreground size-5 transition-transform duration-200 group-open:rotate-180"
+                aria-hidden
+              />
+            </summary>
+            <p className="text-muted-foreground mt-6 max-w-[65ch] whitespace-pre-line break-words text-lg">
               {rules}
             </p>
-          </Section>
+          </details>
         )}
+
+        {/* Altura da barra fixa de assinar no celular: não cobre o fim da página. */}
+        {showSubscribeCta && <div aria-hidden className="-mt-16 h-20 sm:hidden" />}
       </PageShell>
     </LayoutBackground>
   );
