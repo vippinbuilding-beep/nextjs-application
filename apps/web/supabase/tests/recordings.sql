@@ -68,4 +68,12 @@ reset role;
 update public.memberships set active_until=now()-interval '1 minute' where user_id='00000000-0000-4000-a300-000000000002';
 set local role authenticated;
 do $$ begin assert not exists(select from public.recordings); end $$;
+reset role;
+update public.recordings set published=true where slug='draft' and area_id='00000000-0000-4000-b300-000000000001';
+update public.recordings set published=true where slug='draft' and area_id='00000000-0000-4000-b300-000000000001';
+do $$ begin
+  assert (select count(*)=1 and bool_and(user_id='00000000-0000-4000-a300-000000000003')
+    from public.notifications where type='recording_published'
+    and metadata->>'areaId'='00000000-0000-4000-b300-000000000001');
+end $$;
 rollback;
