@@ -1,0 +1,42 @@
+[
+  {
+    "type": "tweet",
+    "id": "1868000000000000001",
+    "url": "https://x.com/vagas_exemplo/status/1868000000000000001",
+    "text": "Hiring a video editor for a finance YouTube channel. $150 per video, 2 videos a week. Send your portfolio!",
+    "createdAt": "Tue Dec 15 09:30:41 +0000 2026",
+    "lang": "en",
+    "isReply": false, "isRetweet": false, "isQuote": false,
+    "author": { "userName": "vagas_exemplo", "name": "Vagas Exemplo", "id": "123", "profilePicture": "https://pbs.twimg.com/profile_images/1/exemplo.jpg" }
+  },
+  {
+    "type": "tweet",
+    "id": "1868000000000000002",
+    "url": "https://x.com/editor_exemplo/status/1868000000000000002",
+    "text": "Sou editor de vídeo e estou disponível para novos projetos, meu portfólio no link! DMs open",
+    "createdAt": "Tue Dec 15 10:00:00 +0000 2026",
+    "lang": "pt",
+    "isReply": false, "isRetweet": false,
+    "author": { "userName": "editor_exemplo", "name": "Editor" }
+  },
+  {
+    "type": "tweet",
+    "id": "1868000000000000003",
+    "url": "https://x.com/alguem/status/1868000000000000003",
+    "text": "Need a video editor asap",
+    "createdAt": "Tue Dec 15 11:00:00 +0000 2026",
+    "lang": "en",
+    "isReply": false, "isRetweet": false,
+    "author": { "userName": "alguem", "name": "Alguém" }
+  },
+  {
+    "type": "tweet",
+    "id": "1868000000000000004",
+    "url": "https://x.com/alguem/status/1868000000000000004",
+    "text": "RT: Hiring a video editor for a finance YouTube channel. $150 per video, 2 videos a week.",
+    "createdAt": "Tue Dec 15 11:00:00 +0000 2026",
+    "lang": "en",
+    "isReply": false, "isRetweet": true,
+    "author": { "userName": "alguem", "name": "Alguém" }
+  }
+]

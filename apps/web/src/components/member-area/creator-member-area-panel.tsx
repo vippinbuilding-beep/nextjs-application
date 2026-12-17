@@ -8,6 +8,7 @@ import { CommunityChannelsEditor } from "@/components/community/community-channe
 import { CreatorModuleHeader } from "@/components/creator/creator-module-header";
 import { PayoutDetailsNotice } from "@/components/creator/payout-details-notice";
 import { MemberAreaForm } from "@/components/member-area/member-area-form";
+import { JobsBoardNotice } from "@/components/job-board/jobs-board-notice";
 import { MemberAreaMembers } from "@/components/member-area/member-area-members";
 import { MemberPlansEditor } from "@/components/member-area/member-plans-editor";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -228,6 +229,7 @@ export function CreatorMemberAreaPanel() {
           />
           <CommunityChannelsEditor areaId={area.id} plans={plans} />
           <MemberAreaMembers plans={plans} />
+          <JobsBoardNotice areaId={area.id} creatorSlug={user.slug} />
         </>
       )}
     </div>

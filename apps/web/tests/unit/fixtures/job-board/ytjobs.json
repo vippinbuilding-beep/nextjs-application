@@ -1,0 +1,194 @@
+{
+  "listPage": {
+    "data": [
+      {
+        "id": "47836",
+        "jobTitle": "Story & Retention Based Long Form Editor for Food Channel",
+        "functionalArea": "1",
+        "jobType": "1",
+        "locationType": "Remote",
+        "location": null,
+        "locationDetails": {
+          "cityId": null,
+          "cityName": null,
+          "stateId": null,
+          "stateName": null,
+          "countryId": null,
+          "countryName": null
+        },
+        "minSalary": 800,
+        "maxSalary": 1700,
+        "isFeatured": 0,
+        "externalLink": null,
+        "easyApply": true,
+        "status": "active",
+        "hasApplied": false,
+        "isStealth": false,
+        "stealthLabel": "Stealth channel (69.9K subs)",
+        "company": {
+          "id": "1",
+          "name": "Canal de Culinária",
+          "channelId": 1,
+          "avatar": "https://storage.ytjobs.co/channel_thumbnails/exemplo.jpg",
+          "isVerified": true,
+          "isGeneral": false,
+          "type": 0,
+          "abvViews": "19.06M",
+          "abvVideoCount": "810",
+          "abvSubscribers": "69.9K",
+          "ytLink": "https://youtube.com/@exemplo",
+          "deleted": false
+        },
+        "isLowCompetition": false
+      },
+      {
+        "id": "47780",
+        "jobTitle": "Thumbnail Designer",
+        "functionalArea": "3",
+        "jobType": "1",
+        "locationType": "Remote",
+        "location": null,
+        "locationDetails": {
+          "cityId": null,
+          "cityName": null,
+          "stateId": null,
+          "stateName": null,
+          "countryId": null,
+          "countryName": null
+        },
+        "minSalary": 800,
+        "maxSalary": 1700,
+        "isFeatured": 0,
+        "externalLink": null,
+        "easyApply": true,
+        "status": "active",
+        "hasApplied": false,
+        "isStealth": false,
+        "stealthLabel": "Stealth channel (69.9K subs)",
+        "company": {
+          "id": "1",
+          "name": "Canal de Culinária",
+          "channelId": 1,
+          "avatar": "https://storage.ytjobs.co/channel_thumbnails/exemplo.jpg",
+          "isVerified": true,
+          "isGeneral": false,
+          "type": 0,
+          "abvViews": "19.06M",
+          "abvVideoCount": "810",
+          "abvSubscribers": "69.9K",
+          "ytLink": "https://youtube.com/@exemplo",
+          "deleted": false
+        },
+        "isLowCompetition": false
+      },
+      {
+        "id": "47812",
+        "jobTitle": "Video Editor (Short-Form, Instagram)",
+        "functionalArea": "1",
+        "jobType": "3",
+        "locationType": "Onsite",
+        "location": "Miami, FL, US",
+        "locationDetails": {
+          "cityId": null,
+          "cityName": null,
+          "stateId": null,
+          "stateName": null,
+          "countryId": null,
+          "countryName": null
+        },
+        "minSalary": 12000,
+        "maxSalary": 30000,
+        "isFeatured": 0,
+        "externalLink": null,
+        "easyApply": true,
+        "status": "active",
+        "hasApplied": false,
+        "isStealth": false,
+        "stealthLabel": "Stealth channel (69.9K subs)",
+        "company": {
+          "id": "1",
+          "name": "Canal de Culinária",
+          "channelId": 1,
+          "avatar": "https://storage.ytjobs.co/channel_thumbnails/exemplo.jpg",
+          "isVerified": true,
+          "isGeneral": false,
+          "type": 0,
+          "abvViews": "19.06M",
+          "abvVideoCount": "810",
+          "abvSubscribers": "69.9K",
+          "ytLink": "https://youtube.com/@exemplo",
+          "deleted": false
+        },
+        "isLowCompetition": false
+      }
+    ],
+    "meta": {
+      "current_page": 1,
+      "last_page": 38,
+      "total": 557
+    }
+  },
+  "detail": {
+    "id": "47836",
+    "jobTitle": "Story & Retention Based Long Form Editor for Food Channel",
+    "functionalArea": "1",
+    "jobType": "1",
+    "locationType": "Remote",
+    "location": null,
+    "minSalary": 800,
+    "maxSalary": 1700,
+    "status": "active",
+    "htmlContent": "<h3><strong>About the Job</strong></h3><p>I'm looking for a storytelling editor for a personality driven food channel.</p><ul><li>2 long form videos per month</li><li>Premiere Pro &amp; After Effects</li></ul>",
+    "requirement": null,
+    "idealCandidate": null,
+    "createdAt": "12/17/2026",
+    "expiresAt": "2027-02-17T16:46",
+    "twitterDescription": "Story & Retention Based Long Form Editor For Food Channel | Per project | Remote",
+    "minimumExperience": 3,
+    "requiredLanguages": [
+      {
+        "id": 44,
+        "name": "English",
+        "nativeName": "English"
+      }
+    ],
+    "skills": [
+      {
+        "id": 2,
+        "name": "Adobe After Effects",
+        "isAI": false
+      },
+      {
+        "id": 1,
+        "name": "Adobe Premiere Pro",
+        "isAI": false
+      },
+      {
+        "id": 10009,
+        "name": "CapCut",
+        "isAI": false
+      },
+      {
+        "id": 7,
+        "name": "Final Cut Pro",
+        "isAI": false
+      }
+    ],
+    "styles": [
+      {
+        "id": 2,
+        "name": "Vlog"
+      },
+      {
+        "id": 8,
+        "name": "Documentary"
+      }
+    ],
+    "company": {
+      "name": "Canal de Culinária",
+      "avatar": "https://storage.ytjobs.co/channel_thumbnails/exemplo.jpg",
+      "subscribers": 69900,
+      "abvSubscribers": "69.9K"
+    }
+  }
+}
