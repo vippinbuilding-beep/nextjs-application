@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CalendarPlus, Pencil, Video } from "lucide-react";
+import { ArrowLeft, CalendarPlus, Film, Pencil, Video } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -24,6 +24,9 @@ import {
   memberEventJoinWindow,
 } from "@vippin/core/domain/member-event";
 import type { MemberEvent } from "@vippin/core/models/member-event";
+import { memberRecordingPath } from "@/lib/recordings/format";
+import { recordingRepository } from "@vippin/supabase/factories/repository-factory";
+import type { Recording } from "@vippin/core/models/recording";
 import { memberEventRepository } from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
 import { Card } from "@vippin/ui/card";
@@ -47,6 +50,7 @@ type LinkState =
 export function MemberEventView({ eventSlug }: MemberEventViewProps) {
   const { areaId, creatorSlug, isOwner } = useCommunity();
   const [event, setEvent] = useState<MemberEvent | null | undefined>(undefined);
+  const [recording, setRecording] = useState<Recording | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [link, setLink] = useState<LinkState>({ status: "idle" });
   const [zoneNote, setZoneNote] = useState<string | null>(null);
@@ -81,6 +85,23 @@ export function MemberEventView({ eventSlug }: MemberEventViewProps) {
 
   const joinOpen = event ? isMemberEventJoinOpen(event, now) : false;
   const shouldFetchLink = event != null && event.status !== "cancelled" && (isOwner || joinOpen);
+
+  const hasEnded = event != null && getMemberEventPhase(event, now) === "ended";
+  const eventId = event?.id;
+
+  useEffect(() => {
+    if (!eventId || !hasEnded) return;
+    let cancelled = false;
+    recordingRepository
+      .getPublishedByEvent(eventId)
+      .then((found) => {
+        if (!cancelled) setRecording(found);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId, hasEnded]);
 
   const fetchLink = useCallback(async (eventId: string) => {
     setLink({ status: "loading" });
@@ -180,6 +201,8 @@ export function MemberEventView({ eventSlug }: MemberEventViewProps) {
             link={link}
             joinRef={joinRef}
             onRetry={() => void fetchLink(event.id)}
+            recording={recording}
+            creatorSlug={creatorSlug}
           />
           {phase !== "cancelled" && phase !== "ended" && (
             <div className="flex flex-wrap gap-2">
@@ -239,6 +262,8 @@ function JoinPanel({
   link,
   joinRef,
   onRetry,
+  recording,
+  creatorSlug,
 }: {
   event: MemberEvent;
   phase: ReturnType<typeof getMemberEventPhase>;
@@ -248,6 +273,8 @@ function JoinPanel({
   link: LinkState;
   joinRef: React.RefObject<HTMLAnchorElement | null>;
   onRetry: () => void;
+  recording: Recording | null;
+  creatorSlug: string;
 }) {
   if (phase === "cancelled") {
     return (
@@ -259,6 +286,25 @@ function JoinPanel({
   }
 
   const joinOpen = isMemberEventJoinOpen(event, now);
+  if (phase === "ended" && recording) {
+    return (
+      <div className="flex flex-col items-start gap-4">
+        <div className="flex flex-col gap-1">
+          <p className="text-lg font-semibold">Gravação disponível</p>
+          <p className="text-muted-foreground">
+            Este encontro já aconteceu, mas você pode assistir à gravação completa.
+          </p>
+        </div>
+        <Button asChild size="lg">
+          <Link href={memberRecordingPath(creatorSlug, recording.slug)}>
+            <Film className="size-4" />
+            Assistir gravação
+          </Link>
+        </Button>
+      </div>
+    );
+  }
+
   if (phase === "ended" && !joinOpen && !isOwner) {
     return (
       <div className="flex flex-col gap-1">
