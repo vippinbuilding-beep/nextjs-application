@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   CalendarDays,
   ChevronDown,
+  Film,
   Lock,
   Megaphone,
   Menu,
@@ -29,6 +30,7 @@ import { nextEventHighlight, type EventHighlight } from "@/lib/member-events/hig
 import { communityPath } from "@vippin/core/domain/community";
 import { memberAreaPublicPath } from "@vippin/core/domain/member-area";
 import { memberAgendaPath } from "@vippin/core/domain/member-event";
+import { memberRecordingsListPath } from "@/lib/recordings/format";
 import type { CommunityChannel, CommunityPerson } from "@vippin/core/models/community";
 import type { MemberEvent } from "@vippin/core/models/member-event";
 import {
@@ -71,6 +73,7 @@ export function CommunityShell({
   const channelName = params.channel ? decodeURIComponent(params.channel) : undefined;
   const pathname = usePathname();
   const inAgenda = pathname.startsWith(memberAgendaPath(creatorSlug));
+  const inRecordings = pathname.startsWith(memberRecordingsListPath(creatorSlug));
 
   const [channels, setChannels] = useState<CommunityChannel[] | null>(null);
   const [unread, setUnread] = useState<Record<string, number>>({});
@@ -194,9 +197,9 @@ export function CommunityShell({
   // Sem canal na URL (ou canal que não existe/sumiu): vai para o primeiro.
   const activeChannel = channels?.find((channel) => channel.name === channelName);
   useEffect(() => {
-    if (inAgenda || !channels || channels.length === 0 || activeChannel) return;
+    if (inAgenda || inRecordings || !channels || channels.length === 0 || activeChannel) return;
     router.replace(communityPath(creatorSlug, channels[0]!.name));
-  }, [inAgenda, channels, activeChannel, creatorSlug, router]);
+  }, [inAgenda, inRecordings, channels, activeChannel, creatorSlug, router]);
 
   const value = useMemo<CommunityContextValue | null>(
     () =>
@@ -246,8 +249,8 @@ export function CommunityShell({
 
   if (loading || !user || !value) return <ScreenLoading />;
 
-  // Sem canal visível = não participa (o dono ainda abre a agenda).
-  if (channels!.length === 0 && !(isOwner && inAgenda)) {
+  // Sem canal visível = não participa (o dono ainda abre a agenda e gravações).
+  if (channels!.length === 0 && !(isOwner && (inAgenda || inRecordings))) {
     return (
       <LayoutBackground element="main" className="flex min-h-svh items-center justify-center p-6">
         <div className="flex max-w-md flex-col items-start gap-5">
@@ -279,8 +282,9 @@ export function CommunityShell({
       highlight={nextEventHighlight(upcomingEvents, now)}
       now={now}
       channels={channels!}
-      activeId={inAgenda ? undefined : activeChannel?.id}
+      activeId={inAgenda || inRecordings ? undefined : activeChannel?.id}
       agendaActive={inAgenda}
+      recordingsActive={inRecordings}
       unread={unread}
       creatorSlug={creatorSlug}
       isOwner={isOwner}
@@ -320,7 +324,13 @@ export function CommunityShell({
               className="max-w-full"
             />
             <span className="text-muted-foreground truncate text-xs lg:hidden">
-              {inAgenda ? "Agenda" : activeChannel ? `#${activeChannel.name}` : creatorName}
+              {inRecordings
+                ? "Gravações"
+                : inAgenda
+                  ? "Agenda"
+                  : activeChannel
+                    ? `#${activeChannel.name}`
+                    : creatorName}
             </span>
             <span className="text-muted-foreground hidden truncate text-xs lg:block">
               {creatorName}
@@ -426,6 +436,7 @@ interface ChannelListProps {
   channels: CommunityChannel[];
   activeId?: string;
   agendaActive: boolean;
+  recordingsActive: boolean;
   unread: Record<string, number>;
   creatorSlug: string;
   isOwner: boolean;
@@ -438,6 +449,7 @@ function ChannelList({
   channels,
   activeId,
   agendaActive,
+  recordingsActive,
   unread,
   creatorSlug,
   isOwner,
@@ -465,6 +477,20 @@ function ChannelList({
       >
         <CalendarDays className="size-4 shrink-0" aria-hidden />
         <span className="min-w-0 flex-1 truncate">Agenda</span>
+      </Link>
+      <Link
+        href={memberRecordingsListPath(creatorSlug)}
+        onClick={onNavigate}
+        aria-current={recordingsActive ? "page" : undefined}
+        className={cn(
+          "flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30",
+          recordingsActive
+            ? "bg-secondary text-secondary-foreground font-semibold"
+            : "text-muted-foreground hover:bg-accent hover:text-foreground",
+        )}
+      >
+        <Film className="size-4 shrink-0" aria-hidden />
+        <span className="min-w-0 flex-1 truncate">Gravações</span>
       </Link>
       <p className="text-muted-foreground px-3 pt-4 pb-2 text-sm font-medium">Canais</p>
       {channels.map((channel) => {
