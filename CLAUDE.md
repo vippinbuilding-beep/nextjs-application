@@ -163,7 +163,7 @@ principal de cada tela. Siga estas regras em toda tela nova:
     inclina com o mouse e tem reflexo, como no `ProductCard`) e
     `usePointerVars` (`@vippin/ui/lib/pointer-vars`, posição do mouse em
     `--px`/`--py` para efeitos em CSS). Lista que ganha item por ação do
-    usuário anima só os itens novos (ver `comment-thread.tsx`).
+    usuário anima só os itens novos.
     Também: `RollingNumber` (`@vippin/ui/rolling-number`, número formatado
     que rola como odômetro quando muda; o `StatCard` já usa), `useFlipList`
     (`@vippin/ui/lib/flip-list`, lista que desliza ao reordenar) e

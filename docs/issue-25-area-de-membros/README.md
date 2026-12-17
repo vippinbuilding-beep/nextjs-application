@@ -72,6 +72,9 @@ As do PR 1 foram renumeradas no merge (conflito com `20261205`/`06` da develop).
 | `20261219_member_plan_billing.sql` (preço anual, produtos da AbacatePay) | 7a ✅ |
 | `20261220_member_subscriptions.sql` (assinaturas, cobranças, caixa de webhooks) | 7a ✅ |
 | `20261221_membership_billing_notification_types.sql` | 7a ✅ |
+| `20270105_community_post_replies.sql` (`reply_to_id`, threads convertidas em resposta citada, avisos só leitura) | comunidade ✅ |
+| `20270106_member_area_preview.sql` (`get_member_area_preview`) | apresentação ✅ |
+| `20270107_member_area_summaries.sql` (`get_my_member_area_summaries`) | apresentação ✅ |
 | próxima data livre: `…_event_recordings.sql` (+ bucket `recordings`) | 4 |
 | a seguinte: `…_recording_purchases.sql` | 5 |
 
