@@ -6,6 +6,10 @@
     {
       "path": "/api/cron/daily-payments",
       "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/cron/jobs-collect",
+      "schedule": "0 10 * * *"
     }
   ]
 }

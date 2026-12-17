@@ -1,0 +1,41 @@
+[
+  {
+    "key": "5e5dafc2a80c214d",
+    "url": "https://br.indeed.com/viewjob?jk=5e5dafc2a80c214d",
+    "title": "Editor de Vídeo Júnior",
+    "jobUrl": "https://empresa-exemplo.com/vagas/editor",
+    "datePublished": "2026-12-15T05:00:00.000Z",
+    "dateOnIndeed": "2026-12-15T09:00:00.000Z",
+    "expired": false,
+    "language": "pt",
+    "location": { "countryName": "Brazil", "countryCode": "BR", "city": "Curitiba", "admin1Code": "PR" },
+    "employer": { "name": "Empresa Exemplo", "logoUrl": "https://d2q79iu7y748jz.cloudfront.net/s/_squarelogo/exemplo" },
+    "attributes": { "CF3CP": "Full-time", "PAXZC": "Hybrid work" },
+    "jobTypes": { "CF3CP": "Full-time" },
+    "baseSalary": { "min": 2500, "max": 3200, "unitOfWork": "MONTH", "currencyCode": "BRL" },
+    "description": { "text": "Vaga para editor de vídeo júnior, aceita iniciante.", "html": "<p>Vaga para editor de vídeo júnior, aceita iniciante.</p>" }
+  },
+  {
+    "key": "aa11bb22cc33dd44",
+    "url": "https://www.indeed.com/viewjob?jk=aa11bb22cc33dd44",
+    "title": "YouTube Video Editor",
+    "datePublished": "2026-12-14T05:00:00.000Z",
+    "expired": false,
+    "location": { "countryName": "United States", "countryCode": "US", "city": null },
+    "employer": { "name": "Creator Co" },
+    "attributes": { "DSQF7": "Remote" },
+    "jobTypes": { "75GKK": "Part-time" },
+    "baseSalary": { "min": 20, "max": 30, "unitOfWork": "HOUR", "currencyCode": "USD" },
+    "description": { "text": "Remote editor for a gaming channel. US residents only." }
+  },
+  {
+    "key": "ff00ff00ff00ff00",
+    "url": "https://www.indeed.com/viewjob?jk=ff00ff00ff00ff00",
+    "title": "Video Editor",
+    "datePublished": "2026-11-01T05:00:00.000Z",
+    "expired": true,
+    "location": { "countryName": "United States", "countryCode": "US" },
+    "employer": { "name": "Old Co" },
+    "description": { "text": "Expired job." }
+  }
+]

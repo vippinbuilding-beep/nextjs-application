@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  BriefcaseBusiness,
   CalendarDays,
   ChevronDown,
   Lock,
@@ -27,6 +28,7 @@ import { formatUnread } from "@/lib/community/format";
 import { subscribeToCommunityPosts } from "@/lib/community/realtime";
 import { nextEventHighlight, type EventHighlight } from "@/lib/member-events/highlight";
 import { communityPath } from "@vippin/core/domain/community";
+import { memberJobsPath } from "@vippin/core/domain/job-board";
 import { memberAreaPublicPath } from "@vippin/core/domain/member-area";
 import { memberAgendaPath } from "@vippin/core/domain/member-event";
 import type { CommunityChannel, CommunityPerson } from "@vippin/core/models/community";
@@ -48,6 +50,8 @@ interface CommunityShellProps {
   creatorId: string;
   creatorSlug: string;
   creatorName: string;
+  /** Página "Vagas" ligada pelo admin nesta área. */
+  jobsEnabled?: boolean;
   children: ReactNode;
 }
 
@@ -62,6 +66,7 @@ export function CommunityShell({
   creatorId,
   creatorSlug,
   creatorName,
+  jobsEnabled = false,
   children,
 }: CommunityShellProps) {
   const router = useRouter();
@@ -71,6 +76,9 @@ export function CommunityShell({
   const channelName = params.channel ? decodeURIComponent(params.channel) : undefined;
   const pathname = usePathname();
   const inAgenda = pathname.startsWith(memberAgendaPath(creatorSlug));
+  const inJobs = jobsEnabled && pathname.startsWith(memberJobsPath(creatorSlug));
+  // Agenda e vagas não são canal: sem redirecionar para o primeiro canal.
+  const outsideChannels = inAgenda || inJobs;
 
   const [channels, setChannels] = useState<CommunityChannel[] | null>(null);
   const [unread, setUnread] = useState<Record<string, number>>({});
@@ -194,9 +202,9 @@ export function CommunityShell({
   // Sem canal na URL (ou canal que não existe/sumiu): vai para o primeiro.
   const activeChannel = channels?.find((channel) => channel.name === channelName);
   useEffect(() => {
-    if (inAgenda || !channels || channels.length === 0 || activeChannel) return;
+    if (outsideChannels || !channels || channels.length === 0 || activeChannel) return;
     router.replace(communityPath(creatorSlug, channels[0]!.name));
-  }, [inAgenda, channels, activeChannel, creatorSlug, router]);
+  }, [outsideChannels, channels, activeChannel, creatorSlug, router]);
 
   const value = useMemo<CommunityContextValue | null>(
     () =>
@@ -246,8 +254,8 @@ export function CommunityShell({
 
   if (loading || !user || !value) return <ScreenLoading />;
 
-  // Sem canal visível = não participa (o dono ainda abre a agenda).
-  if (channels!.length === 0 && !(isOwner && inAgenda)) {
+  // Sem canal visível = não participa (o dono ainda abre a agenda e as vagas).
+  if (channels!.length === 0 && !(isOwner && outsideChannels)) {
     return (
       <LayoutBackground element="main" className="flex min-h-svh items-center justify-center p-6">
         <div className="flex max-w-md flex-col items-start gap-5">
@@ -279,8 +287,10 @@ export function CommunityShell({
       highlight={nextEventHighlight(upcomingEvents, now)}
       now={now}
       channels={channels!}
-      activeId={inAgenda ? undefined : activeChannel?.id}
+      activeId={outsideChannels ? undefined : activeChannel?.id}
       agendaActive={inAgenda}
+      jobsActive={inJobs}
+      jobsEnabled={jobsEnabled}
       unread={unread}
       creatorSlug={creatorSlug}
       isOwner={isOwner}
@@ -320,7 +330,7 @@ export function CommunityShell({
               className="max-w-full"
             />
             <span className="text-muted-foreground truncate text-xs lg:hidden">
-              {inAgenda ? "Agenda" : activeChannel ? `#${activeChannel.name}` : creatorName}
+              {inAgenda ? "Agenda" : inJobs ? "Vagas" : activeChannel ? `#${activeChannel.name}` : creatorName}
             </span>
             <span className="text-muted-foreground hidden truncate text-xs lg:block">
               {creatorName}
@@ -426,6 +436,8 @@ interface ChannelListProps {
   channels: CommunityChannel[];
   activeId?: string;
   agendaActive: boolean;
+  jobsActive: boolean;
+  jobsEnabled: boolean;
   unread: Record<string, number>;
   creatorSlug: string;
   isOwner: boolean;
@@ -438,6 +450,8 @@ function ChannelList({
   channels,
   activeId,
   agendaActive,
+  jobsActive,
+  jobsEnabled,
   unread,
   creatorSlug,
   isOwner,
@@ -466,6 +480,22 @@ function ChannelList({
         <CalendarDays className="size-4 shrink-0" aria-hidden />
         <span className="min-w-0 flex-1 truncate">Agenda</span>
       </Link>
+      {jobsEnabled && (
+        <Link
+          href={memberJobsPath(creatorSlug)}
+          onClick={onNavigate}
+          aria-current={jobsActive ? "page" : undefined}
+          className={cn(
+            "flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30",
+            jobsActive
+              ? "bg-secondary text-secondary-foreground font-semibold"
+              : "text-muted-foreground hover:bg-accent hover:text-foreground"
+          )}
+        >
+          <BriefcaseBusiness className="size-4 shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1 truncate">Vagas</span>
+        </Link>
+      )}
       <p className="text-muted-foreground px-3 pt-4 pb-2 text-sm font-medium">Canais</p>
       {channels.map((channel) => {
         const active = channel.id === activeId;

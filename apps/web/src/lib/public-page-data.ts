@@ -82,6 +82,13 @@ export const getCreatorMemberArea = cache(async (creatorId: string) => {
   return data;
 });
 
+/** Páginas opcionais ligadas pelo admin na área (ex.: `jobs`). Público pela RLS. */
+export const getMemberAreaPages = cache(async (areaId: string): Promise<string[]> => {
+  const supabase = await getRequestSupabase();
+  const { data } = await supabase.from("member_area_pages").select("page").eq("area_id", areaId);
+  return (data ?? []).map((row) => row.page as string);
+});
+
 export const getActiveMemberPlans = cache(async (areaId: string) => {
   const supabase = await getRequestSupabase();
   const { data } = await supabase
