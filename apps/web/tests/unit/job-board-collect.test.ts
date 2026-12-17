@@ -163,7 +163,28 @@ test("webhook do Apify só passa com o segredo certo", () => {
 
 test("URL do webhook usa o site e leva o segredo", () => {
   assert.equal(
-    apifyWebhookUrl("https://vippin.com.br/", "abc"),
+    apifyWebhookUrl({ NEXT_PUBLIC_SITE_URL: "https://vippin.com.br/" }, "abc"),
     "https://vippin.com.br/api/webhooks/apify?secret=abc",
   );
+});
+
+test("preview sem site: o webhook volta pelo endereço fixo da branch, com o bypass da proteção", () => {
+  assert.equal(
+    apifyWebhookUrl(
+      { VERCEL_BRANCH_URL: "app-git-develop-time.vercel.app", VERCEL_AUTOMATION_BYPASS_SECRET: "b y/p" },
+      "abc",
+    ),
+    "https://app-git-develop-time.vercel.app/api/webhooks/apify?secret=abc&x-vercel-protection-bypass=b%20y%2Fp",
+  );
+});
+
+test("o site configurado tem prioridade sobre o endereço da branch", () => {
+  assert.equal(
+    apifyWebhookUrl({ NEXT_PUBLIC_SITE_URL: "https://vippin.com.br", VERCEL_BRANCH_URL: "app-git-main.vercel.app" }, "abc"),
+    "https://vippin.com.br/api/webhooks/apify?secret=abc",
+  );
+});
+
+test("sem site e sem endereço da branch, não há para onde o Apify voltar", () => {
+  assert.equal(apifyWebhookUrl({}, "abc"), null);
 });

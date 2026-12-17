@@ -42,10 +42,21 @@ export async function runJobsCollect({ deadline, daily = true }: { deadline: num
 
   const token = process.env.APIFY_TOKEN;
   const secret = process.env.APIFY_WEBHOOK_SECRET;
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+  const webhookUrl = secret
+    ? apifyWebhookUrl(
+        {
+          NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+          VERCEL_BRANCH_URL: process.env.VERCEL_BRANCH_URL,
+          VERCEL_AUTOMATION_BYPASS_SECRET: process.env.VERCEL_AUTOMATION_BYPASS_SECRET,
+        },
+        secret,
+      )
+    : null;
   for (const source of sources.filter(isApifySource)) {
-    if (!token || !secret || !siteUrl) {
-      summary[source] = { error: "Apify não configurado (APIFY_TOKEN, APIFY_WEBHOOK_SECRET, NEXT_PUBLIC_SITE_URL)." };
+    if (!token || !webhookUrl) {
+      summary[source] = {
+        error: "Apify não configurado (APIFY_TOKEN, APIFY_WEBHOOK_SECRET e NEXT_PUBLIC_SITE_URL ou VERCEL_BRANCH_URL).",
+      };
       continue;
     }
     const lastOk = await lastOkRunStart(db, source);
@@ -57,7 +68,7 @@ export async function runJobsCollect({ deadline, daily = true }: { deadline: num
     let started = 0;
     for (const run of runs) {
       try {
-        const info = await startActorRun(run, apifyWebhookUrl(siteUrl, secret));
+        const info = await startActorRun(run, webhookUrl);
         await startRunLog(db, { source, label: run.label, apifyRunId: info.id, startedAt: now });
         started++;
       } catch (err) {

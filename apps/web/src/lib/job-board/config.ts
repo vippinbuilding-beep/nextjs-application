@@ -18,7 +18,26 @@ export function isApifyWebhookAuthorized(given: string | null | undefined, secre
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** O Apify chama esta URL quando cada execução termina. */
-export function apifyWebhookUrl(siteUrl: string, secret: string): string {
-  return `${siteUrl.replace(/\/+$/, "")}/api/webhooks/apify?secret=${encodeURIComponent(secret)}`;
+type WebhookEnv = {
+  NEXT_PUBLIC_SITE_URL?: string;
+  /** Endereço fixo da branch na Vercel (ex.: a develop), sem `https://`. */
+  VERCEL_BRANCH_URL?: string;
+  /** "Protection Bypass for Automation": deixa o Apify passar pela proteção do preview. */
+  VERCEL_AUTOMATION_BYPASS_SECRET?: string;
+};
+
+/**
+ * O Apify chama esta URL quando cada execução termina. Em produção volta pelo
+ * site; no preview (sem `NEXT_PUBLIC_SITE_URL`), pelo endereço fixo da branch,
+ * com o bypass da proteção da Vercel quando ele existe. Sem nenhum dos dois,
+ * `null`: não há para onde voltar.
+ */
+export function apifyWebhookUrl(env: WebhookEnv, secret: string): string | null {
+  const base =
+    env.NEXT_PUBLIC_SITE_URL?.trim() || (env.VERCEL_BRANCH_URL?.trim() ? `https://${env.VERCEL_BRANCH_URL.trim()}` : "");
+  if (!base) return null;
+  const params = [`secret=${encodeURIComponent(secret)}`];
+  const bypass = env.VERCEL_AUTOMATION_BYPASS_SECRET?.trim();
+  if (bypass) params.push(`x-vercel-protection-bypass=${encodeURIComponent(bypass)}`);
+  return `${base.replace(/\/+$/, "")}/api/webhooks/apify?${params.join("&")}`;
 }
