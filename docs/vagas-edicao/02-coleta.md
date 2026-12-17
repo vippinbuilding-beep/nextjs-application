@@ -138,6 +138,12 @@ Um cron diário (D9), sem polling:
      (`POST /v2/acts/{actor}/runs`) com webhook ad hoc para
      `/api/webhooks/apify`, nos eventos de sucesso, falha, timeout e aborto.
      Guarda o `apify_run_id`.
+   - Para onde o webhook volta: `NEXT_PUBLIC_SITE_URL` em produção. No
+     preview (develop), sem ela, o endereço fixo da branch
+     (`VERCEL_BRANCH_URL`), com `x-vercel-protection-bypass` na URL quando
+     existe `VERCEL_AUTOMATION_BYPASS_SECRET`; sem isso, a proteção do preview
+     devolveria 401 ao Apify. A Vercel não roda cron em preview: lá a coleta
+     é disparada à mão.
 2. **`/api/webhooks/apify`**: responde 200 na hora e processa em `after()`.
    - Confere `APIFY_WEBHOOK_SECRET`. Usa o payload só como aviso: busca a
      execução na API do Apify com o nosso token e só segue se o
