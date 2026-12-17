@@ -32,8 +32,8 @@ export function NextEventCard({
       href={memberEventPath(creatorSlug, event.slug)}
       onClick={onNavigate}
       className={cn(
-        "bg-secondary text-secondary-foreground flex flex-col gap-1 rounded-2xl p-3 outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30",
-        "mouse:hover:bg-accent",
+        "bg-secondary text-secondary-foreground flex flex-col gap-1 rounded-2xl p-3 outline-none transition-opacity focus-visible:ring-4 focus-visible:ring-ring/30",
+        "mouse:hover:opacity-90",
       )}
     >
       {live ? (
@@ -45,13 +45,13 @@ export function NextEventCard({
           Ao vivo agora · Entrar
         </span>
       ) : (
-        <span className="text-muted-foreground text-sm">Próximo evento</span>
+        <span className="text-secondary-foreground/80 text-sm">Próximo evento</span>
       )}
       <span className="line-clamp-2 font-semibold break-words">
         {event.title}
       </span>
       {!live && (
-        <span className="text-muted-foreground text-sm">
+        <span className="text-secondary-foreground/80 text-sm">
           <time dateTime={event.startsAt.toISOString()}>
             {formatEventShortDay(event.startsAt)},{" "}
             {formatEventTime(event.startsAt)}
