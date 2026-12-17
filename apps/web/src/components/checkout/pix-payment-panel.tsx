@@ -19,6 +19,7 @@ interface PixPaymentPanelProps {
   order: CheckoutResponse;
   copied: boolean;
   onCopy: () => void;
+  hideDevSimulate?: boolean;
 }
 
 /**
@@ -30,7 +31,12 @@ interface PixPaymentPanelProps {
  * num círculo a partir do centro e um brilho passa por cima. Copiar troca o
  * ícone por um check com mola.
  */
-export function PixPaymentPanel({ order, copied, onCopy }: PixPaymentPanelProps) {
+export function PixPaymentPanel({
+  order,
+  copied,
+  onCopy,
+  hideDevSimulate = false,
+}: PixPaymentPanelProps) {
   const imgSrc = order.brCodeBase64.startsWith("data:")
     ? order.brCodeBase64
     : `data:image/png;base64,${order.brCodeBase64}`;
@@ -100,7 +106,7 @@ export function PixPaymentPanel({ order, copied, onCopy }: PixPaymentPanelProps)
       </p>
 
       {/* Só aparece no modo dev da AbacatePay. */}
-      <DevSimulatePaymentButton kind="order" id={order.orderId} />
+      {!hideDevSimulate && <DevSimulatePaymentButton kind="order" id={order.orderId} />}
     </div>
   );
 }
