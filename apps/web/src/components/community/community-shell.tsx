@@ -1,21 +1,39 @@
 "use client";
 
-import { ArrowLeft, CalendarDays, Lock, Megaphone, Menu, MessagesSquare, Settings } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarDays,
+  Lock,
+  Megaphone,
+  Menu,
+  MessagesSquare,
+  Settings,
+} from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { CommunityContext, type CommunityContextValue } from "@/components/community/community-context";
+import {
+  CommunityContext,
+  type CommunityContextValue,
+} from "@/components/community/community-context";
+import { NextEventCard } from "@/components/community/next-event-card";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useLoginRedirect } from "@/hooks/use-login-redirect";
+import { useNow } from "@/hooks/use-now";
 import { formatUnread } from "@/lib/community/format";
 import { subscribeToCommunityPosts } from "@/lib/community/realtime";
+import { nextEventHighlight, type EventHighlight } from "@/lib/member-events/highlight";
 import { communityPath } from "@vippin/core/domain/community";
 import { memberAreaPublicPath } from "@vippin/core/domain/member-area";
 import { memberAgendaPath } from "@vippin/core/domain/member-event";
 import type { CommunityChannel, CommunityPerson } from "@vippin/core/models/community";
-import { communityRepository } from "@vippin/supabase/factories/repository-factory";
+import type { MemberEvent } from "@vippin/core/models/member-event";
+import {
+  communityRepository,
+  memberEventRepository,
+} from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
 import { LayoutBackground } from "@vippin/ui/layout-background";
 import { cn } from "@vippin/ui/lib/utils";
@@ -58,6 +76,8 @@ export function CommunityShell({
   const [people, setPeople] = useState<Map<string, CommunityPerson>>(() => new Map());
   const [loadError, setLoadError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [upcomingEvents, setUpcomingEvents] = useState<MemberEvent[]>([]);
+  const now = useNow(30_000);
 
   const userId = user?.id;
   const isOwner = userId === creatorId;
@@ -96,6 +116,21 @@ export function CommunityShell({
     };
   }, [areaId, creatorId, userId]);
 
+  // Próximo evento da lateral: se falhar, o cartão só some.
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    memberEventRepository
+      .listUpcoming(areaId)
+      .then((list) => {
+        if (!cancelled) setUpcomingEvents(list);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [areaId, userId]);
+
   const ensurePeople = useCallback(
     (ids: string[]) => {
       const missing = [...new Set(ids)].filter((id) => !requestedPeople.current.has(id));
@@ -118,7 +153,7 @@ export function CommunityShell({
           });
       }
     },
-    [areaId]
+    [areaId],
   );
 
   const rememberPeople = useCallback((found: CommunityPerson[]) => {
@@ -194,7 +229,7 @@ export function CommunityShell({
       ensurePeople,
       rememberPeople,
       setActiveChannelId,
-    ]
+    ],
   );
 
   if (loadError) {
@@ -237,6 +272,8 @@ export function CommunityShell({
 
   const channelList = (
     <ChannelList
+      highlight={nextEventHighlight(upcomingEvents, now)}
+      now={now}
       channels={channels!}
       activeId={inAgenda ? undefined : activeChannel?.id}
       agendaActive={inAgenda}
@@ -281,7 +318,13 @@ export function CommunityShell({
             </span>
           </div>
           {isOwner && (
-            <Button asChild variant="ghost" size="icon" className="size-10" aria-label="Gerenciar canais">
+            <Button
+              asChild
+              variant="ghost"
+              size="icon"
+              className="size-10"
+              aria-label="Gerenciar canais"
+            >
               <Link href="/painel/membros#canais">
                 <Settings className="size-5" />
               </Link>
@@ -320,6 +363,8 @@ export function CommunityShell({
 }
 
 interface ChannelListProps {
+  highlight: EventHighlight;
+  now: Date;
   channels: CommunityChannel[];
   activeId?: string;
   agendaActive: boolean;
@@ -330,6 +375,8 @@ interface ChannelListProps {
 }
 
 function ChannelList({
+  highlight,
+  now,
   channels,
   activeId,
   agendaActive,
@@ -340,6 +387,13 @@ function ChannelList({
 }: ChannelListProps) {
   return (
     <nav aria-label="Área de membros" className="flex flex-col gap-0.5 p-3">
+      <NextEventCard
+        highlight={highlight}
+        creatorSlug={creatorSlug}
+        now={now}
+        onNavigate={onNavigate}
+      />
+      {highlight && <div className="h-2" aria-hidden />}
       <Link
         href={memberAgendaPath(creatorSlug)}
         onClick={onNavigate}
@@ -348,7 +402,7 @@ function ChannelList({
           "flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30",
           agendaActive
             ? "bg-secondary text-secondary-foreground font-semibold"
-            : "text-muted-foreground hover:bg-accent hover:text-foreground"
+            : "text-muted-foreground hover:bg-accent hover:text-foreground",
         )}
       >
         <CalendarDays className="size-4 shrink-0" aria-hidden />
@@ -371,7 +425,7 @@ function ChannelList({
                 ? "bg-secondary text-secondary-foreground font-semibold"
                 : count > 0
                   ? "text-foreground font-semibold hover:bg-accent"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
             )}
           >
             <Icon className="size-4 shrink-0" aria-hidden />

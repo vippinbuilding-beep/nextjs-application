@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { useCommunity } from "@/components/community/community-context";
 import { EventPhaseBadge } from "@/components/member-events/event-phase-badge";
 import { MemberEventCover } from "@/components/member-events/member-event-cover";
+import { splitTodayEvent } from "@/lib/member-events/highlight";
 import { useNow } from "@/hooks/use-now";
 import {
   formatCountdown,
@@ -18,6 +19,7 @@ import { getMemberEventPhase, memberEventPath } from "@vippin/core/domain/member
 import type { MemberEvent } from "@vippin/core/models/member-event";
 import { memberEventRepository } from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
+import { Card } from "@vippin/ui/card";
 import { cn } from "@vippin/ui/lib/utils";
 import { Section } from "@vippin/ui/page-shell";
 import { Loading } from "@vippin/ui/loading";
@@ -56,11 +58,10 @@ export function MemberAgendaView() {
 
   // Evento que acabou enquanto a página estava aberta passa para "Anteriores".
   const stillUpcoming = (upcoming ?? []).filter(
-    (event) => getMemberEventPhase(event, now) !== "ended"
+    (event) => getMemberEventPhase(event, now) !== "ended",
   );
-  const justEnded = (upcoming ?? []).filter(
-    (event) => getMemberEventPhase(event, now) === "ended"
-  );
+  const justEnded = (upcoming ?? []).filter((event) => getMemberEventPhase(event, now) === "ended");
+  const { today, rest } = splitTodayEvent(stillUpcoming, now);
   const previous = [...justEnded.reverse(), ...past];
 
   return (
@@ -92,22 +93,25 @@ export function MemberAgendaView() {
           <Loading className="text-muted-foreground size-6" />
         ) : (
           <>
-            <Section title="Próximos">
-              {stillUpcoming.length === 0 ? (
-                <div className="flex flex-col items-start gap-3">
-                  <span className="bg-secondary text-secondary-foreground flex size-12 items-center justify-center rounded-2xl">
-                    <CalendarDays className="size-5" aria-hidden />
-                  </span>
-                  <p className="text-muted-foreground text-lg">
-                    {isOwner
-                      ? "Nenhum evento marcado. Agende o primeiro e seus membros recebem um aviso."
-                      : "Nenhum evento marcado por enquanto. Você recebe um aviso quando sair o próximo."}
-                  </p>
-                </div>
-              ) : (
-                <EventList events={stillUpcoming} creatorSlug={creatorSlug} now={now} />
-              )}
-            </Section>
+            {today && <TodayEvent event={today} creatorSlug={creatorSlug} now={now} />}
+            {(rest.length > 0 || !today) && (
+              <Section title="Próximos">
+                {stillUpcoming.length === 0 ? (
+                  <div className="flex flex-col items-start gap-3">
+                    <span className="bg-secondary text-secondary-foreground flex size-12 items-center justify-center rounded-2xl">
+                      <CalendarDays className="size-5" aria-hidden />
+                    </span>
+                    <p className="text-muted-foreground text-lg">
+                      {isOwner
+                        ? "Nenhum evento marcado. Agende o primeiro e seus membros recebem um aviso."
+                        : "Nenhum evento marcado por enquanto. Você recebe um aviso quando sair o próximo."}
+                    </p>
+                  </div>
+                ) : (
+                  <EventList events={rest} creatorSlug={creatorSlug} now={now} />
+                )}
+              </Section>
+            )}
 
             {previous.length > 0 && (
               <Section title="Anteriores">
@@ -157,7 +161,7 @@ function EventList({
                 <p
                   className={cn(
                     "line-clamp-2 text-lg font-semibold break-words",
-                    phase === "cancelled" && "text-muted-foreground line-through"
+                    phase === "cancelled" && "text-muted-foreground line-through",
                   )}
                 >
                   {event.title}
@@ -175,5 +179,47 @@ function EventList({
         );
       })}
     </ul>
+  );
+}
+
+/** Evento de hoje (ou com o link liberado), em destaque acima da lista. */
+function TodayEvent({
+  event,
+  creatorSlug,
+  now,
+}: {
+  event: MemberEvent;
+  creatorSlug: string;
+  now: Date;
+}) {
+  const phase = getMemberEventPhase(event, now);
+  return (
+    <Card variant="surface" className="p-0">
+      <Link
+        href={memberEventPath(creatorSlug, event.slug)}
+        className="flex flex-col gap-4 rounded-3xl p-4 outline-none focus-visible:ring-4 focus-visible:ring-ring/30 sm:p-5"
+      >
+        <MemberEventCover
+          eventId={event.id}
+          coverPath={event.coverPath}
+          className="w-full rounded-2xl"
+          sizes="(min-width: 768px) 720px, 100vw"
+        />
+        <div className="flex flex-col gap-1.5">
+          <p className="text-muted-foreground text-sm">
+            Hoje,{" "}
+            <time dateTime={event.startsAt.toISOString()}>{formatEventTime(event.startsAt)}</time>
+          </p>
+          <p className="text-2xl font-semibold break-words">{event.title}</p>
+          {phase === "upcoming" ? (
+            <p className="text-muted-foreground text-sm">
+              Começa {formatCountdown(event.startsAt, now)}
+            </p>
+          ) : (
+            <EventPhaseBadge phase={phase} className="mt-1 w-fit px-2.5 py-0.5 text-xs" />
+          )}
+        </div>
+      </Link>
+    </Card>
   );
 }
