@@ -46,6 +46,7 @@ interface CreatorFailedBatch {
   creatorId: string;
   orderIds: string[];
   askMeQuestionIds: string[];
+  recordingIds: string[];
   membershipChargeIds: string[];
   netCents: number;
 }
@@ -100,10 +101,14 @@ export async function runRetryFailedPayments(
     }
   }
 
-  const [failedOrders, failedAskMeRepasses, failedCharges] = await Promise.all([
+  const [failedOrders, failedAskMeRepasses, failedCharges, recordings] = await Promise.all([
     orderRepo.listFailedCreatorRepasses(BATCH_LIMIT, MIN_RETRY_AGE_MS),
     askMeRepo.listFailedCreatorRepasses(BATCH_LIMIT, MIN_RETRY_AGE_MS),
     listFailedMembershipChargePayouts(admin, BATCH_LIMIT, MIN_RETRY_AGE_MS, scope.creatorId),
+    admin.from("recording_purchases").select("id,creatorId:creator_id,creatorAmountCents:creator_amount_cents")
+      .eq("status", "paid").eq("transfer_status", "failed")
+      .lt("updated_at", new Date(Date.now() - MIN_RETRY_AGE_MS).toISOString())
+      .order("updated_at").limit(BATCH_LIMIT).throwOnError(),
   ]);
 
   const ofScope = <T extends { creatorId: string }>(items: T[]) =>
@@ -111,7 +116,8 @@ export async function runRetryFailedPayments(
   const batches = groupFailedByCreator(
     ofScope(failedOrders),
     ofScope(failedAskMeRepasses),
-    ofScope(failedCharges)
+    ofScope(failedCharges),
+    ofScope(recordings.data)
   );
 
   for (const batch of batches.values()) {
@@ -141,6 +147,7 @@ export async function runRetryFailedPayments(
           netCents: withdrawNetCents,
           orderCount: batch.orderIds.length,
           askMeCount: batch.askMeQuestionIds.length,
+          recordingCount: batch.recordingIds.length,
           membershipCount: batch.membershipChargeIds.length,
           error: message,
         });
@@ -177,6 +184,7 @@ export async function runRetryFailedPayments(
           netCents: withdrawNetCents,
           orderCount: batch.orderIds.length,
           askMeCount: batch.askMeQuestionIds.length,
+          recordingCount: batch.recordingIds.length,
           membershipCount: batch.membershipChargeIds.length,
           error: message,
         });
@@ -192,15 +200,16 @@ export async function runRetryFailedPayments(
       summary.creatorRepassesSucceeded += 1;
 
       try {
-        const kinds = [batch.orderIds, batch.askMeQuestionIds, batch.membershipChargeIds].filter(
+        const kinds = [batch.orderIds, batch.askMeQuestionIds, batch.membershipChargeIds, batch.recordingIds].filter(
           (ids) => ids.length > 0
         ).length;
-        if (kinds > 1 || batch.membershipChargeIds.length > 0) {
+        if (kinds > 1 || batch.membershipChargeIds.length > 0 || batch.recordingIds.length > 0) {
           await notifyCreatorWithdrawSent({
             creatorId: batch.creatorId,
             netCents: withdrawNetCents,
             orderCount: batch.orderIds.length,
             askMeCount: batch.askMeQuestionIds.length,
+            recordingCount: batch.recordingIds.length,
             membershipCount: batch.membershipChargeIds.length,
           });
         } else if (batch.orderIds.length > 0) {
@@ -237,6 +246,7 @@ async function batchStillFailed(
   const checks: [string, string[]][] = [
     ["orders", batch.orderIds],
     ["ask_me_questions", batch.askMeQuestionIds],
+    ["recording_purchases", batch.recordingIds],
   ];
   for (const [table, ids] of checks) {
     if (ids.length === 0) continue;
@@ -244,6 +254,7 @@ async function batchStillFailed(
       .from(table)
       .select("id", { count: "exact", head: true })
       .in("id", ids)
+      .match(table === "recording_purchases" ? { status: "paid" } : {})
       .eq("transfer_status", "failed");
     if (error) throw new Error(error.message);
     if ((count ?? 0) !== ids.length) return false;
@@ -261,48 +272,25 @@ async function batchStillFailed(
 function groupFailedByCreator(
   orders: { id: string; creatorId: string; creatorAmountCents: number }[],
   questions: { id: string; creatorId: string; creatorAmountCents: number }[],
-  charges: { id: string; creatorId: string; creatorNetCents: number }[]
+  charges: { id: string; creatorId: string; creatorNetCents: number }[],
+  recordings: { id: string; creatorId: string; creatorAmountCents: number }[]
 ): Map<string, CreatorFailedBatch> {
   const batches = new Map<string, CreatorFailedBatch>();
 
-  for (const order of orders) {
-    const existing = batches.get(order.creatorId) ?? {
-      creatorId: order.creatorId,
-      orderIds: [],
-      askMeQuestionIds: [],
-      membershipChargeIds: [],
-      netCents: 0,
+  function add(item: { id: string; creatorId: string }, amount: number,
+    key: "orderIds" | "askMeQuestionIds" | "membershipChargeIds" | "recordingIds") {
+    const batch: CreatorFailedBatch = batches.get(item.creatorId) ?? {
+      creatorId: item.creatorId, orderIds: [], askMeQuestionIds: [], membershipChargeIds: [],
+      recordingIds: [], netCents: 0,
     };
-    existing.orderIds.push(order.id);
-    existing.netCents += order.creatorAmountCents;
-    batches.set(order.creatorId, existing);
+    batch[key].push(item.id);
+    batch.netCents += amount;
+    batches.set(item.creatorId, batch);
   }
-
-  for (const question of questions) {
-    const existing = batches.get(question.creatorId) ?? {
-      creatorId: question.creatorId,
-      orderIds: [],
-      askMeQuestionIds: [],
-      membershipChargeIds: [],
-      netCents: 0,
-    };
-    existing.askMeQuestionIds.push(question.id);
-    existing.netCents += question.creatorAmountCents;
-    batches.set(question.creatorId, existing);
-  }
-
-  for (const charge of charges) {
-    const existing = batches.get(charge.creatorId) ?? {
-      creatorId: charge.creatorId,
-      orderIds: [],
-      askMeQuestionIds: [],
-      membershipChargeIds: [],
-      netCents: 0,
-    };
-    existing.membershipChargeIds.push(charge.id);
-    existing.netCents += charge.creatorNetCents;
-    batches.set(charge.creatorId, existing);
-  }
+  for (const order of orders) add(order, order.creatorAmountCents, "orderIds");
+  for (const question of questions) add(question, question.creatorAmountCents, "askMeQuestionIds");
+  for (const charge of charges) add(charge, charge.creatorNetCents, "membershipChargeIds");
+  for (const recording of recordings) add(recording, recording.creatorAmountCents, "recordingIds");
 
   return batches;
 }
@@ -334,6 +322,9 @@ async function markCreatorBatchSent(
     if (error) throw new Error(error.message);
   }
 
+  if (batch.recordingIds.length) {
+    await admin.from("recording_purchases").update(patch).in("id", batch.recordingIds).throwOnError();
+  }
   await markMembershipChargesSent(admin, batch.membershipChargeIds, transferId);
 }
 
@@ -352,6 +343,9 @@ async function markCreatorBatchFailed(
   }
   if (batch.askMeQuestionIds.length > 0) {
     await admin.from("ask_me_questions").update(patch).in("id", batch.askMeQuestionIds);
+  }
+  if (batch.recordingIds.length) {
+    await admin.from("recording_purchases").update(patch).in("id", batch.recordingIds).throwOnError();
   }
   await markMembershipChargesFailed(admin, batch.membershipChargeIds, message);
 }

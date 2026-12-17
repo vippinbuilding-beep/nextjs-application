@@ -1,5 +1,6 @@
 import "server-only";
 
+import { finalizeRecordingPurchase } from "@/lib/payments/recording-finalize";
 import { finalizeOrder } from "@/lib/payments/finalize";
 import { finalizeAskMeQuestion } from "@/lib/payments/ask-me-finalize";
 import {
@@ -46,6 +47,12 @@ export async function processAbacatePayEvent(payload: WebhookPayload): Promise<v
       id: payload.id,
       event: eventName,
     });
+    return;
+  }
+
+  const purchaseId = await resolveRecordingPurchaseId(payload);
+  if (purchaseId) {
+    await finalizeRecordingPurchase(purchaseId);
     return;
   }
 
@@ -161,4 +168,14 @@ async function resolveAskMeQuestionId(
   if (error) throw new Error(error.message);
 
   return question?.id ?? null;
+}
+
+async function resolveRecordingPurchaseId(payload: WebhookPayload): Promise<string | null> {
+  const { chargeId, metadata } = extractTransparentCharge(payload);
+  const id = metadataString(metadata, "recordingPurchaseId");
+  if (id) return id;
+  if (!chargeId) return null;
+  const { data } = await createSupabaseAdminClient().from("recording_purchases")
+    .select("id").eq("abacate_charge_id", chargeId).maybeSingle().throwOnError();
+  return data?.id ?? null;
 }
