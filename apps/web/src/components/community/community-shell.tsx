@@ -306,7 +306,7 @@ export function CommunityShell({
             variant="ghost"
             size="icon"
             className="hidden size-10 lg:inline-flex"
-            aria-label="Voltar para a área de membros"
+            aria-label={isOwner ? "Voltar para o painel" : "Voltar para Minhas áreas"}
           >
             <Link href={backHref}>
               <ArrowLeft className="size-5" />
@@ -397,7 +397,7 @@ function AreaMenu({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         className={cn(
-          "hover:bg-muted focus-visible:ring-ring/30 -ml-1 flex items-center gap-1 rounded-lg px-1 text-left font-semibold outline-none transition-colors focus-visible:ring-4",
+          "mouse:hover:bg-muted focus-visible:ring-ring/30 -ml-1 flex items-center gap-1 rounded-lg px-1 text-left font-semibold outline-none transition-colors focus-visible:ring-4",
           className,
         )}
       >
@@ -410,7 +410,7 @@ function AreaMenu({
             key={link.href}
             href={link.href}
             onClick={() => setOpen(false)}
-            className="hover:bg-muted focus-visible:bg-muted rounded-xl px-3 py-2 text-sm outline-none transition-colors"
+            className="mouse:hover:bg-muted focus-visible:bg-muted rounded-xl px-3 py-2 text-sm outline-none transition-colors"
           >
             {link.label}
           </Link>
