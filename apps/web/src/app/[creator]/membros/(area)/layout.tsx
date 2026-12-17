@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { CommunityShell } from "@/components/community/community-shell";
+import { JOBS_BOARD_PAGE } from "@vippin/core/domain/job-board";
 import {
   getCreatorMemberArea,
+  getMemberAreaPages,
   getPublicProfile,
   parseCreatorSlug,
 } from "@/lib/public-page-data";
@@ -25,7 +27,7 @@ export async function generateMetadata({ params }: MemberAreaLayoutProps): Promi
 }
 
 /**
- * Casca da área do membro (comunidade e agenda). O servidor só resolve a área
+ * Casca da área do membro (comunidade, agenda e vagas). O servidor só resolve a área
  * (pública se publicada; o dono vê o rascunho pela RLS); canais, posts e
  * eventos chegam no cliente, já filtrados pela RLS de quem está logado.
  */
@@ -36,6 +38,7 @@ export default async function MemberAreaLayout({ children, params }: MemberAreaL
 
   const area = await getCreatorMemberArea(profile.id);
   if (!area) notFound();
+  const pages = await getMemberAreaPages(area.id);
 
   return (
     <CommunityShell
@@ -44,6 +47,7 @@ export default async function MemberAreaLayout({ children, params }: MemberAreaL
       creatorId={profile.id}
       creatorSlug={profile.slug}
       creatorName={profile.creator_name ?? profile.slug}
+      jobsEnabled={pages.includes(JOBS_BOARD_PAGE)}
     >
       {children}
     </CommunityShell>

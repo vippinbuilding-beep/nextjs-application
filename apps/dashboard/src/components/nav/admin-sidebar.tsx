@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   MessageCircleQuestion,
+  BriefcaseBusiness,
   Package,
   Truck,
   Users,
@@ -29,6 +30,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/financeiro", label: "Financeiro", icon: Wallet },
   { href: "/envios", label: "Envios", icon: Truck },
   { href: "/ask-me", label: "Ask Me", icon: MessageCircleQuestion },
+  { href: "/vagas", label: "Vagas", icon: BriefcaseBusiness },
 ];
 
 function isActive(pathname: string, href: string): boolean {

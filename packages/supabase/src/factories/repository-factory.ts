@@ -4,6 +4,7 @@ import type { CreatorRepository } from "@vippin/core/repositories/creator-reposi
 import type { AskMeQuestionRepository } from "@vippin/core/repositories/ask-me-repository";
 import type { AuthRepository } from "@vippin/core/repositories/auth-repository";
 import type { CommunityRepository } from "@vippin/core/repositories/community-repository";
+import type { JobBoardRepository } from "@vippin/core/repositories/job-board-repository";
 import type { MemberAreaRepository } from "@vippin/core/repositories/member-area-repository";
 import type { MemberEventRepository } from "@vippin/core/repositories/member-event-repository";
 import type { NotificationRepository } from "@vippin/core/repositories/notification-repository";
@@ -16,6 +17,7 @@ import { SupabaseAskMeQuestionRepository } from "../infrastructure/supabase/supa
 import { SupabaseAuthRepository } from "../infrastructure/supabase/supabase-auth-repository";
 import { SupabaseCommunityRepository } from "../infrastructure/supabase/supabase-community-repository";
 import { SupabaseCreatorRepository } from "../infrastructure/supabase/supabase-creator-repository";
+import { SupabaseJobBoardRepository } from "../infrastructure/supabase/supabase-job-board-repository";
 import { supabase } from "../client/client";
 import { SupabaseMemberAreaRepository } from "../infrastructure/supabase/supabase-member-area-repository";
 import { SupabaseMemberEventRepository } from "../infrastructure/supabase/supabase-member-event-repository";
@@ -55,3 +57,4 @@ export const communityRepository: CommunityRepository =
 export const memberEventRepository: MemberEventRepository =
   new SupabaseMemberEventRepository();
 export const recordingRepository: RecordingRepository = new SupabaseRecordingRepository(supabase);
+export const jobBoardRepository: JobBoardRepository = new SupabaseJobBoardRepository();

@@ -1,4 +1,4 @@
-import { Check, ChevronDown } from "lucide-react";
+import { BriefcaseBusiness, Check, ChevronDown } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -12,10 +12,12 @@ import { SubscribePlanButtons } from "@/components/member-area/subscribe-plan-bu
 import { lowestMonthlyCents } from "@/lib/member-area/preview";
 import { resubscribeDescription } from "@/lib/member-area/resubscribe-copy";
 import { PublicNavBar } from "@/components/navigation/public-nav-bar";
+import { getJobsBoardTeaser } from "@/lib/job-board/teaser";
 import { createMemberAreaMetadata } from "@/lib/metadata";
 import {
   getActiveMemberPlans,
   getCreatorMemberArea,
+  getMemberAreaPages,
   getMemberAreaPreview,
   getPublicProfile,
   getRequestSupabase,
@@ -23,6 +25,7 @@ import {
   parseCreatorSlug,
 } from "@/lib/public-page-data";
 import { communityPath } from "@vippin/core/domain/community";
+import { JOBS_BOARD_PAGE, memberJobsPath } from "@vippin/core/domain/job-board";
 import { memberAgendaPath } from "@vippin/core/domain/member-event";
 import { isMembershipActive } from "@vippin/core/domain/member-area";
 import { formatBRL } from "@vippin/core/domain/money";
@@ -78,7 +81,7 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
   if (!area) notFound();
 
   const isOwner = authUser?.id === profile.id;
-  const [plans, preview, membershipResult] = await Promise.all([
+  const [plans, preview, membershipResult, pages] = await Promise.all([
     getActiveMemberPlans(area.id),
     getMemberAreaPreview(area.id),
     authUser && !isOwner
@@ -89,7 +92,9 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
           .eq("user_id", authUser.id)
           .maybeSingle()
       : Promise.resolve({ data: null }),
+    getMemberAreaPages(area.id),
   ]);
+  const jobsTeaser = pages.includes(JOBS_BOARD_PAGE) ? await getJobsBoardTeaser() : null;
 
   const membership = membershipResult.data;
   const isMember =
@@ -204,6 +209,28 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
 
         {preview && <ChannelsSection channels={preview.channels} />}
         {preview && <EventsSection events={preview.events} />}
+
+        {jobsTeaser && (
+          <Section
+            title="Vagas de edição de vídeo"
+            description={`${jobsTeaser.openCount.toLocaleString("pt-BR")} vagas abertas hoje, de ${jobsTeaser.sourceCount} ${jobsTeaser.sourceCount === 1 ? "fonte" : "fontes"}, atualizadas todo dia. Só para membros.`}
+          >
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="bg-secondary text-secondary-foreground flex size-12 items-center justify-center rounded-2xl">
+                <BriefcaseBusiness className="size-5" aria-hidden />
+              </span>
+              <p className="text-muted-foreground max-w-[65ch] text-lg">
+                YT Jobs, LinkedIn, Indeed, X, Reddit e mais, revisadas e resumidas em português, com filtros por
+                formato, valor e idioma.
+              </p>
+              {(isMember || isOwner) && (
+                <Button asChild variant="outline">
+                  <Link href={memberJobsPath(profile.slug)}>Ver vagas</Link>
+                </Button>
+              )}
+            </div>
+          </Section>
+        )}
 
         <Section
           id="planos"

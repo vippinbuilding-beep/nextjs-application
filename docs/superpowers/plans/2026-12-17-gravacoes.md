@@ -43,7 +43,7 @@ Regra de fronteira: o Codex **não** cria nem edita nada em `apps/web/src/compon
 - Código, nomes, comentários e rotas de API em inglês; texto de interface em pt-BR; commits em pt-BR no estilo `feat(gravacoes): ...`.
 - Siga o `CLAUDE.md` da raiz: repository pattern, RLS + CHECK em toda tabela, service role só no servidor, centavos em `*_cents`, `formatBRL` na borda, `useState` sem zod.
 - UI "Espectro 2": `LayoutBackground` + `PageShell`/`PageHeader`/`Section`; `Card` só para painel de compra e formulário; Motion só via `@vippin/ui/lib/motion` e `next/dynamic`; barra de progresso em `scaleX`; tema claro e escuro.
-- Migrations com prefixo de data único: `20270108_recordings.sql`, `20270109_recording_engagement.sql`, `20270110_recording_purchases.sql`, `20270111_recording_notification_types.sql`. Se a `develop` já tiver a data, avance para o próximo dia livre.
+- Migrations com prefixo de data único: `20270108_recordings.sql`, `20270109_recording_engagement.sql`, `20270112_recording_purchases.sql`, `20270113_recording_notification_types.sql`. Se a `develop` já tiver a data, avance para o próximo dia livre.
 - Todo bug achado ganha teste em `apps/web/tests` com comentário `// Bug: ...` no topo.
 - Antes de cada commit: `pnpm lint && pnpm typecheck` na raiz; `pnpm --filter @vippin/web test` quando mexer em regra pura.
 - Nesta máquina: não há `pnpm` no PATH e o Node do sistema é 26 (os testes exigem `--experimental-transform-types`, que só existe no 24). Use `mise exec node@24 -- npx -y pnpm@12.18.0 <comando>`. O `typecheck` via turbo falha com "Exec format error"; rode `mise exec node@24 -- npx tsc --noEmit` dentro de `apps/web` (e de `packages/*` que mudar).
@@ -129,7 +129,7 @@ Regra de fronteira: o Codex **não** cria nem edita nada em `apps/web/src/compon
 ### Task B4 (Codex): compra avulsa
 
 **Files:**
-- Create: `apps/web/supabase/migrations/20270110_recording_purchases.sql`
+- Create: `apps/web/supabase/migrations/20270112_recording_purchases.sql`
 - Create: `apps/web/src/app/api/recordings/[id]/checkout/route.ts`, `apps/web/src/app/api/recordings/purchases/[purchaseId]/status/route.ts`
 - Create: `apps/web/src/lib/payments/recording-finalize.ts`
 - Modify: `apps/web/src/app/api/webhooks/abacatepay/route.ts` (ou `lib/payments/abacatepay-events.ts`, onde o "Me pergunte" é resolvido), `apps/web/src/app/api/dev/simulate-payment/*`, `apps/web/src/lib/payments/creator-withdraw.ts`, `apps/web/src/lib/payments/retry-failed-payments.ts`
@@ -145,7 +145,7 @@ Regra de fronteira: o Codex **não** cria nem edita nada em `apps/web/src/compon
 ### Task B5 (Codex): notificações
 
 **Files:**
-- Create: `apps/web/supabase/migrations/20270111_recording_notification_types.sql`
+- Create: `apps/web/supabase/migrations/20270113_recording_notification_types.sql`
 - Modify: `packages/core/src/models/notification.ts`
 
 - [ ] Adicionar `recording_published`, `recording_purchase_confirmed`, `recording_sale` ao `NotificationType` e ao CHECK (padrão drop/add de `*_notification*.sql`). Ligar `recording_purchase_confirmed` (comprador) e `recording_sale` (criador) no finalize.
