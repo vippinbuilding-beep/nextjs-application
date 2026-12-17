@@ -44,6 +44,7 @@ export interface CreatorPayoutBalance {
   netCents: number;
   orderCount: number;
   askMeCount: number;
+  recordingCount: number;
   /** Cobranças de assinatura da área de membros no saldo. */
   membershipCount: number;
   /** Cobranças de assinatura pagas no cartão, aguardando a liberação (D+30). */
@@ -61,6 +62,7 @@ export interface CreatorWithdrawResult {
   netCents?: number;
   orderCount?: number;
   askMeCount?: number;
+  recordingCount?: number;
   membershipCount?: number;
   abacateTransferId?: string;
   error?: string;
@@ -69,6 +71,7 @@ export interface CreatorWithdrawResult {
 interface CreatorBatch {
   orderIds: string[];
   askMeQuestionIds: string[];
+  recordingIds: string[];
   membershipChargeIds: string[];
   adjustmentIds: string[];
   accruedCents: number;
@@ -114,9 +117,11 @@ export async function getCreatorPayoutBalance(
   const orderRepo = getOrderRepository();
   const askMeRepo = new SupabaseAskMeQuestionRepository(admin);
 
-  const [orders, questions, profile, held, adjustments, charges, awaiting] = await Promise.all([
+  const [orders, questions, recordings, profile, held, adjustments, charges, awaiting] = await Promise.all([
     orderRepo.listPendingCreatorRepassesByCreator(creatorId),
     askMeRepo.listPendingCreatorRepassesByCreator(creatorId),
+    admin.from("recording_purchases").select("id,creatorAmountCents:creator_amount_cents")
+      .eq("creator_id", creatorId).eq("status", "paid").in("transfer_status", ["pending", "failed"]).throwOnError(),
     admin
       .from("profiles")
       .select("pix_key, pix_key_type")
@@ -130,7 +135,7 @@ export async function getCreatorPayoutBalance(
 
   const accruedCents = Math.max(
     0,
-    sumAccruedCents(orders, questions, charges) - adjustments.totalCents
+    sumAccruedCents(orders, [...questions, ...recordings.data], charges) - adjustments.totalCents
   );
   const netCents = creatorWithdrawNetCents(accruedCents);
   const hasPixKey = Boolean(profile.data?.pix_key && profile.data?.pix_key_type);
@@ -143,6 +148,7 @@ export async function getCreatorPayoutBalance(
     netCents,
     orderCount: orders.length,
     askMeCount: questions.length,
+    recordingCount: recordings.data.length,
     membershipCount: charges.length,
     awaitingReleaseCents: awaiting.cents,
     awaitingReleaseCount: awaiting.count,
@@ -177,22 +183,25 @@ async function withdrawLocked(creatorId: string, lock: PayoutLock): Promise<Crea
   const askMeRepo = new SupabaseAskMeQuestionRepository(admin);
   const gateway = getPaymentGateway();
 
-  const [orders, questions, adjustments, charges] = await Promise.all([
+  const [orders, questions, recordings, adjustments, charges] = await Promise.all([
     orderRepo.listPendingCreatorRepassesByCreator(creatorId),
     askMeRepo.listPendingCreatorRepassesByCreator(creatorId),
+    admin.from("recording_purchases").select("id,creatorAmountCents:creator_amount_cents")
+      .eq("creator_id", creatorId).eq("status", "paid").in("transfer_status", ["pending", "failed"]).throwOnError(),
     listOpenCreatorAdjustments(admin, creatorId),
     listPayableMembershipCharges(admin, creatorId),
   ]);
 
   const accruedCents = Math.max(
     0,
-    sumAccruedCents(orders, questions, charges) - adjustments.totalCents
+    sumAccruedCents(orders, [...questions, ...recordings.data], charges) - adjustments.totalCents
   );
   const withdrawNetCents = creatorWithdrawNetCents(accruedCents);
 
   const batch: CreatorBatch = {
     orderIds: orders.map((o) => o.id),
     askMeQuestionIds: questions.map((q) => q.id),
+    recordingIds: recordings.data.map((r) => r.id),
     membershipChargeIds: charges.map((c) => c.id),
     adjustmentIds: adjustments.ids,
     accruedCents,
@@ -202,6 +211,7 @@ async function withdrawLocked(creatorId: string, lock: PayoutLock): Promise<Crea
   if (
     batch.orderIds.length === 0 &&
     batch.askMeQuestionIds.length === 0 &&
+    batch.recordingIds.length === 0 &&
     batch.membershipChargeIds.length === 0
   ) {
     return { ok: false, error: "Nenhum repasse pendente." };
@@ -266,6 +276,7 @@ async function withdrawLocked(creatorId: string, lock: PayoutLock): Promise<Crea
       netCents: batch.withdrawNetCents,
       orderCount: batch.orderIds.length,
       askMeCount: batch.askMeQuestionIds.length,
+      recordingCount: batch.recordingIds.length,
       membershipCount: batch.membershipChargeIds.length,
       error: message,
     });
@@ -283,6 +294,7 @@ async function withdrawLocked(creatorId: string, lock: PayoutLock): Promise<Crea
     netCents: batch.withdrawNetCents,
     orderCount: batch.orderIds.length,
     askMeCount: batch.askMeQuestionIds.length,
+    recordingCount: batch.recordingIds.length,
     membershipCount: batch.membershipChargeIds.length,
   }).catch((err) => console.error("[repasse] aviso de saque não enviado:", err));
 
@@ -291,6 +303,7 @@ async function withdrawLocked(creatorId: string, lock: PayoutLock): Promise<Crea
     netCents: batch.withdrawNetCents,
     orderCount: batch.orderIds.length,
     askMeCount: batch.askMeQuestionIds.length,
+    recordingCount: batch.recordingIds.length,
     membershipCount: batch.membershipChargeIds.length,
     abacateTransferId: transfer.id,
   };
@@ -323,6 +336,9 @@ async function markCreatorBatchSent(
     if (error) throw new Error(error.message);
   }
 
+  if (batch.recordingIds.length) {
+    await admin.from("recording_purchases").update(patch).in("id", batch.recordingIds).throwOnError();
+  }
   await markMembershipChargesSent(admin, batch.membershipChargeIds, transferId);
 
   if (batch.adjustmentIds.length > 0) {
@@ -353,6 +369,9 @@ async function markCreatorBatchFailed(
       .from("ask_me_questions")
       .update(patch)
       .in("id", batch.askMeQuestionIds);
+  }
+  if (batch.recordingIds.length) {
+    await admin.from("recording_purchases").update(patch).in("id", batch.recordingIds).throwOnError();
   }
   await markMembershipChargesFailed(admin, batch.membershipChargeIds, message);
 }
