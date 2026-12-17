@@ -1,25 +1,45 @@
 "use client";
 
-import { ArrowLeft, CalendarDays, Lock, Megaphone, Menu, MessagesSquare, Settings } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarDays,
+  ChevronDown,
+  Lock,
+  Megaphone,
+  Menu,
+  MessagesSquare,
+  Settings,
+} from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { CommunityContext, type CommunityContextValue } from "@/components/community/community-context";
+import {
+  CommunityContext,
+  type CommunityContextValue,
+} from "@/components/community/community-context";
+import { NextEventCard } from "@/components/community/next-event-card";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useLoginRedirect } from "@/hooks/use-login-redirect";
+import { useNow } from "@/hooks/use-now";
 import { formatUnread } from "@/lib/community/format";
 import { subscribeToCommunityPosts } from "@/lib/community/realtime";
+import { nextEventHighlight, type EventHighlight } from "@/lib/member-events/highlight";
 import { communityPath } from "@vippin/core/domain/community";
 import { memberAreaPublicPath } from "@vippin/core/domain/member-area";
 import { memberAgendaPath } from "@vippin/core/domain/member-event";
 import type { CommunityChannel, CommunityPerson } from "@vippin/core/models/community";
-import { communityRepository } from "@vippin/supabase/factories/repository-factory";
+import type { MemberEvent } from "@vippin/core/models/member-event";
+import {
+  communityRepository,
+  memberEventRepository,
+} from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
 import { LayoutBackground } from "@vippin/ui/layout-background";
 import { cn } from "@vippin/ui/lib/utils";
 import { ScreenLoading } from "@vippin/ui/screen-loading";
+import { Popover, PopoverContent, PopoverTrigger } from "@vippin/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@vippin/ui/sheet";
 
 interface CommunityShellProps {
@@ -58,6 +78,8 @@ export function CommunityShell({
   const [people, setPeople] = useState<Map<string, CommunityPerson>>(() => new Map());
   const [loadError, setLoadError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [upcomingEvents, setUpcomingEvents] = useState<MemberEvent[]>([]);
+  const now = useNow(30_000);
 
   const userId = user?.id;
   const isOwner = userId === creatorId;
@@ -96,6 +118,21 @@ export function CommunityShell({
     };
   }, [areaId, creatorId, userId]);
 
+  // Próximo evento da lateral: se falhar, o cartão só some.
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    memberEventRepository
+      .listUpcoming(areaId)
+      .then((list) => {
+        if (!cancelled) setUpcomingEvents(list);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [areaId, userId]);
+
   const ensurePeople = useCallback(
     (ids: string[]) => {
       const missing = [...new Set(ids)].filter((id) => !requestedPeople.current.has(id));
@@ -118,7 +155,7 @@ export function CommunityShell({
           });
       }
     },
-    [areaId]
+    [areaId],
   );
 
   const rememberPeople = useCallback((found: CommunityPerson[]) => {
@@ -141,11 +178,11 @@ export function CommunityShell({
     }
   }, []);
 
-  // Não lidas ao vivo: post novo (não resposta, não meu) em outro canal.
+  // Não lidas ao vivo: post novo (não meu) em outro canal.
   useEffect(() => {
     if (!userId) return;
     return subscribeToCommunityPosts(areaId, ({ kind, post }) => {
-      if (kind !== "insert" || post.parentId || post.authorId === userId) return;
+      if (kind !== "insert" || post.authorId === userId) return;
       if (post.channelId === activeChannelRef.current) return;
       setUnread((current) => ({
         ...current,
@@ -168,6 +205,7 @@ export function CommunityShell({
             areaId,
             areaName,
             creatorId,
+            creatorName,
             creatorSlug,
             userId,
             isOwner,
@@ -183,6 +221,7 @@ export function CommunityShell({
       areaId,
       areaName,
       creatorId,
+      creatorName,
       creatorSlug,
       userId,
       isOwner,
@@ -192,7 +231,7 @@ export function CommunityShell({
       ensurePeople,
       rememberPeople,
       setActiveChannelId,
-    ]
+    ],
   );
 
   if (loadError) {
@@ -233,8 +272,12 @@ export function CommunityShell({
     );
   }
 
+  const backHref = isOwner ? "/painel/membros" : "/my-memberships";
+
   const channelList = (
     <ChannelList
+      highlight={nextEventHighlight(upcomingEvents, now)}
+      now={now}
       channels={channels!}
       activeId={inAgenda ? undefined : activeChannel?.id}
       agendaActive={inAgenda}
@@ -263,14 +306,19 @@ export function CommunityShell({
             variant="ghost"
             size="icon"
             className="hidden size-10 lg:inline-flex"
-            aria-label="Voltar para a área de membros"
+            aria-label={isOwner ? "Voltar para o painel" : "Voltar para Minhas áreas"}
           >
-            <Link href={memberAreaPublicPath(creatorSlug)}>
+            <Link href={backHref}>
               <ArrowLeft className="size-5" />
             </Link>
           </Button>
-          <div className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate font-semibold">{areaName}</span>
+          <div className="flex min-w-0 flex-1 flex-col items-start">
+            <AreaMenu
+              areaName={areaName}
+              creatorSlug={creatorSlug}
+              isOwner={isOwner}
+              className="max-w-full"
+            />
             <span className="text-muted-foreground truncate text-xs lg:hidden">
               {inAgenda ? "Agenda" : activeChannel ? `#${activeChannel.name}` : creatorName}
             </span>
@@ -279,7 +327,13 @@ export function CommunityShell({
             </span>
           </div>
           {isOwner && (
-            <Button asChild variant="ghost" size="icon" className="size-10" aria-label="Gerenciar canais">
+            <Button
+              asChild
+              variant="ghost"
+              size="icon"
+              className="size-10"
+              aria-label="Gerenciar canais"
+            >
               <Link href="/painel/membros#canais">
                 <Settings className="size-5" />
               </Link>
@@ -302,13 +356,14 @@ export function CommunityShell({
               <SheetDescription>{creatorName}</SheetDescription>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto">{channelList}</div>
-            <div className="border-t border-border p-3">
-              <Button asChild variant="ghost" className="w-full justify-start">
-                <Link href={memberAreaPublicPath(creatorSlug)}>
-                  <ArrowLeft className="size-4" />
-                  Voltar para a área
-                </Link>
-              </Button>
+            <div className="flex flex-col gap-0.5 border-t border-border p-3">
+              {areaLinks(creatorSlug, isOwner).map((link) => (
+                <Button key={link.href} asChild variant="ghost" className="w-full justify-start">
+                  <Link href={link.href} onClick={() => setMenuOpen(false)}>
+                    {link.label}
+                  </Link>
+                </Button>
+              ))}
             </div>
           </SheetContent>
         </Sheet>
@@ -317,7 +372,57 @@ export function CommunityShell({
   );
 }
 
+function areaLinks(creatorSlug: string, isOwner: boolean) {
+  return [
+    { href: memberAreaPublicPath(creatorSlug), label: "Página da área" },
+    ...(isOwner ? [] : [{ href: "/my-memberships", label: "Gerenciar assinatura" }]),
+    { href: `/@${creatorSlug}`, label: "Perfil do criador" },
+  ];
+}
+
+/** Nome da área como gatilho do menu com os atalhos da área. */
+function AreaMenu({
+  areaName,
+  creatorSlug,
+  isOwner,
+  className,
+}: {
+  areaName: string;
+  creatorSlug: string;
+  isOwner: boolean;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        className={cn(
+          "mouse:hover:bg-muted focus-visible:ring-ring/30 -ml-1 flex items-center gap-1 rounded-lg px-1 text-left font-semibold outline-none transition-colors focus-visible:ring-4",
+          className,
+        )}
+      >
+        <span className="truncate">{areaName}</span>
+        <ChevronDown className="size-4 shrink-0" aria-hidden />
+      </PopoverTrigger>
+      <PopoverContent align="start" className="flex w-56 flex-col gap-0.5">
+        {areaLinks(creatorSlug, isOwner).map((link) => (
+          <Link
+            key={link.href}
+            href={link.href}
+            onClick={() => setOpen(false)}
+            className="mouse:hover:bg-muted focus-visible:bg-muted rounded-xl px-3 py-2 text-sm outline-none transition-colors"
+          >
+            {link.label}
+          </Link>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 interface ChannelListProps {
+  highlight: EventHighlight;
+  now: Date;
   channels: CommunityChannel[];
   activeId?: string;
   agendaActive: boolean;
@@ -328,6 +433,8 @@ interface ChannelListProps {
 }
 
 function ChannelList({
+  highlight,
+  now,
   channels,
   activeId,
   agendaActive,
@@ -338,6 +445,13 @@ function ChannelList({
 }: ChannelListProps) {
   return (
     <nav aria-label="Área de membros" className="flex flex-col gap-0.5 p-3">
+      <NextEventCard
+        highlight={highlight}
+        creatorSlug={creatorSlug}
+        now={now}
+        onNavigate={onNavigate}
+      />
+      {highlight && <div className="h-2" aria-hidden />}
       <Link
         href={memberAgendaPath(creatorSlug)}
         onClick={onNavigate}
@@ -346,7 +460,7 @@ function ChannelList({
           "flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30",
           agendaActive
             ? "bg-secondary text-secondary-foreground font-semibold"
-            : "text-muted-foreground hover:bg-accent hover:text-foreground"
+            : "text-muted-foreground hover:bg-accent hover:text-foreground",
         )}
       >
         <CalendarDays className="size-4 shrink-0" aria-hidden />
@@ -369,7 +483,7 @@ function ChannelList({
                 ? "bg-secondary text-secondary-foreground font-semibold"
                 : count > 0
                   ? "text-foreground font-semibold hover:bg-accent"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
             )}
           >
             <Icon className="size-4 shrink-0" aria-hidden />

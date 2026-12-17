@@ -114,7 +114,7 @@ export function CommunityChannelsEditor({ areaId, plans }: CommunityChannelsEdit
       id="canais"
       className="scroll-mt-8"
       title="Canais"
-      description="Os canais da comunidade. #avisos é só seu (membros respondem nas threads); nos outros, todo mundo conversa."
+      description="Os canais da comunidade. Em #avisos só você publica e os membros reagem com emoji; nos outros, todo mundo conversa."
       action={
         <Button
           type="button"
@@ -358,7 +358,7 @@ function ChannelFormDialog({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="members">Todos os membros</SelectItem>
-              <SelectItem value="creator_only">Só eu (membros respondem nas threads)</SelectItem>
+              <SelectItem value="creator_only">Só eu (membros reagem com emoji)</SelectItem>
             </SelectContent>
           </Select>
         </div>

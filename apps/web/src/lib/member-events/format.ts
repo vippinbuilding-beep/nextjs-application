@@ -10,16 +10,18 @@ const DAY_FORMAT = new Intl.DateTimeFormat("pt-BR", {
   month: "long",
 });
 
-const SHORT_DAY_FORMAT = new Intl.DateTimeFormat("pt-BR", {
+const SHORT_DAY_OPTIONS: Intl.DateTimeFormatOptions = {
   weekday: "short",
   day: "numeric",
   month: "short",
-});
+};
+const SHORT_DAY_FORMAT = new Intl.DateTimeFormat("pt-BR", SHORT_DAY_OPTIONS);
 
-const TIME_FORMAT = new Intl.DateTimeFormat("pt-BR", {
+const TIME_OPTIONS: Intl.DateTimeFormatOptions = {
   hour: "2-digit",
   minute: "2-digit",
-});
+};
+const TIME_FORMAT = new Intl.DateTimeFormat("pt-BR", TIME_OPTIONS);
 
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -30,14 +32,31 @@ export function formatEventDay(date: Date): string {
   return capitalize(DAY_FORMAT.format(date));
 }
 
-/** "Qui., 10 de dez." */
-export function formatEventShortDay(date: Date): string {
-  return capitalize(SHORT_DAY_FORMAT.format(date));
+/**
+ * Formatadores num fuso fixo, para o servidor (que roda em UTC): a página
+ * pública mostra o horário de Brasília, como o resto do app no servidor.
+ */
+const zonedFormats = new Map<string, Intl.DateTimeFormat>();
+function zonedFormat(options: Intl.DateTimeFormatOptions, key: string, timeZone: string): Intl.DateTimeFormat {
+  const cacheKey = `${key}:${timeZone}`;
+  let format = zonedFormats.get(cacheKey);
+  if (!format) {
+    format = new Intl.DateTimeFormat("pt-BR", { ...options, timeZone });
+    zonedFormats.set(cacheKey, format);
+  }
+  return format;
 }
 
-/** "19:00" */
-export function formatEventTime(date: Date): string {
-  return TIME_FORMAT.format(date);
+/** "Qui., 10 de dez." (no fuso de quem vê, ou em `timeZone`) */
+export function formatEventShortDay(date: Date, timeZone?: string): string {
+  const format = timeZone ? zonedFormat(SHORT_DAY_OPTIONS, "short-day", timeZone) : SHORT_DAY_FORMAT;
+  return capitalize(format.format(date));
+}
+
+/** "19:00" (no fuso de quem vê, ou em `timeZone`) */
+export function formatEventTime(date: Date, timeZone?: string): string {
+  const format = timeZone ? zonedFormat(TIME_OPTIONS, "time", timeZone) : TIME_FORMAT;
+  return format.format(date);
 }
 
 /** "19:00 até 20:30" */

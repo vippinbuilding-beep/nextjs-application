@@ -23,7 +23,7 @@ const REACTIONS = "community_reactions";
 const READS = "community_channel_reads";
 
 const POST_COLUMNS =
-  "id, channel_id, area_id, author_id, parent_id, body, attachments, mentions, reply_count, last_reply_at, pinned_at, edited_at, deleted_at, created_at";
+  "id, channel_id, area_id, author_id, reply_to_id, from_thread, body, attachments, mentions, pinned_at, edited_at, deleted_at, created_at";
 
 export type CommunityChannelRow = {
   id: string;
@@ -42,12 +42,11 @@ export type CommunityPostRow = {
   channel_id: string;
   area_id: string;
   author_id: string;
-  parent_id: string | null;
+  reply_to_id: string | null;
+  from_thread: boolean | null;
   body: string | null;
   attachments: unknown;
   mentions: string[] | null;
-  reply_count: number | null;
-  last_reply_at: string | null;
   pinned_at: string | null;
   edited_at: string | null;
   deleted_at: string | null;
@@ -122,12 +121,11 @@ export function toCommunityPost(row: CommunityPostRow): CommunityPost {
     channelId: row.channel_id,
     areaId: row.area_id,
     authorId: row.author_id,
-    parentId: row.parent_id ?? undefined,
+    replyToId: row.reply_to_id ?? undefined,
+    fromThread: row.from_thread === true,
     body: row.body ?? "",
     attachments: toAttachments(row.attachments),
     mentions: row.mentions ?? [],
-    replyCount: row.reply_count ?? 0,
-    lastReplyAt: row.last_reply_at ? new Date(row.last_reply_at) : undefined,
     pinnedAt: row.pinned_at ? new Date(row.pinned_at) : undefined,
     editedAt: row.edited_at ? new Date(row.edited_at) : undefined,
     deletedAt: row.deleted_at ? new Date(row.deleted_at) : undefined,
@@ -220,7 +218,6 @@ export class SupabaseCommunityRepository implements CommunityRepository {
       .from(POSTS)
       .select(POST_COLUMNS)
       .eq("channel_id", channelId)
-      .is("parent_id", null)
       .order("created_at", { ascending: false })
       .limit(COMMUNITY_LIMITS.pageSize + 1);
     if (options?.before) request = request.lt("created_at", options.before.toISOString());
@@ -258,13 +255,10 @@ export class SupabaseCommunityRepository implements CommunityRepository {
     return data ? toCommunityPost(data as CommunityPostRow) : null;
   }
 
-  async listReplies(postId: string): Promise<CommunityPost[]> {
-    const { data, error } = await supabase
-      .from(POSTS)
-      .select(POST_COLUMNS)
-      .eq("parent_id", postId)
-      .order("created_at", { ascending: true })
-      .limit(500);
+  async getPostsByIds(postIds: string[]): Promise<CommunityPost[]> {
+    const ids = [...new Set(postIds)].slice(0, 100);
+    if (ids.length === 0) return [];
+    const { data, error } = await supabase.from(POSTS).select(POST_COLUMNS).in("id", ids);
     if (error) throw new Error(error.message);
     return ((data ?? []) as CommunityPostRow[]).map(toCommunityPost);
   }
@@ -275,7 +269,7 @@ export class SupabaseCommunityRepository implements CommunityRepository {
       .insert({
         channel_id: data.channelId,
         author_id: data.authorId,
-        parent_id: data.parentId ?? null,
+        reply_to_id: data.replyToId ?? null,
         body: data.body.trim(),
         attachments: data.attachments,
         mentions: data.mentions.slice(0, COMMUNITY_LIMITS.mentionsMax),
@@ -389,6 +383,18 @@ export class SupabaseCommunityRepository implements CommunityRepository {
       { onConflict: "channel_id,user_id" }
     );
     if (error) throw new Error(error.message);
+  }
+
+  async getLastReadAt(channelId: string, userId: string): Promise<Date | undefined> {
+    const { data, error } = await supabase
+      .from(READS)
+      .select("last_read_at")
+      .eq("channel_id", channelId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    const value = (data?.last_read_at as string | null | undefined) ?? null;
+    return value ? new Date(value) : undefined;
   }
 
   async getUnreadCounts(areaId: string): Promise<Record<string, number>> {

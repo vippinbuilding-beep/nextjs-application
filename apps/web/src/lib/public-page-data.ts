@@ -2,6 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 
+import { toMemberAreaPreview } from "@/lib/member-area/preview";
 import { createSupabaseServerClient } from "@vippin/supabase/client/server";
 
 /**
@@ -91,4 +92,15 @@ export const getActiveMemberPlans = cache(async (areaId: string) => {
     .order("sort_order", { ascending: true })
     .order("created_at", { ascending: true });
   return data ?? [];
+});
+
+/**
+ * Canais e próximos eventos da apresentação pública da área. Em erro, `null`:
+ * a página segue sem essas seções.
+ */
+export const getMemberAreaPreview = cache(async (areaId: string) => {
+  const supabase = await getRequestSupabase();
+  const { data, error } = await supabase.rpc("get_member_area_preview", { p_area_id: areaId });
+  if (error) return null;
+  return toMemberAreaPreview(data);
 });

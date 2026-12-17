@@ -1,4 +1,4 @@
-/** Quem publica posts novos no canal (respostas em thread são livres). */
+/** Quem publica no canal. */
 export type CommunityPostPolicy = "creator_only" | "members";
 
 export interface CommunityChannel {
@@ -28,13 +28,13 @@ export interface CommunityPost {
   channelId: string;
   areaId: string;
   authorId: string;
-  /** Preenchido nas respostas de thread (um nível só). */
-  parentId?: string;
+  /** Mensagem citada, quando este post é uma resposta (mesmo canal). */
+  replyToId?: string;
+  /** Resposta de thread antiga convertida em citação: nunca conta como nova. */
+  fromThread: boolean;
   body: string;
   attachments: CommunityAttachment[];
   mentions: string[];
-  replyCount: number;
-  lastReplyAt?: Date;
   pinnedAt?: Date;
   editedAt?: Date;
   /** Lápide: corpo e anexos já vêm vazios. */

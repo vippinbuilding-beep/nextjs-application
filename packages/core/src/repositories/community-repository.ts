@@ -20,7 +20,7 @@ export interface CreateCommunityPostInput {
   areaId: string;
   channelId: string;
   authorId: string;
-  parentId?: string;
+  replyToId?: string;
   body: string;
   attachments: CommunityAttachment[];
   mentions: string[];
@@ -40,11 +40,12 @@ export interface CommunityRepository {
   /** Grava a nova ordem (posição = índice na lista). */
   reorderChannels(orderedIds: string[]): Promise<void>;
 
-  /** Posts do canal (sem respostas), do mais novo para trás. */
+  /** Posts do canal, do mais novo para trás. */
   listPosts(channelId: string, options?: { before?: Date }): Promise<CommunityPostPage>;
   listPinned(channelId: string): Promise<CommunityPost[]>;
   getPost(postId: string): Promise<CommunityPost | null>;
-  listReplies(postId: string): Promise<CommunityPost[]>;
+  /** Busca por id (até 100), ignorando os que a RLS esconde. Serve para citações antigas. */
+  getPostsByIds(postIds: string[]): Promise<CommunityPost[]>;
   createPost(data: CreateCommunityPostInput): Promise<CommunityPost>;
   editPost(postId: string, body: string): Promise<void>;
   deletePost(postId: string): Promise<void>;
@@ -59,6 +60,8 @@ export interface CommunityRepository {
   setReaction(postId: string, userId: string, emoji: string, active: boolean): Promise<void>;
 
   markRead(channelId: string, userId: string): Promise<void>;
+  /** Quando o usuário leu o canal pela última vez (indefinido = nunca). */
+  getLastReadAt(channelId: string, userId: string): Promise<Date | undefined>;
   /** Não lidas por canal (no máximo 100 cada). */
   getUnreadCounts(areaId: string): Promise<Record<string, number>>;
 

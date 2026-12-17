@@ -95,3 +95,11 @@ export interface MyMembership extends Membership {
     creatorSlug?: string;
   };
 }
+
+/** Resumo de uma área para "Minhas áreas": não lidas e próximo evento. */
+export interface MemberAreaSummary {
+  areaId: string;
+  /** Soma das não lidas dos canais (cada canal conta até 100). */
+  unreadCount: number;
+  nextEventStartsAt?: Date;
+}
