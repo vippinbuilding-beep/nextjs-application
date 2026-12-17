@@ -4,10 +4,16 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { MemberAreaCover } from "@/components/member-area/member-area-cover";
+import { formatUnread } from "@/lib/community/format";
+import { formatEventShortDay, formatEventTime } from "@/lib/member-events/format";
 import { communityPath } from "@vippin/core/domain/community";
 import { BILLING_INTERVAL_LABELS, gracePeriodEnd } from "@vippin/core/domain/member-subscription";
 import { formatBRL } from "@vippin/core/domain/money";
-import type { MyMembership, MyMembershipSubscription } from "@vippin/core/models/member-area";
+import type {
+  MemberAreaSummary,
+  MyMembership,
+  MyMembershipSubscription,
+} from "@vippin/core/models/member-area";
 import { memberAreaRepository } from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
 
@@ -18,11 +24,19 @@ interface MyMembershipsListProps {
 /** Áreas de membros de que o usuário participa, em grade (capa + nome). */
 export function MyMembershipsList({ userId }: MyMembershipsListProps) {
   const [items, setItems] = useState<MyMembership[] | null>(null);
+  const [summaries, setSummaries] = useState<Map<string, MemberAreaSummary>>(() => new Map());
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(
-    (isCancelled: () => boolean = () => false) =>
+    (isCancelled: () => boolean = () => false) => {
+      // O resumo é um extra: se falhar, a lista aparece sem ele.
       memberAreaRepository
+        .listMySummaries()
+        .then((result) => {
+          if (!isCancelled()) setSummaries(new Map(result.map((item) => [item.areaId, item])));
+        })
+        .catch(() => {});
+      return memberAreaRepository
         .listMyMemberships(userId)
         .then((result) => {
           if (!isCancelled()) setItems(result);
@@ -31,7 +45,8 @@ export function MyMembershipsList({ userId }: MyMembershipsListProps) {
           if (!isCancelled()) {
             setError(err instanceof Error ? err.message : "Não foi possível carregar suas áreas.");
           }
-        }),
+        });
+    },
     [userId]
   );
 
@@ -80,6 +95,7 @@ export function MyMembershipsList({ userId }: MyMembershipsListProps) {
   return (
     <ul className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
       {items.map((item) => {
+        const summary = summaries.get(item.area.id);
         const href = item.area.creatorSlug
           ? communityPath(item.area.creatorSlug)
           : null;
@@ -96,6 +112,18 @@ export function MyMembershipsList({ userId }: MyMembershipsListProps) {
                 {item.area.creatorName}
               </span>
               <span className="text-muted-foreground text-sm">Plano {item.planName}</span>
+              {summary && summary.unreadCount > 0 && (
+                <span className="text-sm font-medium">
+                  {formatUnread(summary.unreadCount)}{" "}
+                  {summary.unreadCount === 1 ? "mensagem nova" : "mensagens novas"}
+                </span>
+              )}
+              {summary?.nextEventStartsAt && (
+                <span className="text-muted-foreground text-sm">
+                  Próximo evento: {formatEventShortDay(summary.nextEventStartsAt)},{" "}
+                  {formatEventTime(summary.nextEventStartsAt)}
+                </span>
+              )}
             </span>
           </>
         );

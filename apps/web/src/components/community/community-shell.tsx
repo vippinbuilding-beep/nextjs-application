@@ -3,6 +3,7 @@
 import {
   ArrowLeft,
   CalendarDays,
+  ChevronDown,
   Lock,
   Megaphone,
   Menu,
@@ -38,6 +39,7 @@ import { Button } from "@vippin/ui/button";
 import { LayoutBackground } from "@vippin/ui/layout-background";
 import { cn } from "@vippin/ui/lib/utils";
 import { ScreenLoading } from "@vippin/ui/screen-loading";
+import { Popover, PopoverContent, PopoverTrigger } from "@vippin/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@vippin/ui/sheet";
 
 interface CommunityShellProps {
@@ -270,6 +272,8 @@ export function CommunityShell({
     );
   }
 
+  const backHref = isOwner ? "/painel/membros" : "/my-memberships";
+
   const channelList = (
     <ChannelList
       highlight={nextEventHighlight(upcomingEvents, now)}
@@ -304,12 +308,17 @@ export function CommunityShell({
             className="hidden size-10 lg:inline-flex"
             aria-label="Voltar para a área de membros"
           >
-            <Link href={memberAreaPublicPath(creatorSlug)}>
+            <Link href={backHref}>
               <ArrowLeft className="size-5" />
             </Link>
           </Button>
-          <div className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate font-semibold">{areaName}</span>
+          <div className="flex min-w-0 flex-1 flex-col items-start">
+            <AreaMenu
+              areaName={areaName}
+              creatorSlug={creatorSlug}
+              isOwner={isOwner}
+              className="max-w-full"
+            />
             <span className="text-muted-foreground truncate text-xs lg:hidden">
               {inAgenda ? "Agenda" : activeChannel ? `#${activeChannel.name}` : creatorName}
             </span>
@@ -347,18 +356,67 @@ export function CommunityShell({
               <SheetDescription>{creatorName}</SheetDescription>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto">{channelList}</div>
-            <div className="border-t border-border p-3">
-              <Button asChild variant="ghost" className="w-full justify-start">
-                <Link href={memberAreaPublicPath(creatorSlug)}>
-                  <ArrowLeft className="size-4" />
-                  Voltar para a área
-                </Link>
-              </Button>
+            <div className="flex flex-col gap-0.5 border-t border-border p-3">
+              {areaLinks(creatorSlug, isOwner).map((link) => (
+                <Button key={link.href} asChild variant="ghost" className="w-full justify-start">
+                  <Link href={link.href} onClick={() => setMenuOpen(false)}>
+                    {link.label}
+                  </Link>
+                </Button>
+              ))}
             </div>
           </SheetContent>
         </Sheet>
       </LayoutBackground>
     </CommunityContext.Provider>
+  );
+}
+
+function areaLinks(creatorSlug: string, isOwner: boolean) {
+  return [
+    { href: memberAreaPublicPath(creatorSlug), label: "Página da área" },
+    ...(isOwner ? [] : [{ href: "/my-memberships", label: "Gerenciar assinatura" }]),
+    { href: `/@${creatorSlug}`, label: "Perfil do criador" },
+  ];
+}
+
+/** Nome da área como gatilho do menu com os atalhos da área. */
+function AreaMenu({
+  areaName,
+  creatorSlug,
+  isOwner,
+  className,
+}: {
+  areaName: string;
+  creatorSlug: string;
+  isOwner: boolean;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        className={cn(
+          "hover:bg-muted focus-visible:ring-ring/30 -ml-1 flex items-center gap-1 rounded-lg px-1 text-left font-semibold outline-none transition-colors focus-visible:ring-4",
+          className,
+        )}
+      >
+        <span className="truncate">{areaName}</span>
+        <ChevronDown className="size-4 shrink-0" aria-hidden />
+      </PopoverTrigger>
+      <PopoverContent align="start" className="flex w-56 flex-col gap-0.5">
+        {areaLinks(creatorSlug, isOwner).map((link) => (
+          <Link
+            key={link.href}
+            href={link.href}
+            onClick={() => setOpen(false)}
+            className="hover:bg-muted focus-visible:bg-muted rounded-xl px-3 py-2 text-sm outline-none transition-colors"
+          >
+            {link.label}
+          </Link>
+        ))}
+      </PopoverContent>
+    </Popover>
   );
 }
 

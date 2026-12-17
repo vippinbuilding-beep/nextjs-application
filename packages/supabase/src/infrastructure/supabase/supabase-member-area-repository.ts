@@ -8,6 +8,7 @@ import type {
   MemberArea,
   MemberAreaMember,
   MemberAreaStatus,
+  MemberAreaSummary,
   MemberPlan,
   Membership,
   MembershipSource,
@@ -296,6 +297,22 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
     if (!response.ok) {
       throw await readApiError(response, "Não foi possível trocar o plano.");
     }
+  }
+
+  async listMySummaries(): Promise<MemberAreaSummary[]> {
+    const { data, error } = await supabase.rpc("get_my_member_area_summaries");
+    if (error) throw new Error(error.message);
+    return (
+      (data ?? []) as {
+        area_id: string;
+        unread_count: number;
+        next_event_starts_at: string | null;
+      }[]
+    ).map((row) => ({
+      areaId: row.area_id,
+      unreadCount: row.unread_count,
+      nextEventStartsAt: row.next_event_starts_at ? new Date(row.next_event_starts_at) : undefined,
+    }));
   }
 
   async listMyMemberships(userId: string): Promise<MyMembership[]> {

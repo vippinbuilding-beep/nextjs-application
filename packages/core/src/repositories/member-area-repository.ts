@@ -2,6 +2,7 @@ import type {
   MemberArea,
   MemberAreaMember,
   MemberAreaStatus,
+  MemberAreaSummary,
   MemberPlan,
   MyMembership,
 } from "../models/member-area";
@@ -65,4 +66,6 @@ export interface MemberAreaRepository {
 
   /** Áreas de que o usuário participa (só memberships com acesso valendo). */
   listMyMemberships(userId: string): Promise<MyMembership[]>;
+  /** Não lidas e próximo evento de cada área do usuário logado. */
+  listMySummaries(): Promise<MemberAreaSummary[]>;
 }
