@@ -141,11 +141,11 @@ export function CommunityShell({
     }
   }, []);
 
-  // Não lidas ao vivo: post novo (não resposta, não meu) em outro canal.
+  // Não lidas ao vivo: post novo (não meu) em outro canal.
   useEffect(() => {
     if (!userId) return;
     return subscribeToCommunityPosts(areaId, ({ kind, post }) => {
-      if (kind !== "insert" || post.parentId || post.authorId === userId) return;
+      if (kind !== "insert" || post.authorId === userId) return;
       if (post.channelId === activeChannelRef.current) return;
       setUnread((current) => ({
         ...current,
@@ -168,6 +168,7 @@ export function CommunityShell({
             areaId,
             areaName,
             creatorId,
+            creatorName,
             creatorSlug,
             userId,
             isOwner,
@@ -183,6 +184,7 @@ export function CommunityShell({
       areaId,
       areaName,
       creatorId,
+      creatorName,
       creatorSlug,
       userId,
       isOwner,

@@ -3,7 +3,8 @@
 import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 
 import { useCommunity } from "@/components/community/community-context";
-import type { CommunityPostActions, PostModeration } from "@/components/community/community-post";
+import type { CommunityPostActions } from "@/components/community/community-post";
+import type { PostModeration } from "@/components/community/post-actions-bar";
 import { formatDateTime } from "@/lib/community/format";
 import { toast } from "@/lib/toast";
 import { muteUntilFromHours } from "@vippin/core/domain/community";
@@ -51,18 +52,16 @@ export function applyReaction(
 }
 
 /**
- * Ações sobre um post (reagir, editar, apagar, fixar, moderar), iguais no
- * canal e na thread. `applyUpdate` reflete a mudança na lista na hora; o
+ * Ações sobre um post (reagir, editar, apagar, fixar, moderar), usadas pela
+ * barra do hover e pelo painel de toque. `applyUpdate` reflete a mudança na lista na hora; o
  * Realtime confirma depois para os outros.
  */
 export function usePostActions({
   applyUpdate,
   setReactions,
-  onOpenThread,
 }: {
   applyUpdate: (post: CommunityPost) => void;
   setReactions: Dispatch<SetStateAction<ReactionsMap>>;
-  onOpenThread?: (post: CommunityPost) => void;
 }) {
   const { areaId, userId, people } = useCommunity();
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
@@ -78,7 +77,6 @@ export function usePostActions({
 
   const actions = useMemo<CommunityPostActions>(
     () => ({
-      onOpenThread,
       onToggleReaction: (post, emoji, active) => {
         setReactions((map) => applyReaction(map, post.id, emoji, active));
         communityRepository.setReaction(post.id, userId, emoji, active).catch((err: unknown) => {
@@ -154,7 +152,7 @@ export function usePostActions({
         });
       },
     }),
-    [applyUpdate, setReactions, onOpenThread, userId, areaId, people, ask]
+    [applyUpdate, setReactions, userId, areaId, people, ask]
   );
 
   const dialog = (

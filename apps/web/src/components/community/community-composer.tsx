@@ -1,6 +1,6 @@
 "use client";
 
-import { ImagePlus, Loader2, SendHorizontal, X } from "lucide-react";
+import { CornerUpLeft, ImagePlus, Loader2, SendHorizontal, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { useCommunity } from "@/components/community/community-context";
@@ -30,7 +30,9 @@ interface PendingImage {
 
 interface CommunityComposerProps {
   channelId: string;
-  parentId?: string;
+  /** Mensagem sendo respondida (faixa "Respondendo a…" acima do campo). */
+  replyTo?: CommunityPost;
+  onCancelReply?: () => void;
   placeholder: string;
   /** Texto no lugar do campo quando o usuário não pode publicar. */
   disabledReason?: string;
@@ -43,13 +45,14 @@ const MENTION_QUERY = /(?:^|\s)@([\p{L}\p{N}._-]{0,30})$/u;
 
 export function CommunityComposer({
   channelId,
-  parentId,
+  replyTo,
+  onCancelReply,
   placeholder,
   disabledReason,
   autoFocus,
   onPosted,
 }: CommunityComposerProps) {
-  const { areaId, userId, rememberPeople } = useCommunity();
+  const { areaId, userId, people, rememberPeople } = useCommunity();
   const [body, setBody] = useState("");
   const [images, setImages] = useState<PendingImage[]>([]);
   const [sending, setSending] = useState(false);
@@ -60,6 +63,12 @@ export function CommunityComposer({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const listId = useId();
+
+  // Ao escolher "Responder", o campo ganha o foco.
+  const replyToId = replyTo?.id;
+  useEffect(() => {
+    if (replyToId) textareaRef.current?.focus();
+  }, [replyToId]);
 
   const uploading = images.some((image) => !image.attachment && !image.failed);
   const readyAttachments = images.flatMap((image) => (image.attachment ? [image.attachment] : []));
@@ -184,7 +193,7 @@ export function CommunityComposer({
         areaId,
         channelId,
         authorId: userId,
-        parentId,
+        replyToId,
         body,
         attachments: readyAttachments,
         mentions,
@@ -194,6 +203,7 @@ export function CommunityComposer({
       setImages([]);
       setMentioned(new Map());
       setQuery(null);
+      onCancelReply?.();
       onPosted(post);
       textareaRef.current?.focus();
     } catch (err) {
@@ -223,6 +233,28 @@ export function CommunityComposer({
 
   return (
     <div className="relative border-t border-border px-3 py-3 sm:px-6">
+      {replyTo && (
+        <div className="animate-in fade-in-0 slide-in-from-bottom-1 mb-2 flex items-center gap-2 pl-2 text-sm duration-150 ease-spring">
+          <CornerUpLeft className="text-muted-foreground size-4 shrink-0" aria-hidden />
+          <p className="text-muted-foreground min-w-0 flex-1 truncate">
+            Respondendo a{" "}
+            <strong className="text-foreground font-semibold">
+              {people.get(replyTo.authorId)?.name ?? "…"}
+            </strong>
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              onCancelReply?.();
+              textareaRef.current?.focus();
+            }}
+            aria-label="Cancelar resposta"
+            className="text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-full outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring mouse:hover:bg-accent mouse:hover:text-foreground"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
       {showSuggestions && (
         <ul
           id={listId}
@@ -354,6 +386,11 @@ export function CommunityComposer({
                 setQuery(null);
                 return;
               }
+            }
+            if (event.key === "Escape" && replyTo) {
+              event.preventDefault();
+              onCancelReply?.();
+              return;
             }
             // No teclado físico, Enter envia e Shift+Enter quebra a linha.
             if (event.key === "Enter" && !event.shiftKey && !isTouch && !event.nativeEvent.isComposing) {

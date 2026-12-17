@@ -8,6 +8,8 @@ export interface CommunityContextValue {
   areaId: string;
   areaName: string;
   creatorId: string;
+  /** Nome público do criador (ex.: aviso dos canais só de avisos). */
+  creatorName: string;
   creatorSlug: string;
   userId: string;
   isOwner: boolean;

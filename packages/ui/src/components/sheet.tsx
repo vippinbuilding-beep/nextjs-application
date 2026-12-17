@@ -9,19 +9,23 @@ import { DialogOverlay } from "./dialog";
 
 /**
  * Painel lateral (gaveta) sobre o Dialog do Radix: lista de canais no celular,
- * thread aberta ao lado. Anima em CSS (o Radix espera a saída acabar), e o
- * conteúdo é o filho direto do Portal para não cortar a animação.
+ * ações de uma mensagem por baixo (toque). Anima em CSS (o Radix espera a
+ * saída acabar), e o conteúdo é o filho direto do Portal para não cortar a
+ * animação.
  */
 const Sheet = DialogPrimitive.Root;
 const SheetTrigger = DialogPrimitive.Trigger;
 const SheetClose = DialogPrimitive.Close;
 
-type SheetSide = "left" | "right";
+type SheetSide = "left" | "right" | "bottom";
 
 const SIDE_STYLES: Record<SheetSide, string> = {
   left: "inset-y-0 left-0 border-r data-[state=open]:slide-in-from-left data-[state=closed]:slide-out-to-left",
   right:
     "inset-y-0 right-0 border-l data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right",
+  // Painel de baixo (ações por toque): só sombra, sem borda.
+  bottom:
+    "inset-x-0 bottom-0 max-h-[85svh] w-full rounded-t-3xl pb-[env(safe-area-inset-bottom)] data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom",
 };
 
 function SheetContent({
