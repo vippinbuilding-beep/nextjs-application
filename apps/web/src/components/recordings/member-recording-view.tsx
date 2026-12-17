@@ -3,7 +3,9 @@
 import { ArrowLeft, Pencil } from "lucide-react";
 import Link from "next/link";
 
+import { RecordingComments } from "@/components/recordings/recording-comments";
 import { getRecordingCoverUrl } from "@/components/recordings/recording-cover";
+import { RecordingRating } from "@/components/recordings/recording-rating";
 import { RecordingVideoPlayer } from "@/components/recordings/recording-video-player";
 import {
   formatRecordingDuration,
@@ -73,7 +75,20 @@ export function MemberRecordingView({
             </section>
           )}
 
-          {engagementSlot}
+          {engagementSlot ?? (
+            <div className="flex flex-col gap-12 border-t border-border pt-10">
+              <RecordingRating
+                recordingId={recording.id}
+                isOwner={isOwner}
+                initialSummary={
+                  recording.ratingAverage != null
+                    ? { average: recording.ratingAverage, count: recording.ratingCount }
+                    : undefined
+                }
+              />
+              <RecordingComments recordingId={recording.id} isOwner={isOwner} />
+            </div>
+          )}
         </article>
       </div>
     </div>
