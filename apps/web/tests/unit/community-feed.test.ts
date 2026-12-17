@@ -7,12 +7,25 @@ import type { CommunityPost } from "@vippin/core/models/community";
 // O agrupamento compara o dia no fuso de São Paulo.
 process.env.TZ = "America/Sao_Paulo";
 
-const { startsGroup, resolveQuote, firstUnreadIndex, canReply, normalizeFocusParam } =
-  await import("@/lib/community/feed");
+const {
+  startsGroup,
+  resolveQuote,
+  firstUnreadIndex,
+  canReply,
+  normalizeFocusParam,
+  prependUnique,
+} = await import("@/lib/community/feed");
 
 let seq = 0;
 function post(
-  input: { at?: string; author?: string; replyToId?: string; deleted?: boolean; id?: string } = {}
+  input: {
+    at?: string;
+    author?: string;
+    replyToId?: string;
+    deleted?: boolean;
+    id?: string;
+    fromThread?: boolean;
+  } = {}
 ): CommunityPost {
   const at = input.at ?? "2027-01-10T12:00:00Z";
   // Horários sem data assumem 2027-01-10 (UTC).
@@ -24,6 +37,7 @@ function post(
     areaId: "a1",
     authorId: input.author ?? "a",
     replyToId: input.replyToId,
+    fromThread: input.fromThread ?? false,
     body: "oi",
     attachments: [],
     mentions: [],
@@ -96,4 +110,34 @@ test("link antigo ?thread= vira foco no post", () => {
   assert.equal(normalizeFocusParam(new URLSearchParams("post=def&thread=abc")), "def");
   assert.equal(normalizeFocusParam(new URLSearchParams("")), null);
   assert.equal(normalizeFocusParam(new URLSearchParams("post=&thread=abc")), "abc");
+});
+
+test("não lidas: resposta de thread convertida não abre o divisor", () => {
+  // Bug: o divisor "Novas mensagens" parava numa resposta de thread antiga
+  // convertida, que a contagem do banco já não trata como nova.
+  const lido = new Date("2027-01-10T11:00:00Z");
+  const convertida = post({ at: "11:30", author: "b", fromThread: true });
+  const nova = post({ at: "11:45", author: "b" });
+  assert.equal(firstUnreadIndex([post({ at: "10:00" }), convertida, nova], lido, "me"), 2);
+  assert.equal(firstUnreadIndex([convertida], lido, "me"), -1);
+});
+
+test("carregar antigas não duplica o que um salto já trouxe", () => {
+  // Bug: "carregar antigas" correndo junto com um salto para uma mensagem
+  // repetia posts no fluxo (chaves duplicadas no React).
+  const a = post({ id: "a" });
+  const b = post({ id: "b" });
+  const c = post({ id: "c" });
+  assert.deepEqual(
+    prependUnique([a, b], [b, c]).map((item) => item.id),
+    ["a", "b", "c"]
+  );
+  assert.deepEqual(
+    prependUnique([a], undefined).map((item) => item.id),
+    ["a"]
+  );
+  assert.deepEqual(
+    prependUnique([b, c], [b, c]).map((item) => item.id),
+    ["b", "c"]
+  );
 });

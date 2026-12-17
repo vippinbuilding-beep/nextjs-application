@@ -30,6 +30,8 @@ export interface CommunityPost {
   authorId: string;
   /** Mensagem citada, quando este post é uma resposta (mesmo canal). */
   replyToId?: string;
+  /** Resposta de thread antiga convertida em citação: nunca conta como nova. */
+  fromThread: boolean;
   body: string;
   attachments: CommunityAttachment[];
   mentions: string[];

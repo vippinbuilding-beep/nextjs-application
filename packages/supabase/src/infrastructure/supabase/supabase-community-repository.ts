@@ -23,7 +23,7 @@ const REACTIONS = "community_reactions";
 const READS = "community_channel_reads";
 
 const POST_COLUMNS =
-  "id, channel_id, area_id, author_id, reply_to_id, body, attachments, mentions, pinned_at, edited_at, deleted_at, created_at";
+  "id, channel_id, area_id, author_id, reply_to_id, from_thread, body, attachments, mentions, pinned_at, edited_at, deleted_at, created_at";
 
 export type CommunityChannelRow = {
   id: string;
@@ -43,6 +43,7 @@ export type CommunityPostRow = {
   area_id: string;
   author_id: string;
   reply_to_id: string | null;
+  from_thread: boolean | null;
   body: string | null;
   attachments: unknown;
   mentions: string[] | null;
@@ -121,6 +122,7 @@ export function toCommunityPost(row: CommunityPostRow): CommunityPost {
     areaId: row.area_id,
     authorId: row.author_id,
     replyToId: row.reply_to_id ?? undefined,
+    fromThread: row.from_thread === true,
     body: row.body ?? "",
     attachments: toAttachments(row.attachments),
     mentions: row.mentions ?? [],

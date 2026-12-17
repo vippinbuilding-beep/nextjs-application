@@ -12,6 +12,7 @@ import {
   canReply,
   firstUnreadIndex,
   normalizeFocusParam,
+  prependUnique,
   resolveQuote,
   startsGroup,
 } from "@/lib/community/feed";
@@ -261,10 +262,7 @@ function ChannelFeed({ channel }: { channel: CommunityChannel }) {
           if (element) {
             restoreScroll.current = { height: element.scrollHeight, top: element.scrollTop };
           }
-          setPosts((list) => {
-            const ids = new Set((list ?? []).map((post) => post.id));
-            return [...loaded.filter((post) => !ids.has(post.id)), ...(list ?? [])];
-          });
+          setPosts((list) => prependUnique(loaded, list));
           setHasMore(more);
           remember(loaded);
           void loadReactions(loaded.map((post) => post.id));
@@ -353,7 +351,7 @@ function ChannelFeed({ channel }: { channel: CommunityChannel }) {
       if (element) {
         restoreScroll.current = { height: element.scrollHeight, top: element.scrollTop };
       }
-      setPosts((current) => [...page.posts, ...(current ?? [])]);
+      setPosts((current) => prependUnique(page.posts, current));
       setHasMore(page.hasMore);
       remember(page.posts);
       void loadReactions(page.posts.map((post) => post.id));

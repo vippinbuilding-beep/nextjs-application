@@ -30,7 +30,10 @@ export function resolveQuote(
   return { kind: "post", post: original };
 }
 
-/** Índice do primeiro post de outra pessoa depois da última leitura (-1 = nenhum). */
+/**
+ * Índice do primeiro post de outra pessoa depois da última leitura (-1 = nenhum).
+ * Respostas de thread convertidas não contam, como na contagem do banco.
+ */
 export function firstUnreadIndex(
   posts: CommunityPost[],
   lastReadAt: Date | undefined,
@@ -38,8 +41,26 @@ export function firstUnreadIndex(
 ): number {
   if (!lastReadAt) return -1;
   return posts.findIndex(
-    (post) => post.authorId !== userId && post.createdAt.getTime() > lastReadAt.getTime()
+    (post) =>
+      !post.fromThread &&
+      post.authorId !== userId &&
+      post.createdAt.getTime() > lastReadAt.getTime()
   );
+}
+
+/**
+ * Junta uma página de posts mais antigos antes da lista atual, sem repetir os
+ * que já estão nela (um salto pode ter carregado a mesma página antes).
+ */
+export function prependUnique(
+  older: CommunityPost[],
+  current: CommunityPost[] | null | undefined
+): CommunityPost[] {
+  const list = current ?? [];
+  const ids = new Set(list.map((post) => post.id));
+  // Sempre uma lista nova: quem chama já marcou a rolagem a restaurar no
+  // próximo render.
+  return [...older.filter((post) => !ids.has(post.id)), ...list];
 }
 
 /** Se o botão "Responder" vale: silenciado, canal só de avisos (para membro) ou apagada não. */
