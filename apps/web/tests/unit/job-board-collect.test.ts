@@ -188,3 +188,11 @@ test("o site configurado tem prioridade sobre o endereço da branch", () => {
 test("sem site e sem endereço da branch, não há para onde o Apify voltar", () => {
   assert.equal(apifyWebhookUrl({}, "abc"), null);
 });
+
+// Bug: o YT Jobs lê o detalhe de cada vaga até o fim do prazo da coleta; como
+// rodava antes, a Himalayas encontrava o prazo esgotado e nunca era lida.
+test("fontes grátis: a Himalayas (uma listagem rápida) roda antes do YT Jobs", async () => {
+  const { freeSourceOrder } = await import("@/lib/job-board/config");
+  assert.deepEqual(freeSourceOrder(["ytjobs", "himalayas", "linkedin"]), ["himalayas", "ytjobs", "linkedin"]);
+  assert.deepEqual(freeSourceOrder(["ytjobs"]), ["ytjobs"]);
+});

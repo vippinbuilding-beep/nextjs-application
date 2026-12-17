@@ -55,11 +55,18 @@ export interface TriageModelResult {
   costUsd: number | null;
 }
 
+/** O que falta para chamar a IA, ou `null` se está tudo configurado. */
+export function triageConfigError(env: Partial<Record<string, string | undefined>>): string | null {
+  if (!env.OPENROUTER_API_KEY?.trim()) return "OPENROUTER_API_KEY não configurada.";
+  if (!env.JOBS_TRIAGE_MODEL?.trim()) return "JOBS_TRIAGE_MODEL não configurado.";
+  return null;
+}
+
 export async function callTriageModel(messages: ChatMessage[]): Promise<TriageModelResult> {
-  const key = process.env.OPENROUTER_API_KEY;
-  const model = process.env.JOBS_TRIAGE_MODEL;
-  if (!key) throw new Error("OPENROUTER_API_KEY não configurada.");
-  if (!model) throw new Error("JOBS_TRIAGE_MODEL não configurado.");
+  const configError = triageConfigError(process.env);
+  if (configError) throw new Error(configError);
+  const key = process.env.OPENROUTER_API_KEY!.trim();
+  const model = process.env.JOBS_TRIAGE_MODEL!.trim();
   const response = await fetch(OPENROUTER_URL, {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
