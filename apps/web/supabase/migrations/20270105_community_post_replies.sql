@@ -34,12 +34,13 @@ alter table public.community_posts
 -- O feed do canal e a contagem de não lidas não filtram mais `parent_id is
 -- null` (as respostas entram no fluxo), então o índice parcial do canal
 -- deixou de servir: entra um índice inteiro. O índice das threads
--- (`parent_id`) não tem mais consulta que o use.
+-- (`community_posts_parent_created_idx`) fica: nenhuma consulta do app usa
+-- mais, mas o `on delete cascade` de `parent_id` procura as respostas por ele
+-- quando um post é excluído de vez (conta, canal ou área apagados).
 create index if not exists community_posts_channel_created_all_idx
   on public.community_posts (channel_id, created_at desc);
 
 drop index if exists public.community_posts_channel_created_idx;
-drop index if exists public.community_posts_parent_created_idx;
 
 -- ── 2. Insert: sem thread, citação válida ───────────────────────────────────
 
