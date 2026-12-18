@@ -26,6 +26,11 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { useNow } from "@/hooks/use-now";
 import { formatUnread } from "@/lib/community/format";
 import { subscribeToAreaPresence } from "@/lib/community/presence";
+import {
+  channelActivity,
+  resolvePresence,
+  type PresenceEntry,
+} from "@vippin/core/domain/community-presence";
 import { subscribeToCommunityPosts } from "@/lib/community/realtime";
 import { isMemberFocusRoute } from "@/lib/member-area/look";
 import { communityPath, memberDirectoryPath } from "@vippin/core/domain/community";
@@ -36,7 +41,6 @@ import { memberRecordingsListPath } from "@/lib/recordings/format";
 import type {
   CommunityChannel,
   CommunityPerson,
-  CommunityPresenceMember,
 } from "@vippin/core/models/community";
 import type { MemberEvent } from "@vippin/core/models/member-event";
 import {
@@ -97,7 +101,7 @@ export function CommunityShell({
   const [menuOpen, setMenuOpen] = useState(false);
   const [upcomingEvents, setUpcomingEvents] = useState<MemberEvent[] | null>(null);
   const [memberCount, setMemberCount] = useState<number | null>(null);
-  const [onlineMembers, setOnlineMembers] = useState<CommunityPresenceMember[]>([]);
+  const [presenceEntries, setPresenceEntries] = useState<PresenceEntry[]>([]);
   const [presenceActivity, setPresenceActivity] = useState<string | undefined>(undefined);
   const desktop = useMediaQuery("(min-width: 64rem)");
   useEffect(() => {
@@ -254,11 +258,6 @@ export function CommunityShell({
     router.replace(communityPath(creatorSlug, channels[0]!.name));
   }, [outsideChannels, channels, activeChannel, creatorSlug, router]);
 
-  const userDisplayName = user
-    ? user.consumerName || user.creatorName || user.displayName || user.name || ""
-    : "";
-  const userAvatarPath = user?.avatarPath ?? undefined;
-  const userAvatarUrl = user?.avatarUrl ?? undefined;
   const hasAreaAccess =
     channels !== null && (channels.length > 0 || (isOwner && outsideChannels));
 
@@ -268,7 +267,7 @@ export function CommunityShell({
     if (inAgenda) return "na agenda";
     if (inPeople) return "em membros";
     if (inJobs) return "nas vagas";
-    if (activeChannel) return `em #${activeChannel.name}`;
+    if (activeChannel) return channelActivity(activeChannel);
     return undefined;
   }, [presenceActivity, inRecordings, inAgenda, inPeople, inJobs, activeChannel]);
 
@@ -281,20 +280,13 @@ export function CommunityShell({
     try {
       const handle = subscribeToAreaPresence(
         areaId,
-        {
-          userId,
-          name: userDisplayName || "Membro",
-          avatarPath: userAvatarPath,
-          avatarUrl: userAvatarUrl,
-          isOwner,
-          activity: routeActivityRef.current,
-        },
-        setOnlineMembers
+        { userId, activity: routeActivityRef.current },
+        setPresenceEntries
       );
       presenceHandleRef.current = handle;
       return () => {
         presenceHandleRef.current = null;
-        setOnlineMembers([]);
+        setPresenceEntries([]);
         try {
           handle.unsubscribe();
         } catch {}
@@ -302,7 +294,22 @@ export function CommunityShell({
     } catch {
       return undefined;
     }
-  }, [areaId, userId, userDisplayName, userAvatarPath, userAvatarUrl, isOwner, hasAreaAccess]);
+  }, [areaId, userId, hasAreaAccess]);
+
+  // Who is online comes from the server: non-participants never get a profile.
+  useEffect(() => {
+    if (presenceEntries.length) ensurePeople(presenceEntries.map((entry) => entry.userId));
+  }, [presenceEntries, ensurePeople]);
+
+  const onlineMembers = useMemo(
+    () =>
+      resolvePresence(
+        presenceEntries,
+        people,
+        new Set((channels ?? []).map((channel) => channel.name))
+      ),
+    [presenceEntries, people, channels]
+  );
 
   useEffect(() => {
     try {

@@ -1,19 +1,25 @@
-import { mergePresence } from "@vippin/core/domain/community-presence";
-import type { CommunityPresenceMember } from "@vippin/core/models/community";
+import {
+  readPresence,
+  type PresenceEntry,
+  type PresencePayload,
+} from "@vippin/core/domain/community-presence";
 import { supabase } from "@vippin/supabase/client/client";
 
-type Listener = (online: CommunityPresenceMember[]) => void;
+type Listener = (online: PresenceEntry[]) => void;
+/** Who is joining: the id is the presence key, only the activity is tracked. */
+export type PresenceSelf = PresenceEntry;
 const closing = new Map<string, Promise<unknown>>();
 const areas = new Map<string, ReturnType<typeof openPresence>>();
 
-function openPresence(areaId: string, me: CommunityPresenceMember) {
+function openPresence(areaId: string, me: PresenceSelf) {
   const listeners = new Set<Listener>();
   const channel = supabase.channel(`area-presence:${areaId}`, {
     config: { private: true, presence: { key: me.userId } },
   });
-  let current = me;
+  let current: PresencePayload = { activity: me.activity };
   let subscribed = false;
-  const online = () => mergePresence(channel.presenceState<CommunityPresenceMember>());
+  // Name, photo and owner badge are never sent: viewers take them from the server.
+  const online = () => readPresence(channel.presenceState<PresencePayload>());
 
   channel.on("presence", { event: "sync" }, () => {
     const members = online();
@@ -26,7 +32,7 @@ function openPresence(areaId: string, me: CommunityPresenceMember) {
   return {
     channel, listeners, online,
     updateActivity(activity: string | undefined) {
-      current = { ...current, activity };
+      current = { activity };
       if (subscribed) void channel.track(current);
     },
   };
@@ -34,7 +40,7 @@ function openPresence(areaId: string, me: CommunityPresenceMember) {
 
 export function subscribeToAreaPresence(
   areaId: string,
-  me: CommunityPresenceMember,
+  me: PresenceSelf,
   listener: Listener
 ): { unsubscribe: () => void; updateActivity: (activity: string | undefined) => void } {
   // The SDK reuses a topic until removeChannel finishes.
