@@ -1,5 +1,6 @@
 import {
   readPresence,
+  type PresenceActivity,
   type PresenceEntry,
   type PresencePayload,
 } from "@vippin/core/domain/community-presence";
@@ -31,7 +32,7 @@ function openPresence(areaId: string, me: PresenceSelf) {
 
   return {
     channel, listeners, online,
-    updateActivity(activity: string | undefined) {
+    updateActivity(activity: PresenceActivity | undefined) {
       current = { activity };
       if (subscribed) void channel.track(current);
     },
@@ -42,7 +43,7 @@ export function subscribeToAreaPresence(
   areaId: string,
   me: PresenceSelf,
   listener: Listener
-): { unsubscribe: () => void; updateActivity: (activity: string | undefined) => void } {
+): { unsubscribe: () => void; updateActivity: (activity: PresenceActivity | undefined) => void } {
   // The SDK reuses a topic until removeChannel finishes.
   const pending = closing.get(areaId);
   if (pending) {

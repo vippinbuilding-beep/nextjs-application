@@ -130,9 +130,9 @@ export function MemberRecordingView({
   }, [persistProgress]);
 
   useEffect(() => {
-    setPresenceActivity(`vendo ${recording.title}`);
+    setPresenceActivity({ kind: "video", videoId: recording.id });
     return () => setPresenceActivity(undefined);
-  }, [recording.title, setPresenceActivity]);
+  }, [recording.id, setPresenceActivity]);
 
   useEffect(() => {
     ensurePeople([creatorId]);

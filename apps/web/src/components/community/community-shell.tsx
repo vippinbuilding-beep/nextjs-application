@@ -28,7 +28,9 @@ import { formatUnread } from "@/lib/community/format";
 import { subscribeToAreaPresence } from "@/lib/community/presence";
 import {
   channelActivity,
+  missingPresenceVideoIds,
   resolvePresence,
+  type PresenceActivity,
   type PresenceEntry,
 } from "@vippin/core/domain/community-presence";
 import { subscribeToCommunityPosts } from "@/lib/community/realtime";
@@ -46,6 +48,7 @@ import type { MemberEvent } from "@vippin/core/models/member-event";
 import {
   communityRepository,
   memberEventRepository,
+  recordingRepository,
 } from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
 import { LayoutBackground } from "@vippin/ui/layout-background";
@@ -102,7 +105,7 @@ export function CommunityShell({
   const [upcomingEvents, setUpcomingEvents] = useState<MemberEvent[] | null>(null);
   const [memberCount, setMemberCount] = useState<number | null>(null);
   const [presenceEntries, setPresenceEntries] = useState<PresenceEntry[]>([]);
-  const [presenceActivity, setPresenceActivity] = useState<string | undefined>(undefined);
+  const [presenceActivity, setPresenceActivity] = useState<PresenceActivity | undefined>(undefined);
   const desktop = useMediaQuery("(min-width: 64rem)");
   useEffect(() => {
     if (desktop) setMenuOpen(false);
@@ -126,7 +129,7 @@ export function CommunityShell({
   const requestedPeople = useRef(new Set<string>());
   const presenceHandleRef = useRef<{
     unsubscribe: () => void;
-    updateActivity: (activity: string | undefined) => void;
+    updateActivity: (activity: PresenceActivity | undefined) => void;
   } | null>(null);
 
   useEffect(() => {
@@ -261,17 +264,17 @@ export function CommunityShell({
   const hasAreaAccess =
     channels !== null && (channels.length > 0 || (isOwner && outsideChannels));
 
-  const routeActivity = useMemo(() => {
+  const routeActivity = useMemo<PresenceActivity | undefined>(() => {
     if (presenceActivity) return presenceActivity;
-    if (inRecordings) return "no início";
-    if (inAgenda) return "na agenda";
-    if (inPeople) return "em membros";
-    if (inJobs) return "nas vagas";
+    if (inRecordings) return { kind: "home" };
+    if (inAgenda) return { kind: "agenda" };
+    if (inPeople) return { kind: "people" };
+    if (inJobs) return { kind: "jobs" };
     if (activeChannel) return channelActivity(activeChannel);
     return undefined;
   }, [presenceActivity, inRecordings, inAgenda, inPeople, inJobs, activeChannel]);
 
-  const routeActivityRef = useRef<string | undefined>(routeActivity);
+  const routeActivityRef = useRef<PresenceActivity | undefined>(routeActivity);
   routeActivityRef.current = routeActivity;
 
   // Realtime Presence: stays active even on focus routes (video page), only hidden visually.
@@ -301,14 +304,33 @@ export function CommunityShell({
     if (presenceEntries.length) ensurePeople(presenceEntries.map((entry) => entry.userId));
   }, [presenceEntries, ensurePeople]);
 
+  // Titles of published videos only: an unknown or draft id reads "vendo um vídeo".
+  // Loaded once, so made-up ids cannot make every viewer fetch again.
+  const [videoTitles, setVideoTitles] = useState<Map<string, string>>(() => new Map());
+  const videoTitlesRequested = useRef(false);
+  useEffect(() => {
+    if (videoTitlesRequested.current) return;
+    if (missingPresenceVideoIds(presenceEntries, videoTitles).length === 0) return;
+    videoTitlesRequested.current = true;
+    void recordingRepository
+      .listPublishedByArea(areaId)
+      .then((videos) => {
+        setVideoTitles(new Map(videos.map((video) => [video.id, video.title])));
+      })
+      .catch(() => {
+        videoTitlesRequested.current = false;
+      });
+  }, [areaId, presenceEntries, videoTitles]);
+
   const onlineMembers = useMemo(
     () =>
       resolvePresence(
         presenceEntries,
         people,
-        new Set((channels ?? []).map((channel) => channel.name))
+        new Set((channels ?? []).map((channel) => channel.name)),
+        videoTitles
       ),
-    [presenceEntries, people, channels]
+    [presenceEntries, people, channels, videoTitles]
   );
 
   useEffect(() => {
