@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { liveJoinAction } from "@/lib/member-events/highlight";
+import { pollMeetLink } from "@/lib/member-events/meet-link-poll";
 import { memberEventPath } from "@vippin/core/domain/member-event";
 import type { MemberEvent } from "@vippin/core/models/member-event";
 import { memberEventRepository } from "@vippin/supabase/factories/repository-factory";
@@ -20,23 +21,15 @@ interface LiveJoinLinkProps {
 /**
  * Main button of a live that is open now. The call link comes from the
  * `meet` route (only for who has access, only inside the join window); while
- * it loads or if there is none yet, the button goes to the event page.
+ * it loads or if there is none yet, the button goes to the event page and
+ * keeps asking (the creator may add the link after the window opened).
  */
 export function LiveJoinLink({ event, creatorSlug, onNavigate, className }: LiveJoinLinkProps) {
   const [meetUrl, setMeetUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
     setMeetUrl(null);
-    memberEventRepository
-      .getMeetLink(event.id)
-      .then((link) => {
-        if (!cancelled) setMeetUrl(link.url);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
+    return pollMeetLink(() => memberEventRepository.getMeetLink(event.id), setMeetUrl);
   }, [event.id]);
 
   const action = liveJoinAction(memberEventPath(creatorSlug, event.slug), meetUrl);
