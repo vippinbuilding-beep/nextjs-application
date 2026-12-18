@@ -15,22 +15,22 @@ export const RECORDING_STATUS_LABELS: Record<RecordingStatus, string> = {
   failed: "Falhou",
 };
 
-/** Public storefront path for a recording: `/@{creator}/gravacoes/{slug}`. */
+/** Public storefront path for a recording: `/@{creator}/videos/{slug}`. */
 export function recordingPublicPath(creatorSlug: string, recordingSlug: string): string {
   const cleanCreator = creatorSlug.replace(/^@/, "");
-  return `/@${cleanCreator}/gravacoes/${recordingSlug}`;
+  return `/@${cleanCreator}/videos/${recordingSlug}`;
 }
 
-/** Member area path for a recording: `/@{creator}/membros/gravacoes/{slug}`. */
+/** Member area path for a recording: `/@{creator}/membros/videos/{slug}`. */
 export function memberRecordingPath(creatorSlug: string, recordingSlug: string): string {
   const cleanCreator = creatorSlug.replace(/^@/, "");
-  return `/@${cleanCreator}/membros/gravacoes/${recordingSlug}`;
+  return `/@${cleanCreator}/membros/videos/${recordingSlug}`;
 }
 
-/** Member area recordings list path: `/@{creator}/membros/gravacoes`. */
+/** Member area recordings list path: `/@{creator}/membros/videos`. */
 export function memberRecordingsListPath(creatorSlug: string): string {
   const cleanCreator = creatorSlug.replace(/^@/, "");
-  return `/@${cleanCreator}/membros/gravacoes`;
+  return `/@${cleanCreator}/membros/videos`;
 }
 
 /** Formats duration in seconds as `1h 12min` or `12 min` or `< 1 min`. */

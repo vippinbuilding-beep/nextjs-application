@@ -101,10 +101,10 @@ export function RecordingRating({
   const activeStars = hoveredStar ?? summary?.mine ?? 0;
 
   return (
-    <section className="flex flex-col gap-3" aria-label="Avaliação da gravação">
+    <section className="flex flex-col gap-3" aria-label="Avaliação do vídeo">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <h2 className="text-xl font-semibold">
-          {summary?.mine ? "Sua nota" : "Avalie esta gravação"}
+          {summary?.mine ? "Sua nota" : "Avalie este vídeo"}
         </h2>
         {summary && summary.average != null && summary.count > 0 && (
           <p className="text-muted-foreground text-sm tabular-nums">

@@ -142,12 +142,12 @@ export function RecordingForm({
         onSaved?.(saved);
         setSubmitting(false);
       } else {
-        toast.success("Gravação criada. Agora envie o arquivo do vídeo.");
-        router.push(`/painel/membros/gravacoes/${saved.id}`);
+        toast.success("Vídeo criado. Agora envie o arquivo.");
+        router.push(`/painel/membros/videos/${saved.id}`);
       }
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Não foi possível salvar a gravação.";
+        err instanceof Error ? err.message : "Não foi possível salvar o vídeo.";
       setError(message);
       toast.error(message);
       setSubmitting(false);
@@ -158,7 +158,7 @@ export function RecordingForm({
     <form onSubmit={(formEvent) => void handleSubmit(formEvent)} className="flex flex-col gap-6">
       <Card className="px-6 py-6 sm:px-10 sm:py-8">
         <FormSection
-          title="Sobre a gravação"
+          title="Sobre o vídeo"
           description="Você pode editar título e descrição quando quiser."
         >
           <div className="flex flex-col gap-2">
@@ -201,10 +201,10 @@ export function RecordingForm({
                 disabled={submitting}
               >
                 <SelectTrigger id="recording-event" className="sm:max-w-md">
-                  <SelectValue placeholder="Gravação solta (sem evento)" />
+                  <SelectValue placeholder="Vídeo solto (sem evento)" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NO_EVENT_VALUE}>Gravação solta (sem evento)</SelectItem>
+                  <SelectItem value={NO_EVENT_VALUE}>Vídeo solto (sem evento)</SelectItem>
                   {events.map((event) => (
                     <SelectItem key={event.id} value={event.id}>
                       {event.title}
@@ -213,7 +213,7 @@ export function RecordingForm({
                 </SelectContent>
               </Select>
               <p className="text-muted-foreground text-sm">
-                Se ligada a um evento, aparece um atalho “Assistir gravação” na agenda.
+                Se ligada a um evento, aparece um atalho “Assistir vídeo” na agenda.
               </p>
             </div>
           )}
@@ -221,7 +221,7 @@ export function RecordingForm({
 
         <FormSection
           title="Capa"
-          description="Aparece na aba de gravações e na página pública."
+          description="Aparece na aba de vídeos e na página pública."
         >
           {(coverPreview || recording?.coverPath) && (
             <RecordingCover
@@ -246,7 +246,7 @@ export function RecordingForm({
 
         <FormSection
           title="Venda avulsa"
-          description="Permita que quem ainda não é membro compre só esta gravação por Pix."
+          description="Permita que quem ainda não é membro compre só este vídeo por Pix."
         >
           <RecordingSaleFields
             hasPayoutDetails={hasPayoutDetails}

@@ -63,7 +63,7 @@ export function RecordingBuyPanel({
             className="bg-secondary flex items-center gap-3 rounded-2xl px-5 py-4 text-sm font-medium"
           >
             <CheckCircle2 className="text-foreground size-5 shrink-0" aria-hidden />
-            <span>Pagamento confirmado! Sua gravação já está liberada.</span>
+            <span>Pagamento confirmado! Seu vídeo já está liberado.</span>
           </div>
         )}
 
@@ -71,7 +71,7 @@ export function RecordingBuyPanel({
 
         {publicRecording.description && (
           <section className="flex flex-col gap-3">
-            <h2 className="text-xl font-semibold">Sobre a gravação</h2>
+            <h2 className="text-xl font-semibold">Sobre o vídeo</h2>
             <p className="max-w-[65ch] text-base leading-relaxed whitespace-pre-line break-words sm:text-lg">
               {publicRecording.description}
             </p>
@@ -109,7 +109,7 @@ export function RecordingBuyPanel({
 
         {publicRecording.description && (
           <section className="flex flex-col gap-3">
-            <h2 className="text-xl font-semibold">Sobre a gravação</h2>
+            <h2 className="text-xl font-semibold">Sobre o vídeo</h2>
             <p className="max-w-[65ch] text-base leading-relaxed whitespace-pre-line break-words sm:text-lg">
               {publicRecording.description}
             </p>
@@ -125,10 +125,10 @@ export function RecordingBuyPanel({
                 <Lock className="size-5" aria-hidden />
               </span>
               <div className="flex flex-col gap-1.5">
-                <h2 className="text-xl font-semibold">Esta gravação é só para membros</h2>
+                <h2 className="text-xl font-semibold">Este vídeo é só para membros</h2>
                 <p className="text-muted-foreground text-sm leading-relaxed">
                   Assine a área de membros de {publicRecording.creatorName} para assistir a esta e
-                  a todas as outras gravações.
+                  a todos os outros vídeos.
                 </p>
               </div>
               <Button asChild size="lg" className="w-full">
@@ -151,7 +151,7 @@ export function RecordingBuyPanel({
           ) : (
             <div className="flex flex-col gap-5">
               <div className="flex flex-col gap-1">
-                <p className="text-muted-foreground text-sm">Acesso vitalício à gravação</p>
+                <p className="text-muted-foreground text-sm">Acesso vitalício ao vídeo</p>
                 <p className="text-4xl font-semibold tracking-tight tabular-nums">
                   {formatBRL(publicRecording.priceCents)}
                 </p>
@@ -160,7 +160,7 @@ export function RecordingBuyPanel({
               {authLoading ? (
                 <div className="bg-muted h-12 w-full animate-pulse rounded-full" aria-hidden />
               ) : !user ? (
-                <CheckoutLogin message="Entre na sua conta para comprar esta gravação e assistir quando quiser." />
+                <CheckoutLogin message="Entre na sua conta para comprar este vídeo e assistir quando quiser." />
               ) : (
                 <div className="flex flex-col gap-3">
                   <Button
@@ -203,7 +203,7 @@ export function RecordingBuyPanel({
             href={memberAreaHref}
             className="text-muted-foreground hover:text-foreground flex items-center justify-center gap-1.5 px-2 py-1 text-center text-sm transition-colors"
           >
-            <span>Seja membro e veja todas as gravações</span>
+            <span>Seja membro e veja todos os vídeos</span>
             <ArrowRight className="size-3.5 shrink-0" aria-hidden />
           </Link>
         )}

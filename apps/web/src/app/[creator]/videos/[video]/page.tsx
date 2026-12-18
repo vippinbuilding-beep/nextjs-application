@@ -14,25 +14,25 @@ import { LayoutBackground } from "@vippin/ui/layout-background";
 import { PageShell } from "@vippin/ui/page-shell";
 
 interface PublicRecordingPageProps {
-  params: Promise<{ creator: string; gravacao: string }>;
+  params: Promise<{ creator: string; video: string }>;
 }
 
 export async function generateMetadata({
   params,
 }: PublicRecordingPageProps): Promise<Metadata> {
-  const { creator, gravacao } = await params;
+  const { creator, video } = await params;
   const result = await getRecordingForViewer(
     parseCreatorSlug(creator),
-    decodeURIComponent(gravacao)
+    decodeURIComponent(video)
   );
-  if (!result) return { title: "Gravação não encontrada" };
+  if (!result) return { title: "Vídeo não encontrado" };
 
   const { publicRecording } = result;
   return {
     title: `${publicRecording.title} — ${publicRecording.creatorName}`,
     description:
       publicRecording.description?.slice(0, 160) ??
-      `Assista à gravação de ${publicRecording.creatorName} no Vippin.`,
+      `Assista ao vídeo de ${publicRecording.creatorName} no Vippin.`,
   };
 }
 
@@ -41,10 +41,10 @@ export async function generateMetadata({
  * Viewers with access see the video player, rating and comments immediately.
  */
 export default async function PublicRecordingPage({ params }: PublicRecordingPageProps) {
-  const { creator, gravacao } = await params;
+  const { creator, video } = await params;
   const result = await getRecordingForViewer(
     parseCreatorSlug(creator),
-    decodeURIComponent(gravacao)
+    decodeURIComponent(video)
   );
   if (!result) notFound();
 

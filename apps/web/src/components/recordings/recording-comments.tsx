@@ -115,7 +115,7 @@ export function RecordingComments({ recordingId, isOwner }: RecordingCommentsPro
             if (formError) setFormError(null);
           }}
           maxLength={RECORDING_LIMITS.commentMaxLength}
-          placeholder="Deixe sua dúvida ou comentário sobre a gravação"
+          placeholder="Deixe sua dúvida ou comentário sobre o vídeo"
           aria-label="Escreva um comentário"
           className="min-h-24"
           disabled={submitting}

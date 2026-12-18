@@ -30,7 +30,7 @@ export function RecordingSaleFields({
   disabled = false,
 }: RecordingSaleFieldsProps) {
   if (!hasPayoutDetails) {
-    return <PayoutDetailsNotice action="vender gravações avulsas" />;
+    return <PayoutDetailsNotice action="vender vídeos avulsos" />;
   }
 
   const parsedCents = parseReaisToCents(priceText);

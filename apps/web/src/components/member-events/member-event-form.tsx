@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { MemberEventCover } from "@/components/member-events/member-event-cover";
 import { ImageUploadField } from "@/components/ui/file-upload-field";
 import { formatDuration } from "@/lib/member-events/format";
+import { COVER_FAILED_MESSAGE, saveMemberEvent } from "@/lib/member-events/save";
 import { toast } from "@/lib/toast";
 import {
   MEMBER_EVENT_COVER_ACCEPT,
@@ -43,6 +44,10 @@ interface MemberEventFormProps {
   event: MemberEvent | null;
   /** Link já cadastrado (só no editar). */
   meetUrl: string | null;
+  /** Optional initial date/time when creating a new event (e.g. from clicking a calendar day). */
+  defaultStartsAt?: Date;
+  /** Optional callback after saving; when provided, skips panel redirect and default toast. */
+  onSaved?: (event: MemberEvent) => void;
 }
 
 function validateCoverFile(file: File): string | null {
@@ -62,9 +67,20 @@ function defaultStart(): { date: string; time: string } {
   return { date, time: "19:00" };
 }
 
-export function MemberEventForm({ areaId, plans, event, meetUrl }: MemberEventFormProps) {
+export function MemberEventForm({
+  areaId,
+  plans,
+  event,
+  meetUrl,
+  defaultStartsAt,
+  onSaved,
+}: MemberEventFormProps) {
   const router = useRouter();
-  const initialStart = event ? toBrasiliaInput(event.startsAt) : defaultStart();
+  const initialStart = event
+    ? toBrasiliaInput(event.startsAt)
+    : defaultStartsAt
+      ? toBrasiliaInput(defaultStartsAt)
+      : defaultStart();
 
   const [title, setTitle] = useState(event?.title ?? "");
   const [description, setDescription] = useState(event?.description ?? "");
@@ -131,11 +147,18 @@ export function MemberEventForm({ areaId, plans, event, meetUrl }: MemberEventFo
       meetUrl: normalizedMeet || null,
     };
     try {
-      const saved = event
-        ? await memberEventRepository.update(event.id, data)
-        : await memberEventRepository.create(areaId, data);
-      if (coverFile) await memberEventRepository.uploadCover(saved.id, coverFile);
-      toast.success(event ? "Evento salvo." : "Evento agendado.");
+      const { saved, coverFailed } = await saveMemberEvent(memberEventRepository, {
+        areaId,
+        event,
+        data,
+        coverFile,
+      });
+      if (coverFailed) toast.error(COVER_FAILED_MESSAGE);
+      if (onSaved) {
+        onSaved(saved);
+        return;
+      }
+      if (!coverFailed) toast.success(event ? "Evento salvo." : "Evento agendado.");
       router.push("/painel/membros/eventos");
     } catch (err) {
       const message = err instanceof Error ? err.message : "Não foi possível salvar o evento.";

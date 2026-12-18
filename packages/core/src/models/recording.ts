@@ -18,7 +18,7 @@ export interface Recording {
   creatorId: string;
   /** Evento de origem. Indefinido = gravação solta. */
   eventId?: string;
-  /** Único na área; vira `/@{criador}/gravacoes/{slug}`. */
+  /** Único na área; vira `/@{criador}/videos/{slug}`. */
   slug: string;
   title: string;
   description?: string;
@@ -59,6 +59,17 @@ export interface PublicRecording {
   creatorId: string;
   creatorName: string;
   creatorSlug: string;
+}
+
+/** Where the logged-in viewer stopped in a video ("Continuar assistindo"). */
+export interface RecordingProgress {
+  recordingId: string;
+  positionSeconds: number;
+  /** Video length when the progress was saved (the player knows it). */
+  durationSeconds?: number;
+  /** Watched to the end (90%+); stays true even if they rewatch from the start. */
+  completed: boolean;
+  updatedAt: Date;
 }
 
 export interface RecordingComment {

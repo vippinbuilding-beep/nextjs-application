@@ -58,6 +58,41 @@ export interface CommunityPerson {
   isOwner: boolean;
 }
 
+/**
+ * What someone is doing, as a code: the viewer builds the text, so nobody can
+ * write free text under someone else's name.
+ */
+export type PresenceActivity =
+  | { kind: "home" | "agenda" | "people" | "jobs" | "community" }
+  | { kind: "channel"; channel: string }
+  | { kind: "video"; videoId: string };
+
+/** One person online, as confirmed by the database (`list_area_presence`). */
+export interface PresenceEntry {
+  userId: string;
+  activity?: PresenceActivity;
+}
+
+/** Who is online in the area right now, ready to show. */
+export interface CommunityPresenceMember {
+  userId: string;
+  name: string;
+  avatarPath?: string;
+  avatarUrl?: string;
+  isOwner: boolean;
+  /** Short pt-BR text of what they are doing ("vendo Cor que conta história", "em #geral"). */
+  activity?: string;
+}
+
+/** One page of the "Membros" tab. */
+export interface CommunityMembersPage {
+  /** Owner first (only on the first page), then members by join date. */
+  people: CommunityPerson[];
+  /** Active members matching the search (the owner is not counted). */
+  total: number;
+  hasMore: boolean;
+}
+
 export interface CommunityPostPage {
   /** Do mais antigo para o mais novo. */
   posts: CommunityPost[];

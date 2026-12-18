@@ -352,7 +352,7 @@ function PlanDialog({
               }
               className="min-h-28"
               maxLength={MEMBER_PLAN_LIMITS.benefitsMax}
-              placeholder={"Acesso à comunidade\nEncontro ao vivo toda semana\nTodas as gravações"}
+              placeholder={"Acesso à comunidade\nEncontro ao vivo toda semana\nTodos os vídeos"}
               disabled={submitting}
             />
           </div>

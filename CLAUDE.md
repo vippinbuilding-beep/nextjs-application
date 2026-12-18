@@ -194,6 +194,15 @@ principal de cada tela. Siga estas regras em toda tela nova:
     exemplos; esse servidor extra pede login, então não o commite sem
     combinar com o time.
 
+- **Exceção: área de membros** (`app/[creator]/membros/(area)`, redesign de
+  18/12). Ela é sempre escura e usa a paleta própria do bloco `.member-area`
+  do `globals.css`: fundo `#0A0A0B`, colunas `bg-sidebar`, cards `bg-card`,
+  amarelo na ação principal, vermelho `member-live` para ao vivo e não lidas,
+  e seis gradientes (`bg-member-gradient-1..6`, escolhidos por
+  `memberGradientClass` em `lib/member-area/look.ts`) como arte dos vídeos no
+  lugar da aurora. A casca põe `dark member-area` na raiz e no `<html>`. O
+  resto do Espectro 2 (tipografia, cantos, movimento) continua valendo lá.
+
 - Reuse os primitivos genéricos de `@vippin/ui/*` (`Button`, `Card`, `Input`, `Label`,
   `Textarea`, `Select`...). Componentes compostos específicos do app principal (ex.:
   `UserAvatar`, `Toaster`, `SiteLogo`, que dependem de dados/rotas do `apps/web`)

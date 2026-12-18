@@ -271,7 +271,7 @@ export function createMemberAreaMetadata({
   const title = fitTitle(`${areaName}: área de membros de ${handle}`);
   const text = truncateDescription(
     description?.trim() ||
-      `Participe da área de membros de ${handle} no Vippin: comunidade, eventos ao vivo e gravações.`
+      `Participe da área de membros de ${handle} no Vippin: comunidade, eventos ao vivo e vídeos.`
   );
   const path = `/@${slug}/membros`;
   const ogImage = coverPath

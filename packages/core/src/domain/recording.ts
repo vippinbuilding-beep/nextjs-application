@@ -24,7 +24,7 @@ export const RECORDING_COVER_ACCEPT = "image/png,image/jpeg,image/webp";
 
 export function validateRecordingTitle(title: string): string | null {
   const trimmed = title.trim();
-  if (!trimmed) return "Dê um título para a gravação.";
+  if (!trimmed) return "Dê um título para o vídeo.";
   if (trimmed.length > RECORDING_LIMITS.titleMaxLength) {
     return `O título pode ter até ${RECORDING_LIMITS.titleMaxLength} caracteres.`;
   }
@@ -44,7 +44,7 @@ export function validateRecordingPrice(
 ): string | null {
   if (!forSale) return null;
   if (priceCents == null || !Number.isInteger(priceCents)) {
-    return "Informe o preço da gravação.";
+    return "Informe o preço do vídeo.";
   }
   if (priceCents < RECORDING_LIMITS.minPriceCents) {
     return "O preço mínimo é R$ 5,00.";
@@ -132,18 +132,18 @@ export function canBuyRecording(
 
 /** Mensagem de cada recusa, para a rota de checkout e a UI. */
 export const BUY_RECORDING_REFUSAL_MESSAGES: Record<BuyRecordingRefusal, string> = {
-  owner: "Você é o criador desta gravação.",
-  member: "Você é membro: esta gravação já está liberada para você.",
-  already_bought: "Você já comprou esta gravação.",
-  not_available: "Esta gravação não está disponível.",
-  not_for_sale: "Esta gravação é só para membros.",
+  owner: "Você é o criador deste vídeo.",
+  member: "Você é membro: este vídeo já está liberado para você.",
+  already_bought: "Você já comprou este vídeo.",
+  not_available: "Este vídeo não está disponível.",
+  not_for_sale: "Este vídeo é só para membros.",
 };
 
 /**
  * Descrição da cobrança Pix de uma gravação. Só ASCII: a AbacatePay recusa
  * travessão (U+2014) e outros caracteres tipográficos na `description`.
  */
-export const RECORDING_CHARGE_DESCRIPTION = "Gravacao - Vippin";
+export const RECORDING_CHARGE_DESCRIPTION = "Video - Vippin";
 
 /** A capa sai por signed URL curta: o `<img>` a lê uma vez. */
 export const RECORDING_COVER_URL_TTL_SECONDS = 120;

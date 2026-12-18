@@ -232,7 +232,7 @@ export async function notifyCreatorWithdrawSent(input: {
   }
 
   if (input.recordingCount) {
-    parts.push(input.recordingCount === 1 ? "1 gravação" : `${input.recordingCount} gravações`);
+    parts.push(input.recordingCount === 1 ? "1 vídeo" : `${input.recordingCount} vídeos`);
   }
   if ((input.membershipCount ?? 0) > 0) {
     parts.push(

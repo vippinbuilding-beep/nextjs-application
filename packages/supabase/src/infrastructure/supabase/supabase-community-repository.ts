@@ -1,14 +1,18 @@
 import { supabase } from "../../client/client";
 import { COMMUNITY_BUCKET } from "../../constants/buckets";
 import { COMMUNITY_LIMITS } from "@vippin/core/domain/community";
+import { readPresenceRows } from "@vippin/core/domain/community-presence";
 import type {
   CommunityAttachment,
   CommunityChannel,
+  CommunityMembersPage,
   CommunityPerson,
   CommunityPost,
   CommunityPostPage,
   CommunityPostPolicy,
   CommunityReactionSummary,
+  PresenceActivity,
+  PresenceEntry,
 } from "@vippin/core/models/community";
 import type {
   CommunityChannelInput,
@@ -420,6 +424,25 @@ export class SupabaseCommunityRepository implements CommunityRepository {
     return body.people;
   }
 
+  async touchPresence(areaId: string, activity: PresenceActivity | undefined): Promise<void> {
+    const { error } = await supabase.rpc("touch_area_presence", {
+      p_area_id: areaId,
+      p_activity: activity ?? null,
+    });
+    if (error) throw new Error(error.message);
+  }
+
+  async leavePresence(areaId: string): Promise<void> {
+    const { error } = await supabase.rpc("leave_area_presence", { p_area_id: areaId });
+    if (error) throw new Error(error.message);
+  }
+
+  async listPresence(areaId: string): Promise<PresenceEntry[]> {
+    const { data, error } = await supabase.rpc("list_area_presence", { p_area_id: areaId });
+    if (error) throw new Error(error.message);
+    return readPresenceRows((data ?? []) as { user_id: string; activity: unknown }[]);
+  }
+
   async searchPeople(areaId: string, query: string): Promise<CommunityPerson[]> {
     const params = new URLSearchParams({ q: query });
     const response = await fetch(`/api/community/${areaId}/people?${params}`, {
@@ -428,6 +451,16 @@ export class SupabaseCommunityRepository implements CommunityRepository {
     if (!response.ok) throw await readApiError(response, "Não foi possível buscar membros.");
     const body = (await response.json()) as { people: CommunityPerson[] };
     return body.people;
+  }
+
+  async listMembers(areaId: string, offset: number, query: string): Promise<CommunityMembersPage> {
+    const params = new URLSearchParams({ offset: String(offset) });
+    if (query.trim()) params.set("q", query.trim());
+    const response = await fetch(`/api/community/${areaId}/members?${params}`, {
+      cache: "no-store",
+    });
+    if (!response.ok) throw await readApiError(response, "Não foi possível carregar os membros.");
+    return (await response.json()) as CommunityMembersPage;
   }
 
   async getMyMutedUntil(areaId: string, userId: string): Promise<Date | undefined> {

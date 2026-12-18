@@ -50,3 +50,17 @@ export function splitTodayEvent(
     rest: today ? events.filter((event) => event !== today) : events,
   };
 }
+
+/**
+ * Button for a live that is open now: straight into the call when the link
+ * is already here, otherwise to the event page, with a label that says where
+ * it goes ("Ver a live"), never a vague "Entrar".
+ */
+export function liveJoinAction(
+  eventPath: string,
+  meetUrl: string | null
+): { label: string; href: string; external: boolean } {
+  return meetUrl
+    ? { label: "Entrar na chamada", href: meetUrl, external: true }
+    : { label: "Ver a live", href: eventPath, external: false };
+}

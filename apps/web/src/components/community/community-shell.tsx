@@ -1,15 +1,10 @@
 "use client";
 
 import {
-  ArrowLeft,
-  BriefcaseBusiness,
-  CalendarDays,
   ChevronDown,
-  Film,
+  Hash,
   Lock,
-  Megaphone,
   Menu,
-  MessagesSquare,
   Settings,
 } from "lucide-react";
 import Link from "next/link";
@@ -21,23 +16,41 @@ import {
   type CommunityContextValue,
 } from "@/components/community/community-context";
 import { NextEventCard } from "@/components/community/next-event-card";
+import { LiveJoinLink } from "@/components/member-events/live-join-link";
+import { nextEventHighlight } from "@/lib/member-events/highlight";
+import { AreaRail, useAreaLinks } from "@/components/community/shell/area-rail";
+import { OnlineMembersCard } from "@/components/community/shell/online-members-card";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { useAuth } from "@/components/providers/auth-provider";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { useLoginRedirect } from "@/hooks/use-login-redirect";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useNow } from "@/hooks/use-now";
 import { formatUnread } from "@/lib/community/format";
+import { subscribeToAreaPresence } from "@/lib/community/presence";
+import {
+  channelActivity,
+  missingPresenceVideoIds,
+  resolvePresence,
+  type PresenceActivity,
+  type PresenceEntry,
+} from "@vippin/core/domain/community-presence";
 import { subscribeToCommunityPosts } from "@/lib/community/realtime";
-import { nextEventHighlight, type EventHighlight } from "@/lib/member-events/highlight";
-import { communityPath } from "@vippin/core/domain/community";
+import { isMemberFocusRoute } from "@/lib/member-area/look";
+import { communityPath, memberDirectoryPath } from "@vippin/core/domain/community";
 import { memberJobsPath } from "@vippin/core/domain/job-board";
 import { memberAreaPublicPath } from "@vippin/core/domain/member-area";
 import { memberAgendaPath } from "@vippin/core/domain/member-event";
 import { memberRecordingsListPath } from "@/lib/recordings/format";
-import type { CommunityChannel, CommunityPerson } from "@vippin/core/models/community";
+import type {
+  CommunityChannel,
+  CommunityPerson,
+} from "@vippin/core/models/community";
 import type { MemberEvent } from "@vippin/core/models/member-event";
 import {
   communityRepository,
   memberEventRepository,
+  recordingRepository,
 } from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
 import { LayoutBackground } from "@vippin/ui/layout-background";
@@ -78,24 +91,48 @@ export function CommunityShell({
   const channelName = params.channel ? decodeURIComponent(params.channel) : undefined;
   const pathname = usePathname();
   const inAgenda = pathname.startsWith(memberAgendaPath(creatorSlug));
+  const inPeople = pathname.startsWith(memberDirectoryPath(creatorSlug));
   const inRecordings = pathname.startsWith(memberRecordingsListPath(creatorSlug));
   const inJobs = jobsEnabled && pathname.startsWith(memberJobsPath(creatorSlug));
   // Agenda, gravações e vagas não são canal: sem redirecionar para o primeiro canal.
-  const outsideChannels = inAgenda || inRecordings || inJobs;
+  const outsideChannels = inAgenda || inPeople || inRecordings || inJobs;
 
   const [channels, setChannels] = useState<CommunityChannel[] | null>(null);
   const [unread, setUnread] = useState<Record<string, number>>({});
+  const [hasChannelCounts, setHasChannelCounts] = useState(false);
   const [mutedUntil, setMutedUntil] = useState<Date | undefined>(undefined);
   const [people, setPeople] = useState<Map<string, CommunityPerson>>(() => new Map());
   const [loadError, setLoadError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [upcomingEvents, setUpcomingEvents] = useState<MemberEvent[]>([]);
+  const [upcomingEvents, setUpcomingEvents] = useState<MemberEvent[] | null>(null);
+  const [memberCount, setMemberCount] = useState<number | null>(null);
+  const [presenceEntries, setPresenceEntries] = useState<PresenceEntry[]>([]);
+  const [presenceActivity, setPresenceActivity] = useState<PresenceActivity | undefined>(undefined);
+  const desktop = useMediaQuery("(min-width: 64rem)");
+  useEffect(() => {
+    if (desktop) setMenuOpen(false);
+  }, [desktop]);
+
   const now = useNow(30_000);
 
   const userId = user?.id;
+  const focus = isMemberFocusRoute(pathname, creatorSlug);
+  const links = useAreaLinks(focus ? undefined : userId);
+
+  useEffect(() => {
+    const classes = document.documentElement.classList;
+    const added = ["dark", "member-area"].filter((name) => !classes.contains(name));
+    classes.add(...added);
+    return () => classes.remove(...added);
+  }, []);
+
   const isOwner = userId === creatorId;
   const activeChannelRef = useRef<string | null>(null);
   const requestedPeople = useRef(new Set<string>());
+  const presenceHandleRef = useRef<{
+    unsubscribe: () => void;
+    updateActivity: (activity: PresenceActivity | undefined) => void;
+  } | null>(null);
 
   useEffect(() => {
     if (loading) return;
@@ -109,14 +146,15 @@ export function CommunityShell({
       try {
         const [list, counts, muted] = await Promise.all([
           communityRepository.listChannels(areaId),
-          communityRepository.getUnreadCounts(areaId).catch(() => ({})),
+          communityRepository.getUnreadCounts(areaId).catch(() => null),
           userId === creatorId
             ? Promise.resolve(undefined)
             : communityRepository.getMyMutedUntil(areaId, userId).catch(() => undefined),
         ]);
         if (cancelled) return;
         setChannels(list);
-        setUnread(counts);
+        setHasChannelCounts(counts !== null);
+        setUnread(counts ?? {});
         setMutedUntil(muted);
       } catch (err) {
         if (!cancelled) {
@@ -137,6 +175,22 @@ export function CommunityShell({
       .listUpcoming(areaId)
       .then((list) => {
         if (!cancelled) setUpcomingEvents(list);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [areaId, userId]);
+
+  // Total de membros na coluna esquerda: se falhar, o contador só não aparece.
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    setMemberCount(null);
+    communityRepository
+      .listMembers(areaId, 0, "")
+      .then((page) => {
+        if (!cancelled) setMemberCount(page.total);
       })
       .catch(() => {});
     return () => {
@@ -209,6 +263,84 @@ export function CommunityShell({
     router.replace(communityPath(creatorSlug, channels[0]!.name));
   }, [outsideChannels, channels, activeChannel, creatorSlug, router]);
 
+  const hasAreaAccess =
+    channels !== null && (channels.length > 0 || (isOwner && outsideChannels));
+
+  const routeActivity = useMemo<PresenceActivity | undefined>(() => {
+    if (presenceActivity) return presenceActivity;
+    if (inRecordings) return { kind: "home" };
+    if (inAgenda) return { kind: "agenda" };
+    if (inPeople) return { kind: "people" };
+    if (inJobs) return { kind: "jobs" };
+    if (activeChannel) return channelActivity(activeChannel);
+    return undefined;
+  }, [presenceActivity, inRecordings, inAgenda, inPeople, inJobs, activeChannel]);
+
+  const routeActivityRef = useRef<PresenceActivity | undefined>(routeActivity);
+  routeActivityRef.current = routeActivity;
+
+  // "Online agora" (confirmed by the database): stays active even on focus routes (video page), only hidden visually.
+  useEffect(() => {
+    if (!userId || !hasAreaAccess) return;
+    try {
+      const handle = subscribeToAreaPresence(
+        areaId,
+        routeActivityRef.current,
+        setPresenceEntries
+      );
+      presenceHandleRef.current = handle;
+      return () => {
+        presenceHandleRef.current = null;
+        setPresenceEntries([]);
+        try {
+          handle.unsubscribe();
+        } catch {}
+      };
+    } catch {
+      return undefined;
+    }
+  }, [areaId, userId, hasAreaAccess]);
+
+  // Who is online comes from the server: non-participants never get a profile.
+  useEffect(() => {
+    if (presenceEntries.length) ensurePeople(presenceEntries.map((entry) => entry.userId));
+  }, [presenceEntries, ensurePeople]);
+
+  // Titles of published videos only: an unknown or draft id reads "vendo um vídeo".
+  // Loaded once, so made-up ids cannot make every viewer fetch again.
+  const [videoTitles, setVideoTitles] = useState<Map<string, string>>(() => new Map());
+  const videoTitlesRequested = useRef(false);
+  useEffect(() => {
+    if (videoTitlesRequested.current) return;
+    if (missingPresenceVideoIds(presenceEntries, videoTitles).length === 0) return;
+    videoTitlesRequested.current = true;
+    void recordingRepository
+      .listPublishedByArea(areaId)
+      .then((videos) => {
+        setVideoTitles(new Map(videos.map((video) => [video.id, video.title])));
+      })
+      .catch(() => {
+        videoTitlesRequested.current = false;
+      });
+  }, [areaId, presenceEntries, videoTitles]);
+
+  const onlineMembers = useMemo(
+    () =>
+      resolvePresence(
+        presenceEntries,
+        people,
+        new Set((channels ?? []).map((channel) => channel.name)),
+        videoTitles
+      ),
+    [presenceEntries, people, channels, videoTitles]
+  );
+
+  useEffect(() => {
+    try {
+      presenceHandleRef.current?.updateActivity(routeActivity);
+    } catch {}
+  }, [routeActivity]);
+
   const value = useMemo<CommunityContextValue | null>(
     () =>
       userId && channels
@@ -226,6 +358,7 @@ export function CommunityShell({
             ensurePeople,
             rememberPeople,
             setActiveChannelId,
+            setPresenceActivity,
           }
         : null,
     [
@@ -242,12 +375,13 @@ export function CommunityShell({
       ensurePeople,
       rememberPeople,
       setActiveChannelId,
+      setPresenceActivity,
     ],
   );
 
   if (loadError) {
     return (
-      <LayoutBackground element="main" className="flex min-h-svh items-center justify-center p-6">
+      <LayoutBackground element="main" className="dark member-area text-foreground flex min-h-svh items-center justify-center p-6">
         <p className="text-destructive" role="alert">
           {loadError}
         </p>
@@ -255,12 +389,18 @@ export function CommunityShell({
     );
   }
 
-  if (loading || !user || !value) return <ScreenLoading />;
+  if (loading || !user || !value) {
+    return (
+      <div className="dark member-area text-foreground">
+        <ScreenLoading />
+      </div>
+    );
+  }
 
   // Sem canal visível = não participa (o dono ainda abre a agenda, gravações e vagas).
-  if (channels!.length === 0 && !(isOwner && outsideChannels)) {
+  if (value.channels.length === 0 && !(isOwner && outsideChannels)) {
     return (
-      <LayoutBackground element="main" className="flex min-h-svh items-center justify-center p-6">
+      <LayoutBackground element="main" className="dark member-area text-foreground flex min-h-svh items-center justify-center p-6">
         <div className="flex max-w-md flex-col items-start gap-5">
           <span className="bg-secondary text-secondary-foreground flex size-14 items-center justify-center rounded-2xl">
             <Lock className="size-6" aria-hidden />
@@ -283,110 +423,149 @@ export function CommunityShell({
     );
   }
 
-  const backHref = isOwner ? "/painel/membros" : "/my-memberships";
+  if (focus) {
+    return (
+      <CommunityContext.Provider value={value}>
+        <LayoutBackground element="main" className="dark member-area text-foreground">
+          {children}
+        </LayoutBackground>
+      </CommunityContext.Provider>
+    );
+  }
 
-  const channelList = (
-    <ChannelList
-      highlight={nextEventHighlight(upcomingEvents, now)}
-      now={now}
-      channels={channels!}
-      activeId={outsideChannels ? undefined : activeChannel?.id}
-      agendaActive={inAgenda}
-      recordingsActive={inRecordings}
-      jobsActive={inJobs}
-      jobsEnabled={jobsEnabled}
-      unread={unread}
-      creatorSlug={creatorSlug}
-      isOwner={isOwner}
-      onNavigate={() => setMenuOpen(false)}
+  const closeMenu = () => setMenuOpen(false);
+  const name = user.consumerName || user.creatorName || user.displayName || user.name || "";
+  const firstChannel = value.channels[0];
+  const tabs = [
+    { label: "Início", href: memberRecordingsListPath(creatorSlug), active: inRecordings },
+    { label: "Comunidade", href: communityPath(creatorSlug, firstChannel?.name), active: !outsideChannels },
+    { label: "Agenda", href: memberAgendaPath(creatorSlug), active: inAgenda },
+    { label: "Membros", href: memberDirectoryPath(creatorSlug), active: inPeople },
+    ...(jobsEnabled ? [{ label: "Vagas", href: memberJobsPath(creatorSlug), active: inJobs }] : []),
+  ];
+  const rail = (
+    <AreaRail
+      current={{
+        id: areaId,
+        name: areaName,
+        slug: creatorSlug,
+        unread: Object.values(unread).some((count) => count > 0) ||
+          (!hasChannelCounts && links.some((area) => area.id === areaId && area.unread)),
+      }}
+      links={links}
+      onNavigate={closeMenu}
     />
+  );
+  const highlight = upcomingEvents ? nextEventHighlight(upcomingEvents, now) : null;
+  const liveNow = highlight?.live ? highlight.event : null;
+  const events = upcomingEvents && (
+    <NextEventCard
+      events={upcomingEvents}
+      creatorSlug={creatorSlug}
+      creatorName={creatorName}
+      now={now}
+      onNavigate={closeMenu}
+    />
+  );
+  const sidebar = (
+    <>
+      <div className="border-border flex items-center gap-1 border-b px-5 py-4">
+        <div className="min-w-0 flex-1">
+          <AreaMenu areaName={areaName} creatorSlug={creatorSlug} isOwner={isOwner} className="max-w-full" />
+          <p className="text-muted-foreground truncate text-sm">{creatorName}</p>
+          {memberCount !== null && (
+            <Link
+              href={memberDirectoryPath(creatorSlug)}
+              onClick={closeMenu}
+              className="text-muted-foreground hover:text-foreground mt-0.5 inline-block rounded text-xs tabular-nums outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30"
+            >
+              {memberCount === 1 ? "1 membro" : `${memberCount} membros`}
+            </Link>
+          )}
+        </div>
+        {isOwner && (
+          <Button asChild variant="ghost" size="icon" className="size-10" aria-label="Gerenciar canais">
+            <Link href="/painel/membros#canais" onClick={closeMenu}>
+              <Settings className="size-5" />
+            </Link>
+          </Button>
+        )}
+      </div>
+      {events && <div className="px-4 pt-4 xl:hidden">{events}</div>}
+      <ChannelList
+        channels={value.channels}
+        activeId={outsideChannels ? undefined : activeChannel?.id}
+        unread={unread}
+        creatorSlug={creatorSlug}
+        isOwner={isOwner}
+        onNavigate={closeMenu}
+      />
+    </>
   );
 
   return (
     <CommunityContext.Provider value={value}>
-      <LayoutBackground element="main" className="flex h-svh flex-col overflow-hidden">
-        <header className="bg-background/95 flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 sm:px-4">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-10 lg:hidden"
-            aria-label="Abrir canais"
-            onClick={() => setMenuOpen(true)}
-          >
+      <LayoutBackground element="main" className="dark member-area text-foreground flex h-svh flex-col overflow-hidden lg:flex-row">
+        <div className="hidden lg:flex">{rail}</div>
+        <aside className="bg-sidebar hidden w-60 shrink-0 overflow-y-auto lg:block">
+          {sidebar}
+        </aside>
+        <header className="flex h-14 shrink-0 items-center gap-2 px-3 lg:absolute lg:top-5 lg:right-5 lg:z-10 lg:h-10 lg:px-0 xl:w-[260px]">
+          <Button variant="ghost" size="icon" className="size-10 lg:hidden"
+            aria-label="Abrir menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
             <Menu className="size-5" />
           </Button>
-          <Button
-            asChild
-            variant="ghost"
-            size="icon"
-            className="hidden size-10 lg:inline-flex"
-            aria-label={isOwner ? "Voltar para o painel" : "Voltar para Minhas áreas"}
-          >
-            <Link href={backHref}>
-              <ArrowLeft className="size-5" />
-            </Link>
-          </Button>
-          <div className="flex min-w-0 flex-1 flex-col items-start">
-            <AreaMenu
-              areaName={areaName}
-              creatorSlug={creatorSlug}
-              isOwner={isOwner}
-              className="max-w-full"
-            />
-            <span className="text-muted-foreground truncate text-xs lg:hidden">
-              {inRecordings
-                ? "Gravações"
-                : inAgenda
-                  ? "Agenda"
-                  : inJobs
-                    ? "Vagas"
-                    : activeChannel
-                      ? `#${activeChannel.name}`
-                      : creatorName}
-            </span>
-            <span className="text-muted-foreground hidden truncate text-xs lg:block">
-              {creatorName}
+          <span className="flex-1 truncate font-semibold lg:hidden">{areaName}</span>
+          <div className="hidden min-w-0 flex-1 items-center gap-3 xl:flex">
+            <UserAvatar userId={user.id} name={name} avatarPath={user.avatarPath} avatarUrl={user.avatarUrl} />
+            <span className="truncate text-sm font-semibold">
+              {name.trim() ? `Oi, ${name.trim().split(/\s+/)[0]}` : "Oi!"}
             </span>
           </div>
-          {isOwner && (
-            <Button
-              asChild
-              variant="ghost"
-              size="icon"
-              className="size-10"
-              aria-label="Gerenciar canais"
-            >
-              <Link href="/painel/membros#canais">
-                <Settings className="size-5" />
-              </Link>
-            </Button>
-          )}
-          <NotificationBell />
+          <NotificationBell className="bg-card size-10" />
         </header>
-
-        <div className="flex min-h-0 flex-1">
-          <aside className="hidden w-64 shrink-0 flex-col overflow-y-auto border-r border-border lg:flex">
-            {channelList}
-          </aside>
-          <div className="flex min-w-0 flex-1 flex-col">{children}</div>
-        </div>
-
-        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-          <SheetContent side="left" className="lg:hidden">
-            <div className="flex flex-col gap-1 border-b border-border px-5 py-4 pr-14">
-              <SheetTitle className="truncate">{areaName}</SheetTitle>
-              <SheetDescription>{creatorName}</SheetDescription>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {liveNow && (
+            // Below lg the events card lives in the drawer: a live must not hide there.
+            <div className="bg-card mx-3 flex shrink-0 items-center gap-3 rounded-2xl p-3 lg:hidden">
+              <span className="bg-member-live size-2 shrink-0 rounded-full" aria-hidden />
+              <p className="min-w-0 flex-1 truncate text-sm font-medium">
+                Ao vivo: {liveNow.title}
+              </p>
+              <LiveJoinLink event={liveNow} creatorSlug={creatorSlug} className="shrink-0" />
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto">{channelList}</div>
-            <div className="flex flex-col gap-0.5 border-t border-border p-3">
-              {areaLinks(creatorSlug, isOwner).map((link) => (
-                <Button key={link.href} asChild variant="ghost" className="w-full justify-start">
-                  <Link href={link.href} onClick={() => setMenuOpen(false)}>
-                    {link.label}
-                  </Link>
-                </Button>
+          )}
+          <nav aria-label="Área de membros" className="shrink-0 overflow-x-auto px-3 py-3 lg:px-16 lg:py-4 xl:px-6">
+            <div className="bg-card mx-auto flex w-max gap-1 rounded-full p-1">
+              {tabs.map(({ label, href, active }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex min-h-10 items-center rounded-full px-4 text-sm font-medium outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30",
+                    active ? "bg-secondary text-secondary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                  )}
+                >
+                  {label}
+                </Link>
               ))}
             </div>
+          </nav>
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
+        </div>
+        <aside className="bg-sidebar hidden w-[300px] shrink-0 pt-20 xl:flex xl:flex-col">
+          <div className="flex flex-col gap-6 overflow-y-auto px-5 pb-5">
+            {events}
+            <OnlineMembersCard members={onlineMembers} />
+          </div>
+        </aside>
+        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+          <SheetContent side="left" className="bg-sidebar lg:hidden [&>[data-slot=sheet-close]]:size-10">
+            <SheetTitle className="sr-only">{areaName}</SheetTitle>
+            <SheetDescription className="sr-only">{creatorName}</SheetDescription>
+            <div className="bg-background shrink-0 pr-14">{rail}</div>
+            <div className="min-h-0 flex-1 overflow-y-auto">{sidebar}</div>
           </SheetContent>
         </Sheet>
       </LayoutBackground>
@@ -396,6 +575,7 @@ export function CommunityShell({
 
 function areaLinks(creatorSlug: string, isOwner: boolean) {
   return [
+    ...(isOwner ? [{ href: "/painel/membros", label: "Voltar para o painel" }] : []),
     { href: memberAreaPublicPath(creatorSlug), label: "Página da área" },
     ...(isOwner ? [] : [{ href: "/my-memberships", label: "Gerenciar assinatura" }]),
     { href: `/@${creatorSlug}`, label: "Perfil do criador" },
@@ -419,7 +599,7 @@ function AreaMenu({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         className={cn(
-          "mouse:hover:bg-muted focus-visible:ring-ring/30 -ml-1 flex items-center gap-1 rounded-lg px-1 text-left font-semibold outline-none transition-colors focus-visible:ring-4",
+          "mouse:hover:bg-muted focus-visible:ring-ring/30 -ml-1 flex min-h-10 items-center gap-1 rounded-lg px-1 text-left font-semibold outline-none transition-colors focus-visible:ring-4",
           className,
         )}
       >
@@ -432,7 +612,7 @@ function AreaMenu({
             key={link.href}
             href={link.href}
             onClick={() => setOpen(false)}
-            className="mouse:hover:bg-muted focus-visible:bg-muted rounded-xl px-3 py-2 text-sm outline-none transition-colors"
+            className="mouse:hover:bg-muted focus-visible:bg-muted flex min-h-10 items-center focus-visible:ring-4 focus-visible:ring-ring/30 rounded-xl px-3 py-2 text-sm outline-none transition-colors"
           >
             {link.label}
           </Link>
@@ -443,14 +623,8 @@ function AreaMenu({
 }
 
 interface ChannelListProps {
-  highlight: EventHighlight;
-  now: Date;
   channels: CommunityChannel[];
   activeId?: string;
-  agendaActive: boolean;
-  recordingsActive: boolean;
-  jobsActive: boolean;
-  jobsEnabled: boolean;
   unread: Record<string, number>;
   creatorSlug: string;
   isOwner: boolean;
@@ -458,77 +632,19 @@ interface ChannelListProps {
 }
 
 function ChannelList({
-  highlight,
-  now,
   channels,
   activeId,
-  agendaActive,
-  recordingsActive,
-  jobsActive,
-  jobsEnabled,
   unread,
   creatorSlug,
   isOwner,
   onNavigate,
 }: ChannelListProps) {
   return (
-    <nav aria-label="Área de membros" className="flex flex-col gap-0.5 p-3">
-      <NextEventCard
-        highlight={highlight}
-        creatorSlug={creatorSlug}
-        now={now}
-        onNavigate={onNavigate}
-      />
-      {highlight && <div className="h-2" aria-hidden />}
-      <Link
-        href={memberAgendaPath(creatorSlug)}
-        onClick={onNavigate}
-        aria-current={agendaActive ? "page" : undefined}
-        className={cn(
-          "flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30",
-          agendaActive
-            ? "bg-secondary text-secondary-foreground font-semibold"
-            : "text-muted-foreground hover:bg-accent hover:text-foreground",
-        )}
-      >
-        <CalendarDays className="size-4 shrink-0" aria-hidden />
-        <span className="min-w-0 flex-1 truncate">Agenda</span>
-      </Link>
-      <Link
-        href={memberRecordingsListPath(creatorSlug)}
-        onClick={onNavigate}
-        aria-current={recordingsActive ? "page" : undefined}
-        className={cn(
-          "flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30",
-          recordingsActive
-            ? "bg-secondary text-secondary-foreground font-semibold"
-            : "text-muted-foreground hover:bg-accent hover:text-foreground",
-        )}
-      >
-        <Film className="size-4 shrink-0" aria-hidden />
-        <span className="min-w-0 flex-1 truncate">Gravações</span>
-      </Link>
-      {jobsEnabled && (
-        <Link
-          href={memberJobsPath(creatorSlug)}
-          onClick={onNavigate}
-          aria-current={jobsActive ? "page" : undefined}
-          className={cn(
-            "flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30",
-            jobsActive
-              ? "bg-secondary text-secondary-foreground font-semibold"
-              : "text-muted-foreground hover:bg-accent hover:text-foreground"
-          )}
-        >
-          <BriefcaseBusiness className="size-4 shrink-0" aria-hidden />
-          <span className="min-w-0 flex-1 truncate">Vagas</span>
-        </Link>
-      )}
-      <p className="text-muted-foreground px-3 pt-4 pb-2 text-sm font-medium">Canais</p>
+    <nav aria-label="Canais" className="flex flex-col gap-1 p-3">
+      <p className="text-muted-foreground px-3 pt-3 pb-2 text-sm font-medium">Comunidade</p>
       {channels.map((channel) => {
         const active = channel.id === activeId;
         const count = active ? 0 : (unread[channel.id] ?? 0);
-        const Icon = channel.postPolicy === "creator_only" ? Megaphone : MessagesSquare;
         return (
           <Link
             key={channel.id}
@@ -538,19 +654,19 @@ function ChannelList({
             className={cn(
               "flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30",
               active
-                ? "bg-secondary text-secondary-foreground font-semibold"
+                ? "bg-accent text-foreground font-semibold"
                 : count > 0
                   ? "text-foreground font-semibold hover:bg-accent"
                   : "text-muted-foreground hover:bg-accent hover:text-foreground",
             )}
           >
-            <Icon className="size-4 shrink-0" aria-hidden />
+            <Hash className="size-4 shrink-0" aria-hidden />
             <span className="min-w-0 flex-1 truncate">{channel.name}</span>
             {isOwner && channel.planIds && (
               <Lock className="size-3.5 shrink-0 opacity-70" aria-label="Só alguns planos" />
             )}
             {count > 0 && (
-              <span className="bg-primary text-primary-foreground rounded-full px-2 py-0.5 text-xs font-semibold">
+              <span className="bg-member-live text-background rounded-full px-2 py-0.5 text-xs font-semibold">
                 {formatUnread(count)}
                 <span className="sr-only"> não lidas</span>
               </span>

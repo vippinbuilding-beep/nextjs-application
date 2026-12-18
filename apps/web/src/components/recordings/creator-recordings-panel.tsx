@@ -103,10 +103,10 @@ export function CreatorRecordingsPanel({ mode }: CreatorRecordingsPanelProps) {
   if (!area) {
     return (
       <div className="flex flex-col gap-10">
-        <CreatorModuleHeader title="Gravações" />
+        <CreatorModuleHeader title="Vídeos" />
         <div className="flex max-w-xl flex-col items-start gap-4">
           <p className="text-muted-foreground text-lg">
-            As gravações ficam dentro da área de membros. Crie a sua primeiro.
+            Os vídeos ficam dentro da área de membros. Crie a sua primeiro.
           </p>
           <Button asChild>
             <Link href="/painel/membros">Criar área de membros</Link>
@@ -135,9 +135,9 @@ export function CreatorRecordingsPanel({ mode }: CreatorRecordingsPanelProps) {
 function BackToRecordings() {
   return (
     <Button asChild variant="ghost" className="-ml-3 w-fit">
-      <Link href="/painel/membros/gravacoes">
+      <Link href="/painel/membros/videos">
         <ArrowLeft className="size-4" />
-        Gravações
+        Vídeos
       </Link>
     </Button>
   );
@@ -189,7 +189,7 @@ function RecordingEditor({
     return (
       <div className="flex flex-col gap-6">
         <BackToRecordings />
-        <CreatorModuleHeader title="Gravação não encontrada" />
+        <CreatorModuleHeader title="Vídeo não encontrado" />
       </div>
     );
   }
@@ -223,8 +223,8 @@ function RecordingEditor({
       });
       toast.success(
         data.published
-          ? "Gravação publicada. Seus membros foram avisados."
-          : "Gravação voltou para rascunho."
+          ? "Vídeo publicado. Seus membros foram avisados."
+          : "Vídeo voltou para rascunho."
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Não foi possível alterar a publicação.");
@@ -238,7 +238,7 @@ function RecordingEditor({
       <div className="flex flex-col gap-4">
         <BackToRecordings />
         <CreatorModuleHeader
-          title={recording ? recording.title : "Nova gravação"}
+          title={recording ? recording.title : "Novo vídeo"}
           description={
             recording
               ? recording.published
@@ -323,7 +323,7 @@ function RecordingsList({
       setRecordings(await recordingRepository.listByArea(area.id));
     } catch (err) {
       setLoadError(
-        err instanceof Error ? err.message : "Não foi possível carregar as gravações."
+        err instanceof Error ? err.message : "Não foi possível carregar os vídeos."
       );
     }
   }, [area.id]);
@@ -342,7 +342,7 @@ function RecordingsList({
           </Link>
         </Button>
         <CreatorModuleHeader
-          title="Gravações"
+          title="Vídeos"
           description="Aulas e encontros gravados para os seus membros, com opção de venda avulsa por Pix."
         >
           <div className="flex flex-wrap gap-2">
@@ -355,9 +355,9 @@ function RecordingsList({
               </Button>
             )}
             <Button asChild>
-              <Link href="/painel/membros/gravacoes/novo">
+              <Link href="/painel/membros/videos/novo">
                 <Plus className="size-4" />
-                Nova gravação
+                Novo vídeo
               </Link>
             </Button>
           </div>
@@ -371,10 +371,10 @@ function RecordingsList({
       ) : recordings === null ? (
         <Loading className="text-muted-foreground size-6" />
       ) : (
-        <Section title="Suas gravações">
+        <Section title="Seus vídeos">
           {recordings.length === 0 ? (
             <p className="text-muted-foreground text-lg">
-              Nenhuma gravação enviada ainda. Suba a primeira para os seus membros.
+              Nenhum vídeo enviado ainda. Suba o primeiro para os seus membros.
             </p>
           ) : (
             <ul className="flex flex-col divide-y divide-border">
@@ -403,7 +403,7 @@ function RecordingsList({
                     </div>
                     <Button asChild variant="ghost" size="icon" className="size-10 shrink-0">
                       <Link
-                        href={`/painel/membros/gravacoes/${recording.id}`}
+                        href={`/painel/membros/videos/${recording.id}`}
                         aria-label={`Editar ${recording.title}`}
                       >
                         <Pencil className="size-4" />

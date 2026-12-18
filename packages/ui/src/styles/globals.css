@@ -129,10 +129,67 @@
   --glow-3: rgb(251 146 60 / 0.12);
 }
 
+/*
+ * Área de membros (redesign 18/12): exceção ao Espectro 2. Sempre escura,
+ * com o amarelo na ação principal e seis gradientes como arte dos vídeos.
+ * Vale só dentro de `.member-area` (a casca põe `dark member-area` na raiz e
+ * no <html> enquanto a área está aberta, para os portais do Radix).
+ */
+.member-area {
+  color-scheme: dark;
+  --background: #0a0a0b;
+  --foreground: #f4f4f5;
+  --card: #1a1a1d;
+  --card-foreground: #f4f4f5;
+  --popover: #1a1a1d;
+  --popover-foreground: #f4f4f5;
+  --primary: #ffe502;
+  --primary-foreground: #0a0a0b;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #0a0a0b;
+  --muted: #1a1a1d;
+  --muted-foreground: #a1a1aa;
+  --accent: #222226;
+  --accent-foreground: #f4f4f5;
+  --border: #26262b;
+  --sidebar: #121214;
+  --sidebar-foreground: #f4f4f5;
+  --sidebar-accent: #1a1a1d;
+  --sidebar-accent-foreground: #f4f4f5;
+  --sidebar-border: #26262b;
+  --member-live: #ff453a;
+  --member-gradient-1: linear-gradient(135deg, #ff742d, #ff3ea5 55%, #c456d9);
+  --member-gradient-2: linear-gradient(135deg, #3b91fa, #24c6cb);
+  --member-gradient-3: linear-gradient(135deg, #abf053, #42d9a5);
+  --member-gradient-4: linear-gradient(135deg, #fe5492, #ff7626);
+  --member-gradient-5: linear-gradient(135deg, #9a54e2, #f750ab);
+  --member-gradient-6: linear-gradient(135deg, #2fd4b4, #98ec62);
+}
+
+@utility bg-member-gradient-1 {
+  background-image: var(--member-gradient-1);
+}
+@utility bg-member-gradient-2 {
+  background-image: var(--member-gradient-2);
+}
+@utility bg-member-gradient-3 {
+  background-image: var(--member-gradient-3);
+}
+@utility bg-member-gradient-4 {
+  background-image: var(--member-gradient-4);
+}
+@utility bg-member-gradient-5 {
+  background-image: var(--member-gradient-5);
+}
+@utility bg-member-gradient-6 {
+  background-image: var(--member-gradient-6);
+}
+
 @theme inline {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
   --color-background: var(--background);
+  --color-member-live: var(--member-live);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
