@@ -60,10 +60,14 @@ export function toCents(value: unknown): number | null {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : null;
 }
 
-/** Data sem hora (`2026-12-16`, `12/16/2026`) vira meio-dia UTC, para não trocar de dia no fuso. */
+/**
+ * Data sem hora (`2026-12-16`, `12/16/2026`, ou com a hora zerada em UTC como
+ * o LinkedIn manda: `2026-12-16T00:00:00.000Z`) vira meio-dia UTC, para não
+ * trocar de dia no fuso.
+ */
 export function dateOnlyToIso(value: string | null | undefined): string | null {
   if (!value) return null;
-  let match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  let match = /^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00(?:\.0+)?Z)?$/.exec(value.trim());
   if (match) return `${match[1]}-${match[2]}-${match[3]}T12:00:00.000Z`;
   match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());
   if (match) return `${match[3]}-${match[1]}-${match[2]}T12:00:00.000Z`;
