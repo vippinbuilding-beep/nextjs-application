@@ -2,7 +2,7 @@
 
 import { ArrowLeft, Pencil, Star } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useCommunity } from "@/components/community/community-context";
 import { MemberVideoPlaylist } from "@/components/recordings/member-video-playlist";
@@ -12,10 +12,18 @@ import { RecordingRating } from "@/components/recordings/recording-rating";
 import { RecordingVideoPlayer } from "@/components/recordings/recording-video-player";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import {
+  safeResumePosition,
+  useRecordingProgress,
+} from "@/hooks/use-recording-progress";
+import {
   formatRatingAverage,
   formatRecordingDuration,
   memberRecordingsListPath,
 } from "@/lib/recordings/format";
+import {
+  PROGRESS_MIN_SECONDS,
+  PROGRESS_SAVE_INTERVAL_MS,
+} from "@vippin/core/domain/recording-progress";
 import { recordingRepository } from "@vippin/supabase/factories/repository-factory";
 import type { Recording, RecordingAccess } from "@vippin/core/models/recording";
 import { Button } from "@vippin/ui/button";
@@ -39,9 +47,17 @@ export function MemberRecordingView({
   creatorSlug,
   engagementSlot,
 }: MemberRecordingViewProps) {
-  const { areaName, creatorId, creatorName, people, ensurePeople } = useCommunity();
+  const { areaName, creatorId, creatorName, people, ensurePeople, setPresenceActivity } =
+    useCommunity();
+  const { progressById, upsertLocalProgress } = useRecordingProgress(recording.areaId);
   const [playlist, setPlaylist] = useState<Recording[] | null>(null);
   const [playlistError, setPlaylistError] = useState<string | null>(null);
+  const latestPlaybackRef = useRef<{ position: number; duration: number }>({
+    position: 0,
+    duration: 0,
+  });
+  const lastSavedAtRef = useRef(0);
+  const lastSavedPositionRef = useRef(-1);
 
   const isOwner = access === "owner";
   const duration = formatRecordingDuration(recording.durationSeconds);
@@ -49,6 +65,76 @@ export function MemberRecordingView({
     ? getRecordingCoverUrl(recording.id, recording.coverPath)
     : null;
   const listHref = memberRecordingsListPath(creatorSlug);
+  const initialResumeSeconds = useMemo(
+    () => safeResumePosition(progressById.get(recording.id), recording.durationSeconds),
+    [progressById, recording.id, recording.durationSeconds]
+  );
+
+  useEffect(() => {
+    latestPlaybackRef.current = { position: 0, duration: 0 };
+    lastSavedAtRef.current = 0;
+    lastSavedPositionRef.current = -1;
+  }, [recording.id]);
+
+  const persistProgress = useCallback(
+    (positionSeconds: number, durationSeconds: number, force = false) => {
+      if (!Number.isFinite(positionSeconds) || !Number.isFinite(durationSeconds)) return;
+      if (durationSeconds <= 0 || positionSeconds < PROGRESS_MIN_SECONDS) return;
+      const roundedPosition = Math.floor(positionSeconds);
+      if (!force && roundedPosition === lastSavedPositionRef.current) return;
+
+      lastSavedAtRef.current = Date.now();
+      lastSavedPositionRef.current = roundedPosition;
+      upsertLocalProgress(recording.id, positionSeconds, durationSeconds);
+      void recordingRepository
+        .saveProgress(recording.id, positionSeconds, durationSeconds)
+        .catch(() => {});
+    },
+    [recording.id, upsertLocalProgress]
+  );
+
+  const handlePlaybackTimeUpdate = useCallback(
+    (currentTime: number, mediaDuration: number, playing: boolean) => {
+      latestPlaybackRef.current = { position: currentTime, duration: mediaDuration };
+      if (!playing) return;
+      if (Date.now() - lastSavedAtRef.current < PROGRESS_SAVE_INTERVAL_MS) return;
+      persistProgress(currentTime, mediaDuration);
+    },
+    [persistProgress]
+  );
+
+  const handlePlaybackPause = useCallback(
+    (currentTime: number, mediaDuration: number) => {
+      latestPlaybackRef.current = { position: currentTime, duration: mediaDuration };
+      persistProgress(currentTime, mediaDuration);
+    },
+    [persistProgress]
+  );
+
+  const handlePlaybackEnded = useCallback(
+    (mediaDuration: number) => {
+      latestPlaybackRef.current = { position: mediaDuration, duration: mediaDuration };
+      persistProgress(mediaDuration, mediaDuration, true);
+    },
+    [persistProgress]
+  );
+
+  useEffect(() => {
+    const flush = () => {
+      const { position, duration: mediaDuration } = latestPlaybackRef.current;
+      persistProgress(position, mediaDuration);
+    };
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [persistProgress]);
+
+  useEffect(() => {
+    setPresenceActivity(`vendo ${recording.title}`);
+    return () => setPresenceActivity(undefined);
+  }, [recording.title, setPresenceActivity]);
 
   useEffect(() => {
     ensurePeople([creatorId]);
@@ -140,6 +226,10 @@ export function MemberRecordingView({
             <RecordingVideoPlayer
               recordingId={recording.id}
               poster={poster}
+              initialTime={initialResumeSeconds}
+              onPlaybackTimeUpdate={handlePlaybackTimeUpdate}
+              onPlaybackPause={handlePlaybackPause}
+              onPlaybackEnded={handlePlaybackEnded}
               className="rounded-3xl"
             />
 
@@ -237,6 +327,7 @@ export function MemberRecordingView({
           creatorSlug={creatorSlug}
           currentRecordingId={recording.id}
           recordings={playlist}
+          progressById={progressById}
           loadError={playlistError}
         />
       </div>

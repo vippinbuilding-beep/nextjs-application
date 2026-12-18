@@ -17,6 +17,7 @@ import {
 } from "@/components/community/community-context";
 import { NextEventCard } from "@/components/community/next-event-card";
 import { AreaRail, useAreaLinks } from "@/components/community/shell/area-rail";
+import { OnlineMembersCard } from "@/components/community/shell/online-members-card";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { useAuth } from "@/components/providers/auth-provider";
 import { UserAvatar } from "@/components/ui/user-avatar";
@@ -24,6 +25,7 @@ import { useLoginRedirect } from "@/hooks/use-login-redirect";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useNow } from "@/hooks/use-now";
 import { formatUnread } from "@/lib/community/format";
+import { subscribeToAreaPresence } from "@/lib/community/presence";
 import { subscribeToCommunityPosts } from "@/lib/community/realtime";
 import { isMemberFocusRoute } from "@/lib/member-area/look";
 import { communityPath, memberDirectoryPath } from "@vippin/core/domain/community";
@@ -31,7 +33,11 @@ import { memberJobsPath } from "@vippin/core/domain/job-board";
 import { memberAreaPublicPath } from "@vippin/core/domain/member-area";
 import { memberAgendaPath } from "@vippin/core/domain/member-event";
 import { memberRecordingsListPath } from "@/lib/recordings/format";
-import type { CommunityChannel, CommunityPerson } from "@vippin/core/models/community";
+import type {
+  CommunityChannel,
+  CommunityPerson,
+  CommunityPresenceMember,
+} from "@vippin/core/models/community";
 import type { MemberEvent } from "@vippin/core/models/member-event";
 import {
   communityRepository,
@@ -90,6 +96,9 @@ export function CommunityShell({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [upcomingEvents, setUpcomingEvents] = useState<MemberEvent[] | null>(null);
+  const [memberCount, setMemberCount] = useState<number | null>(null);
+  const [onlineMembers, setOnlineMembers] = useState<CommunityPresenceMember[]>([]);
+  const [presenceActivity, setPresenceActivity] = useState<string | undefined>(undefined);
   const desktop = useMediaQuery("(min-width: 64rem)");
   useEffect(() => {
     if (desktop) setMenuOpen(false);
@@ -111,6 +120,10 @@ export function CommunityShell({
   const isOwner = userId === creatorId;
   const activeChannelRef = useRef<string | null>(null);
   const requestedPeople = useRef(new Set<string>());
+  const presenceHandleRef = useRef<{
+    unsubscribe: () => void;
+    updateActivity: (activity: string | undefined) => void;
+  } | null>(null);
 
   useEffect(() => {
     if (loading) return;
@@ -153,6 +166,22 @@ export function CommunityShell({
       .listUpcoming(areaId)
       .then((list) => {
         if (!cancelled) setUpcomingEvents(list);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [areaId, userId]);
+
+  // Total de membros na coluna esquerda: se falhar, o contador só não aparece.
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    setMemberCount(null);
+    communityRepository
+      .listMembers(areaId, 0, "")
+      .then((page) => {
+        if (!cancelled) setMemberCount(page.total);
       })
       .catch(() => {});
     return () => {
@@ -225,6 +254,62 @@ export function CommunityShell({
     router.replace(communityPath(creatorSlug, channels[0]!.name));
   }, [outsideChannels, channels, activeChannel, creatorSlug, router]);
 
+  const userDisplayName = user
+    ? user.consumerName || user.creatorName || user.displayName || user.name || ""
+    : "";
+  const userAvatarPath = user?.avatarPath ?? undefined;
+  const userAvatarUrl = user?.avatarUrl ?? undefined;
+  const hasAreaAccess =
+    channels !== null && (channels.length > 0 || (isOwner && outsideChannels));
+
+  const routeActivity = useMemo(() => {
+    if (presenceActivity) return presenceActivity;
+    if (inRecordings) return "no início";
+    if (inAgenda) return "na agenda";
+    if (inPeople) return "em membros";
+    if (inJobs) return "nas vagas";
+    if (activeChannel) return `em #${activeChannel.name}`;
+    return undefined;
+  }, [presenceActivity, inRecordings, inAgenda, inPeople, inJobs, activeChannel]);
+
+  const routeActivityRef = useRef<string | undefined>(routeActivity);
+  routeActivityRef.current = routeActivity;
+
+  // Realtime Presence: stays active even on focus routes (video page), only hidden visually.
+  useEffect(() => {
+    if (!userId || !hasAreaAccess) return;
+    try {
+      const handle = subscribeToAreaPresence(
+        areaId,
+        {
+          userId,
+          name: userDisplayName || "Membro",
+          avatarPath: userAvatarPath,
+          avatarUrl: userAvatarUrl,
+          isOwner,
+          activity: routeActivityRef.current,
+        },
+        setOnlineMembers
+      );
+      presenceHandleRef.current = handle;
+      return () => {
+        presenceHandleRef.current = null;
+        setOnlineMembers([]);
+        try {
+          handle.unsubscribe();
+        } catch {}
+      };
+    } catch {
+      return undefined;
+    }
+  }, [areaId, userId, userDisplayName, userAvatarPath, userAvatarUrl, isOwner, hasAreaAccess]);
+
+  useEffect(() => {
+    try {
+      presenceHandleRef.current?.updateActivity(routeActivity);
+    } catch {}
+  }, [routeActivity]);
+
   const value = useMemo<CommunityContextValue | null>(
     () =>
       userId && channels
@@ -242,6 +327,7 @@ export function CommunityShell({
             ensurePeople,
             rememberPeople,
             setActiveChannelId,
+            setPresenceActivity,
           }
         : null,
     [
@@ -258,6 +344,7 @@ export function CommunityShell({
       ensurePeople,
       rememberPeople,
       setActiveChannelId,
+      setPresenceActivity,
     ],
   );
 
@@ -353,6 +440,15 @@ export function CommunityShell({
         <div className="min-w-0 flex-1">
           <AreaMenu areaName={areaName} creatorSlug={creatorSlug} isOwner={isOwner} className="max-w-full" />
           <p className="text-muted-foreground truncate text-sm">{creatorName}</p>
+          {memberCount !== null && (
+            <Link
+              href={memberDirectoryPath(creatorSlug)}
+              onClick={closeMenu}
+              className="text-muted-foreground hover:text-foreground mt-0.5 inline-block rounded text-xs tabular-nums outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30"
+            >
+              {memberCount === 1 ? "1 membro" : `${memberCount} membros`}
+            </Link>
+          )}
         </div>
         {isOwner && (
           <Button asChild variant="ghost" size="icon" className="size-10" aria-label="Gerenciar canais">
@@ -416,7 +512,10 @@ export function CommunityShell({
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
         </div>
         <aside className="bg-sidebar hidden w-[300px] shrink-0 pt-20 xl:flex xl:flex-col">
-          <div className="overflow-y-auto px-5 pb-5">{events}</div>
+          <div className="flex flex-col gap-6 overflow-y-auto px-5 pb-5">
+            {events}
+            <OnlineMembersCard members={onlineMembers} />
+          </div>
         </aside>
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
           <SheetContent side="left" className="bg-sidebar lg:hidden [&>[data-slot=sheet-close]]:size-10">

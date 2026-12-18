@@ -24,6 +24,8 @@ export interface CommunityContextValue {
   rememberPeople: (people: CommunityPerson[]) => void;
   /** Canal aberto agora: zera o badge e não soma não lidas dele. */
   setActiveChannelId: (channelId: string | null) => void;
+  /** Overrides the presence activity text while a specific page (e.g. a video) is mounted. */
+  setPresenceActivity: (activity: string | undefined) => void;
 }
 
 export const CommunityContext = createContext<CommunityContextValue | null>(null);

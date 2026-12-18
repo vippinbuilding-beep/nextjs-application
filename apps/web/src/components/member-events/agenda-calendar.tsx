@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
@@ -17,9 +17,18 @@ import {
   toLocalDayKey,
 } from "@/lib/member-events/calendar";
 import { formatEventTime } from "@/lib/member-events/format";
-import { getMemberEventPhase, memberEventPath } from "@vippin/core/domain/member-event";
+import {
+  fromBrasiliaInput,
+  getMemberEventPhase,
+  memberEventPath,
+} from "@vippin/core/domain/member-event";
 import type { MemberEvent } from "@vippin/core/models/member-event";
 import { cn } from "@vippin/ui/lib/utils";
+
+export interface CalendarCursor {
+  year: number;
+  month: number;
+}
 
 interface AgendaCalendarProps {
   events: MemberEvent[];
@@ -28,6 +37,11 @@ interface AgendaCalendarProps {
   isOwner: boolean;
   view: AgendaViewMode;
   onViewChange: (view: AgendaViewMode) => void;
+  cursor: CalendarCursor;
+  onCursorChange: (next: CalendarCursor) => void;
+  loading?: boolean;
+  onCreateEvent?: () => void;
+  onScheduleDay?: (startsAt: Date) => void;
 }
 
 /**
@@ -42,11 +56,12 @@ export function AgendaCalendar({
   isOwner,
   view,
   onViewChange,
+  cursor,
+  onCursorChange,
+  loading = false,
+  onCreateEvent,
+  onScheduleDay,
 }: AgendaCalendarProps) {
-  const [cursor, setCursor] = useState(() => ({
-    year: now.getFullYear(),
-    month: now.getMonth(),
-  }));
   const [clockLabel, setClockLabel] = useState<string | null>(null);
   const [selectedMobileDay, setSelectedMobileDay] = useState<string | null>(null);
 
@@ -63,25 +78,31 @@ export function AgendaCalendar({
 
   function goToPreviousMonth() {
     setSelectedMobileDay(null);
-    setCursor((prev) =>
-      prev.month === 0
-        ? { year: prev.year - 1, month: 11 }
-        : { year: prev.year, month: prev.month - 1 },
+    onCursorChange(
+      cursor.month === 0
+        ? { year: cursor.year - 1, month: 11 }
+        : { year: cursor.year, month: cursor.month - 1 },
     );
   }
 
   function goToNextMonth() {
     setSelectedMobileDay(null);
-    setCursor((prev) =>
-      prev.month === 11
-        ? { year: prev.year + 1, month: 0 }
-        : { year: prev.year, month: prev.month + 1 },
+    onCursorChange(
+      cursor.month === 11
+        ? { year: cursor.year + 1, month: 0 }
+        : { year: cursor.year, month: cursor.month + 1 },
     );
   }
 
   function goToToday() {
     setSelectedMobileDay(null);
-    setCursor({ year: now.getFullYear(), month: now.getMonth() });
+    onCursorChange({ year: now.getFullYear(), month: now.getMonth() });
+  }
+
+  function scheduleForDayKey(dayKey: string) {
+    if (!onScheduleDay || dayKey < todayKey) return;
+    const startsAt = fromBrasiliaInput(dayKey, "19:00");
+    if (startsAt) onScheduleDay(startsAt);
   }
 
   const selectedDayEvents = selectedMobileDay ? (eventsByDay.get(selectedMobileDay) ?? []) : [];
@@ -126,7 +147,12 @@ export function AgendaCalendar({
             <p className="min-h-4 text-xs text-muted-foreground">{clockLabel ?? ""}</p>
           </div>
 
-          <AgendaViewControls view={view} onViewChange={onViewChange} isOwner={isOwner} />
+          <AgendaViewControls
+            view={view}
+            onViewChange={onViewChange}
+            isOwner={isOwner}
+            onCreateEvent={onCreateEvent}
+          />
         </div>
 
         <div className="grid grid-cols-7 border-b border-border">
@@ -140,11 +166,19 @@ export function AgendaCalendar({
           ))}
         </div>
 
-        <div className="grid grid-cols-7">
+        <div
+          aria-busy={loading || undefined}
+          className={cn(
+            "grid grid-cols-7 transition-opacity duration-200",
+            loading && "opacity-60",
+          )}
+        >
           {weeks.map((week, weekIndex) => {
             const isLastWeek = weekIndex === weeks.length - 1;
             return week.map((cell, dayIndex) => {
               const isToday = cell.key === todayKey;
+              const isPastDay = cell.key < todayKey;
+              const canSchedule = isOwner && !isPastDay && Boolean(onScheduleDay);
               const isLastColumn = dayIndex === 6;
               const dayEvents = eventsByDay.get(cell.key) ?? [];
               const isSelectedMobile = selectedMobileDay === cell.key;
@@ -153,56 +187,90 @@ export function AgendaCalendar({
                 <div
                   key={cell.key}
                   className={cn(
-                    "min-h-16 min-w-0 p-1.5 sm:min-h-28 sm:p-2",
+                    "group/day min-h-16 min-w-0 p-1.5 sm:min-h-28 sm:p-2",
                     !isLastWeek && "border-b border-border",
                     !isLastColumn && "border-r border-border",
                     isSelectedMobile && "bg-accent/60 sm:bg-transparent",
                   )}
                 >
                   {/* Desktop: day number and compact event chips. */}
-                  <div className="hidden sm:block">
-                    <DayNumber
-                      day={cell.day}
-                      isToday={isToday}
-                      inCurrentMonth={cell.inCurrentMonth}
-                    />
-                    {dayEvents.length > 0 && (
-                      <ul className="mt-1.5 flex flex-col gap-1">
-                        {dayEvents.map((event) => {
-                          const phase = getMemberEventPhase(event, now);
-                          const timeLabel = formatEventTime(event.startsAt);
-                          return (
-                            <li key={event.id} className="min-w-0">
-                              <Link
-                                href={memberEventPath(creatorSlug, event.slug)}
-                                title={`${timeLabel} ${event.title}`}
-                                className="interactive-press flex min-w-0 items-center gap-1.5 rounded-lg bg-background/70 px-1.5 py-1 text-xs text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/40"
-                              >
-                                {phase === "live" && (
-                                  <span
-                                    className="size-1.5 shrink-0 rounded-full bg-member-live"
-                                    aria-label="Ao vivo"
-                                  />
-                                )}
-                                <span className="shrink-0 font-medium text-muted-foreground tabular-nums">
-                                  {timeLabel}
-                                </span>
-                                <span
-                                  className={cn(
-                                    "min-w-0 truncate font-medium",
-                                    phase === "cancelled" && "text-muted-foreground line-through",
-                                    phase === "ended" && "text-muted-foreground",
-                                  )}
+                  {dayEvents.length === 0 && canSchedule ? (
+                    <button
+                      type="button"
+                      onClick={() => scheduleForDayKey(cell.key)}
+                      aria-label={`Agendar evento no dia ${cell.day}`}
+                      className="hidden size-full cursor-pointer flex-col items-start rounded-xl p-0.5 text-left outline-none transition-colors hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring/40 sm:flex"
+                    >
+                      <span className="flex w-full items-center justify-between gap-1">
+                        <DayNumber
+                          day={cell.day}
+                          isToday={isToday}
+                          inCurrentMonth={cell.inCurrentMonth}
+                        />
+                        <Plus
+                          className="size-3.5 text-muted-foreground opacity-0 transition-opacity group-hover/day:opacity-100"
+                          aria-hidden
+                        />
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="hidden sm:block">
+                      <div className="flex items-center justify-between gap-1">
+                        <DayNumber
+                          day={cell.day}
+                          isToday={isToday}
+                          inCurrentMonth={cell.inCurrentMonth}
+                        />
+                        {canSchedule && dayEvents.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => scheduleForDayKey(cell.key)}
+                            aria-label={`Agendar evento no dia ${cell.day}`}
+                            title="Agendar neste dia"
+                            className="interactive-press inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground opacity-0 outline-none transition-[opacity,background-color,color] hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/40 group-hover/day:opacity-100"
+                          >
+                            <Plus className="size-3.5" aria-hidden />
+                          </button>
+                        )}
+                      </div>
+                      {dayEvents.length > 0 && (
+                        <ul className="mt-1.5 flex flex-col gap-1">
+                          {dayEvents.map((event) => {
+                            const phase = getMemberEventPhase(event, now);
+                            const timeLabel = formatEventTime(event.startsAt);
+                            return (
+                              <li key={event.id} className="min-w-0">
+                                <Link
+                                  href={memberEventPath(creatorSlug, event.slug)}
+                                  title={`${timeLabel} ${event.title}`}
+                                  className="interactive-press flex min-w-0 items-center gap-1.5 rounded-lg bg-background/70 px-1.5 py-1 text-xs text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/40"
                                 >
-                                  {event.title}
-                                </span>
-                              </Link>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                  </div>
+                                  {phase === "live" && (
+                                    <span
+                                      className="size-1.5 shrink-0 rounded-full bg-member-live"
+                                      aria-label="Ao vivo"
+                                    />
+                                  )}
+                                  <span className="shrink-0 font-medium text-muted-foreground tabular-nums">
+                                    {timeLabel}
+                                  </span>
+                                  <span
+                                    className={cn(
+                                      "min-w-0 truncate font-medium",
+                                      phase === "cancelled" && "text-muted-foreground line-through",
+                                      phase === "ended" && "text-muted-foreground",
+                                    )}
+                                  >
+                                    {event.title}
+                                  </span>
+                                </Link>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                  )}
 
                   {/* Mobile: day number and compact dots per event. */}
                   {dayEvents.length > 0 ? (
@@ -238,6 +306,19 @@ export function AgendaCalendar({
                           );
                         })}
                       </span>
+                    </button>
+                  ) : canSchedule ? (
+                    <button
+                      type="button"
+                      onClick={() => scheduleForDayKey(cell.key)}
+                      aria-label={`Agendar evento no dia ${cell.day}`}
+                      className="flex size-full flex-col items-start rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/40 sm:hidden"
+                    >
+                      <DayNumber
+                        day={cell.day}
+                        isToday={isToday}
+                        inCurrentMonth={cell.inCurrentMonth}
+                      />
                     </button>
                   ) : (
                     <div className="sm:hidden">
@@ -289,6 +370,16 @@ export function AgendaCalendar({
               );
             })}
           </ul>
+          {isOwner && selectedMobileDay && selectedMobileDay >= todayKey && onScheduleDay && (
+            <button
+              type="button"
+              onClick={() => scheduleForDayKey(selectedMobileDay)}
+              className="interactive-press mt-2 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-background/60 px-3 text-sm font-medium text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-4 focus-visible:ring-ring/30"
+            >
+              <Plus className="size-4" aria-hidden />
+              Agendar neste dia
+            </button>
+          )}
         </div>
       )}
     </div>
