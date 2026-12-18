@@ -1,23 +1,32 @@
-import { BriefcaseBusiness, Check, ChevronDown } from "lucide-react";
+import { Check } from "lucide-react";
+
+import "./noir.css";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { CheckoutDialogLoader } from "@/components/member-area/checkout/checkout-dialog-loader";
+import { PurchaseCard } from "@/components/member-area/checkout/purchase-card";
 import { MemberAreaCover } from "@/components/member-area/member-area-cover";
-import { ChannelsSection } from "@/components/member-area/presentation/channels-section";
-import { CreatorBlock } from "@/components/member-area/presentation/creator-block";
+import { AreaFacts } from "@/components/member-area/presentation/area-facts";
 import { EventsSection } from "@/components/member-area/presentation/events-section";
+import { MediaGallery } from "@/components/member-area/presentation/media-gallery";
+import { ReviewsSection } from "@/components/member-area/presentation/reviews-section";
 import { SubscribeCta } from "@/components/member-area/presentation/subscribe-cta";
-import { SubscribePlanButtons } from "@/components/member-area/subscribe-plan-buttons";
+import { PublicNavBar } from "@/components/navigation/public-nav-bar";
+import {
+  getMemberAreaDescriptionMock,
+  getMemberAreaGalleryMock,
+  getMemberAreaReviewsMock,
+  previewAnnualCents,
+  previewPixEnabled,
+} from "@/lib/member-area/gallery-mock";
 import { lowestMonthlyCents } from "@/lib/member-area/preview";
 import { resubscribeDescription } from "@/lib/member-area/resubscribe-copy";
-import { PublicNavBar } from "@/components/navigation/public-nav-bar";
-import { getJobsBoardTeaser } from "@/lib/job-board/teaser";
 import { createMemberAreaMetadata } from "@/lib/metadata";
 import {
   getActiveMemberPlans,
   getCreatorMemberArea,
-  getMemberAreaPages,
   getMemberAreaPreview,
   getPublicProfile,
   getRequestSupabase,
@@ -25,21 +34,23 @@ import {
   parseCreatorSlug,
 } from "@/lib/public-page-data";
 import { communityPath } from "@vippin/core/domain/community";
-import { JOBS_BOARD_PAGE, memberJobsPath } from "@vippin/core/domain/job-board";
-import { memberAgendaPath } from "@vippin/core/domain/member-event";
 import { isMembershipActive } from "@vippin/core/domain/member-area";
 import { formatBRL } from "@vippin/core/domain/money";
 import type { MembershipStatus } from "@vippin/core/models/member-area";
 import { Button } from "@vippin/ui/button";
-import { Card } from "@vippin/ui/card";
 import { LayoutBackground } from "@vippin/ui/layout-background";
-import { PageHeader, PageShell, Section } from "@vippin/ui/page-shell";
+import { PageShell } from "@vippin/ui/page-shell";
+import { getMemberAreaMedia } from "@/lib/member-area/media-server";
+import { getMemberAreaReviews } from "@/lib/member-area/reviews-server";
+import { isPixAutomaticEnabled } from "@/lib/member-subscriptions/subscribe-server";
 
 interface MemberAreaPageProps {
   params: Promise<{ creator: string }>;
 }
 
-export async function generateMetadata({ params }: MemberAreaPageProps): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+}: MemberAreaPageProps): Promise<Metadata> {
   const { creator } = await params;
   const profile = await getPublicProfile(parseCreatorSlug(creator));
   if (!profile) return { title: "Criador não encontrado" };
@@ -56,7 +67,9 @@ export async function generateMetadata({ params }: MemberAreaPageProps): Promise
     slug: profile.slug,
   });
   // Rascunho (só o dono vê) não vai para busca.
-  return area.status === "active" ? metadata : { ...metadata, robots: { index: false } };
+  return area.status === "active"
+    ? metadata
+    : { ...metadata, robots: { index: false } };
 }
 
 /** Benefícios em texto livre: uma linha por item. */
@@ -65,6 +78,50 @@ function benefitLines(benefits: string | null): string[] {
     .split("\n")
     .map((line) => line.replace(/^[-•*]\s*/, "").trim())
     .filter(Boolean);
+}
+
+type DescriptionBlock =
+  { kind: "paragraph"; text: string } | { kind: "list"; items: string[] };
+
+/** Quebra a descrição em parágrafos e listas (linhas que começam com "-"). */
+function parseDescriptionBlocks(description: string): DescriptionBlock[] {
+  const blocks: DescriptionBlock[] = [];
+  const paragraphLines: string[] = [];
+  const listItems: string[] = [];
+
+  function flushParagraph() {
+    if (paragraphLines.length > 0) {
+      blocks.push({ kind: "paragraph", text: paragraphLines.join("\n") });
+      paragraphLines.length = 0;
+    }
+  }
+
+  function flushList() {
+    if (listItems.length > 0) {
+      blocks.push({ kind: "list", items: [...listItems] });
+      listItems.length = 0;
+    }
+  }
+
+  for (const rawLine of description.split("\n")) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      flushParagraph();
+      flushList();
+      continue;
+    }
+    if (/^-\s+/.test(trimmed)) {
+      flushParagraph();
+      listItems.push(trimmed.replace(/^-\s+/, "").trim());
+    } else {
+      flushList();
+      paragraphLines.push(trimmed);
+    }
+  }
+
+  flushParagraph();
+  flushList();
+  return blocks;
 }
 
 export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
@@ -81,7 +138,7 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
   if (!area) notFound();
 
   const isOwner = authUser?.id === profile.id;
-  const [plans, preview, membershipResult, pages] = await Promise.all([
+  const [plans, preview, membershipResult] = await Promise.all([
     getActiveMemberPlans(area.id),
     getMemberAreaPreview(area.id),
     authUser && !isOwner
@@ -92,16 +149,16 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
           .eq("user_id", authUser.id)
           .maybeSingle()
       : Promise.resolve({ data: null }),
-    getMemberAreaPages(area.id),
   ]);
-  const jobsTeaser = pages.includes(JOBS_BOARD_PAGE) ? await getJobsBoardTeaser() : null;
 
   const membership = membershipResult.data;
   const isMember =
     membership !== null &&
     isMembershipActive({
       status: membership.status as MembershipStatus,
-      activeUntil: membership.active_until ? new Date(membership.active_until) : undefined,
+      activeUntil: membership.active_until
+        ? new Date(membership.active_until)
+        : undefined,
     });
 
   // Assinante que cancelou: o acesso segue até o fim do período e ele pode
@@ -120,7 +177,9 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
   // Os dias que faltam só passam para o mesmo plano, se ele ainda está à
   // venda, e só se ainda há período pago (a carência de quem estava em
   // atraso não conta).
-  const currentPlanAvailable = !!membership?.plan_id && plans.some((plan) => plan.id === membership.plan_id);
+  const currentPlanAvailable =
+    !!membership?.plan_id &&
+    plans.some((plan) => plan.id === membership.plan_id);
   let hasPaidDaysLeft = false;
   if (canResubscribe && authUser) {
     const { data: lastCancelled } = await supabase
@@ -133,201 +192,239 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
       .limit(1)
       .maybeSingle();
     hasPaidDaysLeft =
-      !!lastCancelled?.current_period_end && new Date(lastCancelled.current_period_end).getTime() > Date.now();
+      !!lastCancelled?.current_period_end &&
+      new Date(lastCancelled.current_period_end).getTime() > Date.now();
   }
 
   const accessUntilLabel = membership?.active_until
-    ? new Date(membership.active_until).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })
+    ? new Date(membership.active_until).toLocaleDateString("pt-BR", {
+        timeZone: "America/Sao_Paulo",
+      })
     : null;
 
   const handle = profile.creator_name ?? profile.slug;
-  const rules = area.rules?.trim() || null;
+  const isDraft = area.status !== "active";
 
-  // Botão de assinar: só para quem pode assinar (não membro, não dono, área
-  // publicada) e com algum plano à venda.
+  // Enquanto as migrations da galeria não estão no banco, a leitura falha:
+  // a página segue sem galeria (e com os dados de exemplo em dev).
+  const realGallery = await getMemberAreaMedia(area.id).catch(
+    (error: unknown) => {
+      console.warn(
+        "[membros] galeria indisponível (migrations aplicadas?):",
+        error,
+      );
+      return [];
+    },
+  );
+  const galleryItems =
+    realGallery.length > 0 ? realGallery : getMemberAreaGalleryMock();
+  // Sem as migrations das avaliações a leitura falha: segue sem elas (e com
+  // as de exemplo em dev).
+  const realReviews = await getMemberAreaReviews(area.id).catch(
+    (error: unknown) => {
+      console.warn(
+        "[membros] avaliações indisponíveis (migrations aplicadas?):",
+        error,
+      );
+      return [];
+    },
+  );
+  const reviews =
+    realReviews.length > 0 ? realReviews : getMemberAreaReviewsMock();
+  const description = getMemberAreaDescriptionMock(area.description);
+  const descriptionBlocks = description
+    ? parseDescriptionBlocks(description)
+    : [];
+
   const lowestCents = lowestMonthlyCents(plans);
   const showSubscribeCta =
-    !isMember && !isOwner && area.status === "active" && lowestCents !== null;
+    !isMember && !isOwner && !isDraft && lowestCents !== null;
+  const canStartCheckout =
+    !isDraft &&
+    !isOwner &&
+    plans.length > 0 &&
+    (showSubscribeCta || (canResubscribe && currentPlanAvailable));
+
+  const resubscribeNotice = canResubscribe
+    ? resubscribeDescription({
+        accessUntilLabel,
+        currentPlanAvailable,
+        hasPaidDaysLeft,
+      })
+    : null;
+
+  const checkoutPlans = plans.map((plan) => ({
+    id: plan.id,
+    name: plan.name,
+    monthlyCents: plan.price_cents,
+    annualCents: previewAnnualCents(
+      plan.price_cents,
+      plan.annual_price_cents ?? null,
+    ),
+    benefits: benefitLines(plan.benefits),
+  }));
+
+  const showMemberShortcuts = isOwner || (isMember && !canResubscribe);
 
   return (
-    <LayoutBackground element="main" className="flex min-h-svh flex-col">
+    <LayoutBackground
+      element="main"
+      className="dark noir flex min-h-svh flex-col"
+    >
       <PublicNavBar backFallback={`/@${profile.slug}`} sticky={false} />
-      <PageShell className="gap-16 sm:gap-20">
-        {area.status !== "active" && (
+      <PageShell width="wide" className="gap-8 sm:gap-10">
+        {isDraft && (
           <p className="bg-secondary text-secondary-foreground w-fit rounded-full px-4 py-2 text-sm font-medium">
             Rascunho: só você vê esta página.{" "}
-            <Link href="/painel/membros" className="underline underline-offset-4">
+            <Link
+              href="/painel/membros"
+              className="underline underline-offset-4"
+            >
               Publicar no painel
             </Link>
           </p>
         )}
 
-        <div className="flex flex-col gap-10">
-          {area.cover_path && (
-            <MemberAreaCover
-              areaId={area.id}
-              coverPath={area.cover_path}
-              alt={area.name}
-              priority
-              sizes="(min-width: 1152px) 1088px, 100vw"
-            />
-          )}
-          <PageHeader
-            title={area.name}
-            actions={
-              isMember || isOwner ? (
-                <div className="flex flex-wrap gap-2">
-                  <Button asChild size="lg">
-                    <Link href={communityPath(profile.slug)}>Entrar na comunidade</Link>
-                  </Button>
-                  <Button asChild size="lg" variant="outline">
-                    <Link href={memberAgendaPath(profile.slug)}>Ver agenda</Link>
-                  </Button>
-                </div>
-              ) : showSubscribeCta ? (
-                <SubscribeCta
-                  label={`Assinar a partir de ${formatBRL(lowestCents)}/mês`}
-                  targetId="planos"
+        <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">
+          {area.name}
+        </h1>
+
+        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-10">
+          <div className="flex min-w-0 flex-col gap-12 sm:gap-16">
+            <div className="flex flex-col gap-6">
+              {galleryItems.length > 0 ? (
+                <MediaGallery items={galleryItems} />
+              ) : area.cover_path ? (
+                <MemberAreaCover
+                  areaId={area.id}
+                  coverPath={area.cover_path}
+                  alt={area.name}
+                  priority
+                  sizes="(min-width: 1280px) 880px, 100vw"
+                  className="rounded-xl"
                 />
-              ) : undefined
-            }
-            description={
-              area.description ? (
-                <p className="whitespace-pre-line break-words">{area.description}</p>
-              ) : undefined
-            }
-          />
-          <CreatorBlock
-            creatorId={profile.id}
-            name={handle}
-            slug={profile.slug}
-            avatarPath={profile.avatar_path}
-            avatarUrl={profile.avatar_url}
-            bio={profile.bio}
-          />
-        </div>
+              ) : null}
 
-        {preview && <ChannelsSection channels={preview.channels} />}
-        {preview && <EventsSection events={preview.events} />}
+              <AreaFacts
+                lowestMonthlyCents={lowestCents}
+                creatorId={profile.id}
+                creatorName={handle}
+                creatorSlug={profile.slug}
+                creatorAvatarPath={profile.avatar_path}
+                creatorAvatarUrl={profile.avatar_url}
+              />
 
-        {jobsTeaser && (
-          <Section
-            title="Vagas de edição de vídeo"
-            description={`${jobsTeaser.openCount.toLocaleString("pt-BR")} vagas abertas hoje, de ${jobsTeaser.sourceCount} ${jobsTeaser.sourceCount === 1 ? "fonte" : "fontes"}, atualizadas todo dia. Só para membros.`}
-          >
-            <div className="flex flex-wrap items-center gap-4">
-              <span className="bg-secondary text-secondary-foreground flex size-12 items-center justify-center rounded-2xl">
-                <BriefcaseBusiness className="size-5" aria-hidden />
-              </span>
-              <p className="text-muted-foreground max-w-[65ch] text-lg">
-                YT Jobs, LinkedIn, Indeed, X, Reddit e mais, revisadas e resumidas em português, com filtros por
-                formato, valor e idioma.
-              </p>
-              {(isMember || isOwner) && (
-                <Button asChild variant="outline">
-                  <Link href={memberJobsPath(profile.slug)}>Ver vagas</Link>
-                </Button>
+              <div className="lg:hidden">
+                {showMemberShortcuts ? (
+                  <div className="flex flex-wrap gap-2.5">
+                    <Button asChild size="lg">
+                      <Link href={communityPath(profile.slug)}>
+                        Entrar na comunidade
+                      </Link>
+                    </Button>
+                  </div>
+                ) : canResubscribe ? (
+                  <div className="flex flex-col gap-3">
+                    {resubscribeNotice && (
+                      <p className="text-muted-foreground text-sm leading-relaxed">
+                        {resubscribeNotice}
+                      </p>
+                    )}
+                    {canStartCheckout && (
+                      <SubscribeCta label="Assinar de novo" />
+                    )}
+                    <div className="flex flex-wrap gap-2.5">
+                      <Button asChild size="lg" variant="outline">
+                        <Link href={communityPath(profile.slug)}>
+                          Entrar na comunidade
+                        </Link>
+                      </Button>
+                    </div>
+                  </div>
+                ) : isDraft ? null : showSubscribeCta ? (
+                  <SubscribeCta
+                    label={`Entrar por ${formatBRL(lowestCents)}/mês`}
+                  />
+                ) : (
+                  <p className="text-muted-foreground text-sm">
+                    Nenhum plano disponível no momento.
+                  </p>
+                )}
+              </div>
+
+              {descriptionBlocks.length > 0 && (
+                <div className="mt-2 flex max-w-[65ch] flex-col gap-4 text-base leading-relaxed sm:text-lg">
+                  {descriptionBlocks.map((block, index) =>
+                    block.kind === "list" ? (
+                      <ul key={index} className="flex flex-col gap-2.5">
+                        {block.items.map((item, itemIndex) => (
+                          <li
+                            key={itemIndex}
+                            className="flex items-start gap-2.5"
+                          >
+                            <Check
+                              className="text-muted-foreground mt-1 size-4 shrink-0"
+                              aria-hidden
+                            />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p
+                        key={index}
+                        className="text-muted-foreground whitespace-pre-line break-words"
+                      >
+                        {block.text}
+                      </p>
+                    ),
+                  )}
+                </div>
               )}
             </div>
-          </Section>
+
+            <ReviewsSection reviews={reviews} />
+
+            {preview && <EventsSection events={preview.events} />}
+          </div>
+
+          <aside className="hidden lg:block" aria-label="Resumo da área">
+            <PurchaseCard
+              areaId={area.id}
+              areaName={area.name}
+              coverPath={area.cover_path}
+              description={description}
+              creatorSlug={profile.slug}
+              lowestMonthlyCents={lowestCents}
+              isDraft={isDraft}
+              isOwner={isOwner}
+              isMember={isMember}
+              canResubscribe={canResubscribe}
+              canStartCheckout={canStartCheckout}
+              resubscribeNotice={resubscribeNotice}
+            />
+          </aside>
+        </div>
+
+        {/* Altura da barra fixa de assinar no celular/tablet: não cobre o fim da página. */}
+        {canStartCheckout && (
+          <div aria-hidden className="-mt-8 h-20 lg:hidden" />
         )}
-
-        <Section
-          id="planos"
-          className="scroll-mt-8"
-          title="Planos"
-          description={
-            canResubscribe
-              ? resubscribeDescription({ accessUntilLabel, currentPlanAvailable, hasPaidDaysLeft })
-              : isMember
-              ? "Você já é membro desta área."
-              : "Assinatura no cartão, renovada automaticamente. Cancele quando quiser: o acesso vai até o fim do período pago."
-          }
-        >
-          {plans.length === 0 ? (
-            <p className="text-muted-foreground">Nenhum plano disponível no momento.</p>
-          ) : (
-            <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {plans.map((plan) => {
-                const lines = benefitLines(plan.benefits);
-                const isCurrent = isMember && !canResubscribe && membership?.plan_id === plan.id;
-                return (
-                  <li key={plan.id}>
-                    <Card className="h-full gap-5 px-6">
-                      <div className="flex flex-col gap-1">
-                        <h3 className="text-lg font-semibold">{plan.name}</h3>
-                        <p className="text-3xl font-semibold tracking-tight">
-                          {formatBRL(plan.price_cents)}
-                          <span className="text-muted-foreground text-base font-normal">
-                            {" "}
-                            por mês
-                          </span>
-                        </p>
-                        {plan.annual_price_cents != null && (
-                          <p className="text-muted-foreground text-sm">
-                            ou {formatBRL(plan.annual_price_cents)} por ano
-                          </p>
-                        )}
-                      </div>
-                      {lines.length > 0 && (
-                        <ul className="flex flex-col gap-2">
-                          {lines.map((line, index) => (
-                            <li key={index} className="flex gap-2">
-                              <Check
-                                className="text-muted-foreground mt-0.5 size-4 shrink-0"
-                                aria-hidden
-                              />
-                              <span>{line}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                      <div className="mt-auto">
-                        {isCurrent ? (
-                          <p className="text-sm font-medium">Seu plano</p>
-                        ) : canResubscribe && membership?.plan_id !== plan.id ? (
-                          // Enquanto o acesso corre, só o mesmo plano (mensal ou
-                          // anual): os dias pagos valem para ele.
-                          <p className="text-muted-foreground text-sm">
-                            Disponível quando seu acesso atual acabar.
-                          </p>
-                        ) : (isMember && !canResubscribe) || isOwner || area.status !== "active" ? null : (
-                          <SubscribePlanButtons
-                            planId={plan.id}
-                            monthlyCents={plan.price_cents}
-                            annualCents={plan.annual_price_cents ?? null}
-                            loggedIn={!!authUser}
-                            returnPath={`/@${profile.slug}/membros`}
-                          />
-                        )}
-                      </div>
-                    </Card>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </Section>
-
-        {rules && (
-          // Recolhidas, sem JS.
-          <details className="group">
-            <summary className="flex w-fit cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
-              <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">Regras da comunidade</h2>
-              <ChevronDown
-                className="text-muted-foreground size-5 transition-transform duration-200 group-open:rotate-180"
-                aria-hidden
-              />
-            </summary>
-            <p className="text-muted-foreground mt-6 max-w-[65ch] whitespace-pre-line break-words text-lg">
-              {rules}
-            </p>
-          </details>
-        )}
-
-        {/* Altura da barra fixa de assinar no celular: não cobre o fim da página. */}
-        {showSubscribeCta && <div aria-hidden className="-mt-16 h-20 sm:hidden" />}
       </PageShell>
+
+      {canStartCheckout && (
+        <CheckoutDialogLoader
+          areaName={area.name}
+          creatorSlug={profile.slug}
+          plans={checkoutPlans}
+          loggedIn={!!authUser}
+          pixEnabled={previewPixEnabled(isPixAutomaticEnabled())}
+          resubscribePlanId={
+            canResubscribe ? (membership?.plan_id ?? null) : null
+          }
+          resubscribeNotice={resubscribeNotice}
+        />
+      )}
     </LayoutBackground>
   );
 }

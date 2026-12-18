@@ -103,3 +103,32 @@ export interface MemberAreaSummary {
   unreadCount: number;
   nextEventStartsAt?: Date;
 }
+
+/** Imagem ou vídeo da galeria da página pública da área (ordem = `sortOrder`). */
+export interface MemberAreaMedia {
+  id: string;
+  kind: "image" | "video";
+  /** URL já pronta para o navegador (signed URL ou arquivo público). */
+  src: string;
+  /** Quadro mostrado antes de o vídeo tocar e na miniatura. */
+  posterSrc?: string;
+  alt: string;
+}
+
+/** Avaliação pública da área, deixada por quem é (ou foi) membro. */
+export interface MemberAreaReview {
+  id: string;
+  /** 1 a 5. */
+  rating: number;
+  text: string;
+  createdAt: Date;
+  /** Quanto tempo a pessoa era membro quando avaliou. */
+  memberForDays: number;
+  stillMember: boolean;
+  author: {
+    id: string;
+    name: string;
+    avatarPath?: string;
+    avatarUrl?: string;
+  };
+}

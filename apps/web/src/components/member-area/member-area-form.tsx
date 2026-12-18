@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { MemberAreaCover } from "@/components/member-area/member-area-cover";
+import { MemberAreaGalleryEditor } from "@/components/member-area/member-area-gallery-editor";
 import { ImageUploadField } from "@/components/ui/file-upload-field";
 import { toast } from "@/lib/toast";
 import {
@@ -88,7 +89,8 @@ export function MemberAreaForm({ creatorId, area, onSaved }: MemberAreaFormProps
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-6">
       <Card className="px-6 py-6 sm:px-10 sm:py-8">
         <FormSection
           title="Capa"
@@ -183,6 +185,9 @@ export function MemberAreaForm({ creatorId, area, onSaved }: MemberAreaFormProps
           {submitting ? "Salvando..." : area ? "Salvar alterações" : "Criar área"}
         </Button>
       </div>
-    </form>
+      </form>
+
+      {area && <MemberAreaGalleryEditor areaId={area.id} />}
+    </div>
   );
 }

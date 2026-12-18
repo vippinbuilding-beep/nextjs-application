@@ -1,3 +1,7 @@
+import type { MemberAreaReviewRepository } from "@vippin/core/repositories/member-area-review-repository";
+import { SupabaseMemberAreaReviewRepository } from "../infrastructure/supabase/supabase-member-area-review-repository";
+import type { MemberAreaMediaRepository } from "@vippin/core/repositories/member-area-media-repository";
+import { SupabaseMemberAreaMediaRepository } from "../infrastructure/supabase/supabase-member-area-media-repository";
 import type { RecordingRepository } from "@vippin/core/repositories/recording-repository";
 import { SupabaseRecordingRepository } from "../infrastructure/supabase/supabase-recording-repository";
 import type { CreatorRepository } from "@vippin/core/repositories/creator-repository";
@@ -58,3 +62,5 @@ export const memberEventRepository: MemberEventRepository =
   new SupabaseMemberEventRepository();
 export const recordingRepository: RecordingRepository = new SupabaseRecordingRepository(supabase);
 export const jobBoardRepository: JobBoardRepository = new SupabaseJobBoardRepository();
+export const memberAreaReviewRepository: MemberAreaReviewRepository = new SupabaseMemberAreaReviewRepository(supabase);
+export const memberAreaMediaRepository: MemberAreaMediaRepository = new SupabaseMemberAreaMediaRepository(supabase);
