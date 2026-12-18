@@ -43,6 +43,8 @@ test("membro inadimplente (em carência) continua assistindo", async (t) => {
     status: "inadimplente", source: "subscription", active_until: new Date(Date.now() + 5 * DAY).toISOString(),
   }).throwOnError();
   assert.equal(await getRecordingAccess(id, f.memberId), "member");
+  assert.ifError((await db.storage.from(RECORDINGS_BUCKET).upload(`${f.creatorId}/${id}/video.mp4`,
+    new Uint8Array([1]), { contentType: "video/mp4" })).error);
   await login(f.memberId);
   assert.equal((await media(request(), context(id))).status, 302);
   assert.equal((await checkout(request(), context(id))).status, 400);

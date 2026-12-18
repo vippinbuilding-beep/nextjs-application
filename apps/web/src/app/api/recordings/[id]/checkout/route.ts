@@ -34,7 +34,8 @@ export async function POST(_: Request, context: RecordingContext) {
         pending.amount_cents === amountCents && Date.parse(pending.charge_expires_at) > Date.now()) {
       return Response.json({
         purchaseId: pending.id, amountCents, brCode: pending.br_code,
-        brCodeBase64: pending.br_code_base64, expiresAt: pending.charge_expires_at,
+        // Mesmo formato da cobrança nova (o banco devolve `+00:00`).
+        brCodeBase64: pending.br_code_base64, expiresAt: new Date(pending.charge_expires_at).toISOString(),
       } satisfies RecordingCheckoutResponse);
     }
     if (await finalizeRecordingPurchase(pending.id) !== "not_paid")
