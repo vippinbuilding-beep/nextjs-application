@@ -198,3 +198,39 @@ test("signals on the channel cause at most one read every 5 s", async (t) => {
   assert.ok(reads >= 1);
   handle.unsubscribe();
 });
+
+// Bug: leaving the area sent `leave` while a `touch` was still on its way; when
+// the delete landed first, the touch recreated the row and the person stayed
+// "online" for 90 s.
+test("leaving waits for the last touch, so it always lands last", async (t) => {
+  const { supabase } = await import("@vippin/supabase/client/client");
+  const { subscribeToAreaPresence } = await import("@/lib/community/presence");
+  t.mock.method(supabase, "channel", () => ({
+    on() { return this; },
+    subscribe() {},
+    track: async () => "ok",
+  }));
+  t.mock.method(supabase, "removeChannel", async () => "ok");
+  const order: string[] = [];
+  const slowTouch = Promise.withResolvers<void>();
+  t.mock.method(supabase, "rpc", async (fn: string) => {
+    if (fn === "touch_area_presence") {
+      await slowTouch.promise;
+      order.push("touch");
+    } else if (fn === "leave_area_presence") {
+      order.push("leave");
+    }
+    return { data: [], error: null };
+  });
+  const handle = subscribeToAreaPresence("race-area", { kind: "home" }, () => {});
+  // The first touch is now on its way (waiting for the database).
+  await new Promise((resolve) => setImmediate(resolve));
+  handle.updateActivity({ kind: "agenda" });
+  handle.unsubscribe();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(order, []);
+  slowTouch.resolve();
+  for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  // The touch in flight lands, the queued one is dropped, and leave comes last.
+  assert.deepEqual(order, ["touch", "leave"]);
+});

@@ -52,16 +52,24 @@ function openPresence(areaId: string, activity: PresenceActivity | undefined) {
     }, wait);
   };
 
+  // Writes go one after another, so an older activity never lands last and
+  // leaving always comes after the final touch (a late touch would bring the
+  // row back and keep the person "online" for 90 s).
+  let writes: Promise<unknown> = Promise.resolve();
+  const enqueue = (write: () => Promise<unknown>) => {
+    writes = writes.then(write).catch(() => {});
+    return writes;
+  };
+
   // Tell the database first, then ping the others so they read the new list.
   const touch = () => {
     if (stopped) return;
-    void communityRepository
-      .touchPresence(areaId, current)
-      .then(() => {
-        if (subscribed && !stopped) void channel.track({ at: Date.now() });
-        refresh();
-      })
-      .catch(() => {});
+    void enqueue(async () => {
+      if (stopped) return;
+      await communityRepository.touchPresence(areaId, current);
+      if (subscribed && !stopped) void channel.track({ at: Date.now() });
+      refresh();
+    });
   };
 
   channel
@@ -86,7 +94,7 @@ function openPresence(areaId: string, activity: PresenceActivity | undefined) {
       stopped = true;
       clearInterval(heartbeat);
       clearTimeout(refreshTimer);
-      void communityRepository.leavePresence(areaId).catch(() => {});
+      void enqueue(() => communityRepository.leavePresence(areaId));
     },
   };
 }
