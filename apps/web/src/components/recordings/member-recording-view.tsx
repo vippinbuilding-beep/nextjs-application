@@ -11,10 +11,8 @@ import { getRecordingCoverUrl } from "@/components/recordings/recording-cover";
 import { RecordingRating } from "@/components/recordings/recording-rating";
 import { RecordingVideoPlayer } from "@/components/recordings/recording-video-player";
 import { UserAvatar } from "@/components/ui/user-avatar";
-import {
-  safeResumePosition,
-  useRecordingProgress,
-} from "@/hooks/use-recording-progress";
+import { useRecordingProgress } from "@/hooks/use-recording-progress";
+import { safeResumePosition } from "@/lib/recordings/progress";
 import {
   formatRatingAverage,
   formatRecordingDuration,

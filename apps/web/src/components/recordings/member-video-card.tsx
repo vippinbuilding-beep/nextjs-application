@@ -4,7 +4,7 @@ import { Star } from "lucide-react";
 import Link from "next/link";
 
 import { MemberVideoArt } from "@/components/recordings/member-video-art";
-import { safeProgressPercent } from "@/hooks/use-recording-progress";
+import { safeProgressPercent } from "@/lib/recordings/progress";
 import {
   formatRatingAverage,
   formatRecordingDuration,

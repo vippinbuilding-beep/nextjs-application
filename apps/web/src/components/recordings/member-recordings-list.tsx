@@ -10,10 +10,8 @@ import {
   isRecentRecording,
   MemberVideoCard,
 } from "@/components/recordings/member-video-card";
-import {
-  selectContinueWatching,
-  useRecordingProgress,
-} from "@/hooks/use-recording-progress";
+import { useRecordingProgress } from "@/hooks/use-recording-progress";
+import { selectContinueWatching } from "@/lib/recordings/progress";
 import {
   formatRecordingDuration,
   memberRecordingPath,
