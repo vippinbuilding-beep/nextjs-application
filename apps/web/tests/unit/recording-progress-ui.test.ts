@@ -75,10 +75,20 @@ test("server progress never overwrites a newer local position", () => {
   assert.deepEqual(merged.map((item) => [item.recordingId, item.positionSeconds]), [["a", 12], ["b", 5]]);
   // Watched to the end stays true even when rewatching from the start.
   assert.equal(merged.find((item) => item.recordingId === "b")!.completed, true);
-  // A newer server entry still wins over an older local one.
-  const fresh = mergeProgressLists(
-    [{ ...server[0]!, positionSeconds: 400, updatedAt: at("2026-12-19T10:00:00Z") }],
-    local
-  );
-  assert.equal(fresh.find((item) => item.recordingId === "a")!.positionSeconds, 400);
+});
+
+// Bug: the merge compared the browser clock with the database clock. With the
+// phone 3 minutes behind, the late server answer still won and brought back
+// the old position.
+test("what this page saved wins even when the device clock is behind", () => {
+  const server: RecordingProgress[] = [
+    { recordingId: "a", positionSeconds: 300, durationSeconds: 600, completed: false, updatedAt: new Date("2026-12-18T10:00:00Z") },
+    { recordingId: "c", positionSeconds: 40, durationSeconds: 600, completed: false, updatedAt: new Date("2026-12-17T10:00:00Z") },
+  ];
+  const local: RecordingProgress[] = [
+    // Saved just now, but the device clock reads 3 minutes earlier.
+    { recordingId: "a", positionSeconds: 12, durationSeconds: 600, completed: false, updatedAt: new Date("2026-12-18T09:57:10Z") },
+  ];
+  const merged = mergeProgressLists(server, local);
+  assert.deepEqual(merged.map((item) => [item.recordingId, item.positionSeconds]), [["a", 12], ["c", 40]]);
 });

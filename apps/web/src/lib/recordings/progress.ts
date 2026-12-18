@@ -64,22 +64,24 @@ export function selectContinueWatching(
 }
 
 /**
- * Server list merged with what this page already saved locally: per video, the
- * most recent entry wins, so a late server answer never brings back an older
- * position. Most recent first.
+ * Server list merged with what this page already saved locally. Local entries
+ * always win (they were saved by this page after the request left), without
+ * comparing timestamps: the browser clock and the database clock can differ
+ * by minutes. "Watched to the end" never goes back to false. Local entries
+ * first (in their order), then the rest of the server list, most recent first.
  */
 export function mergeProgressLists(
   server: RecordingProgress[],
   local: RecordingProgress[]
 ): RecordingProgress[] {
-  const byId = new Map<string, RecordingProgress>();
-  for (const item of [...server, ...local]) {
-    const known = byId.get(item.recordingId);
-    if (!known || item.updatedAt.getTime() >= known.updatedAt.getTime()) {
-      byId.set(item.recordingId, { ...item, completed: item.completed || Boolean(known?.completed) });
-    } else if (item.completed && !known.completed) {
-      byId.set(item.recordingId, { ...known, completed: true });
-    }
-  }
-  return [...byId.values()].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+  const serverById = new Map(server.map((item) => [item.recordingId, item]));
+  const localIds = new Set(local.map((item) => item.recordingId));
+  const merged = local.map((item) => ({
+    ...item,
+    completed: item.completed || Boolean(serverById.get(item.recordingId)?.completed),
+  }));
+  const rest = server
+    .filter((item) => !localIds.has(item.recordingId))
+    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+  return [...merged, ...rest];
 }

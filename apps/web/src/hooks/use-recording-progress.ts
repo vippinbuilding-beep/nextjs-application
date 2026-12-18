@@ -26,9 +26,9 @@ export function useRecordingProgress(areaId: string) {
         // Keep what this page saved while the request was on its way.
         if (!cancelled) setProgressList((current) => mergeProgressLists(list, current));
       })
-      .catch(() => {
-        if (!cancelled) setProgressList([]);
-      });
+      // A failed load keeps what this page already saved (the list was reset
+      // when the area changed).
+      .catch(() => {});
 
     return () => {
       cancelled = true;
