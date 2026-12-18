@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { MemberEventCover } from "@/components/member-events/member-event-cover";
 import { ImageUploadField } from "@/components/ui/file-upload-field";
 import { formatDuration } from "@/lib/member-events/format";
+import { COVER_FAILED_MESSAGE, saveMemberEvent } from "@/lib/member-events/save";
 import { toast } from "@/lib/toast";
 import {
   MEMBER_EVENT_COVER_ACCEPT,
@@ -146,15 +147,18 @@ export function MemberEventForm({
       meetUrl: normalizedMeet || null,
     };
     try {
-      let saved = event
-        ? await memberEventRepository.update(event.id, data)
-        : await memberEventRepository.create(areaId, data);
-      if (coverFile) saved = await memberEventRepository.uploadCover(saved.id, coverFile);
+      const { saved, coverFailed } = await saveMemberEvent(memberEventRepository, {
+        areaId,
+        event,
+        data,
+        coverFile,
+      });
+      if (coverFailed) toast.error(COVER_FAILED_MESSAGE);
       if (onSaved) {
         onSaved(saved);
         return;
       }
-      toast.success(event ? "Evento salvo." : "Evento agendado.");
+      if (!coverFailed) toast.success(event ? "Evento salvo." : "Evento agendado.");
       router.push("/painel/membros/eventos");
     } catch (err) {
       const message = err instanceof Error ? err.message : "Não foi possível salvar o evento.";
