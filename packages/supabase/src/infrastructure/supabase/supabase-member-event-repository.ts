@@ -97,8 +97,17 @@ export class SupabaseMemberEventRepository implements MemberEventRepository {
       .filter((event) => memberEventEndsAt(event).getTime() > now);
   }
 
-  async listInRange(_areaId: string, _from: Date, _to: Date): Promise<MemberEvent[]> {
-    throw new Error("listInRange: not implemented yet (member area backend, Codex).");
+  async listInRange(areaId: string, from: Date, to: Date): Promise<MemberEvent[]> {
+    const { data, error } = await supabase
+      .from(EVENTS)
+      .select(EVENT_COLUMNS)
+      .eq("area_id", areaId)
+      .neq("status", "cancelled")
+      .gte("starts_at", from.toISOString())
+      .lt("starts_at", to.toISOString())
+      .order("starts_at", { ascending: true });
+    if (error) throw new Error("Não foi possível carregar a agenda.");
+    return (data as MemberEventRow[]).map(toMemberEvent);
   }
 
   async listPast(areaId: string, limit = 50): Promise<MemberEvent[]> {

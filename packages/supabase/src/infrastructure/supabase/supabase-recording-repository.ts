@@ -191,16 +191,34 @@ export class SupabaseRecordingRepository implements RecordingRepository {
     return this.getRatingSummary(recordingId);
   }
 
-  async listMyProgress(_areaId: string): Promise<RecordingProgress[]> {
-    throw new Error("listMyProgress: not implemented yet (member area backend, Codex).");
+  async listMyProgress(areaId: string): Promise<RecordingProgress[]> {
+    const { data, error } = await this.client.from("recording_progress")
+      .select("recording_id,position_seconds,duration_seconds,completed,updated_at,recordings!inner(area_id,published)")
+      .eq("user_id", await this.userId())
+      .eq("recordings.area_id", areaId)
+      .eq("recordings.published", true)
+      .order("updated_at", { ascending: false });
+    if (error) throw new Error("Não foi possível carregar o progresso.");
+    return data.map((row) => ({
+      recordingId: row.recording_id,
+      positionSeconds: row.position_seconds,
+      durationSeconds: row.duration_seconds ?? undefined,
+      completed: row.completed,
+      updatedAt: new Date(row.updated_at),
+    }));
   }
 
   async saveProgress(
-    _recordingId: string,
-    _positionSeconds: number,
-    _durationSeconds: number
+    recordingId: string,
+    positionSeconds: number,
+    durationSeconds: number
   ): Promise<void> {
-    throw new Error("saveProgress: not implemented yet (member area backend, Codex).");
+    const { error } = await this.client.rpc("save_recording_progress", {
+      p_recording_id: recordingId,
+      p_position: positionSeconds,
+      p_duration: durationSeconds,
+    });
+    if (error) throw new Error("Não foi possível salvar o progresso.");
   }
 
   async listMyPurchases(): Promise<PurchasedRecording[]> {

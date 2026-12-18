@@ -1,19 +1,84 @@
+import { mergePresence } from "@vippin/core/domain/community-presence";
 import type { CommunityPresenceMember } from "@vippin/core/models/community";
+import { supabase } from "@vippin/supabase/client/client";
 
-/**
- * "Online agora" of a member area: Supabase Realtime Presence on a private
- * channel (`area-presence:{areaId}`) that only the owner and active members can
- * join (Realtime Authorization policy on `realtime.messages`).
- * Contract of the member area backend (18/12); implemented by Codex.
- *
- * Tracks `me` while subscribed and calls `listener` with everyone online
- * (one entry per user, me included). Returns unsubscribe. `updateActivity`
- * changes what `me` is doing without resubscribing.
- */
+type Listener = (online: CommunityPresenceMember[]) => void;
+const closing = new Map<string, Promise<unknown>>();
+const areas = new Map<string, ReturnType<typeof openPresence>>();
+
+function openPresence(areaId: string, me: CommunityPresenceMember) {
+  const listeners = new Set<Listener>();
+  const channel = supabase.channel(`area-presence:${areaId}`, {
+    config: { private: true, presence: { key: me.userId } },
+  });
+  let current = me;
+  let subscribed = false;
+  const online = () => mergePresence(channel.presenceState<CommunityPresenceMember>());
+
+  channel.on("presence", { event: "sync" }, () => {
+    const members = online();
+    listeners.forEach((notify) => notify(members));
+  }).subscribe((status) => {
+    subscribed = status === "SUBSCRIBED";
+    if (subscribed && listeners.size) void channel.track(current);
+  });
+
+  return {
+    channel, listeners, online,
+    updateActivity(activity: string | undefined) {
+      current = { ...current, activity };
+      if (subscribed) void channel.track(current);
+    },
+  };
+}
+
 export function subscribeToAreaPresence(
-  _areaId: string,
-  _me: CommunityPresenceMember,
-  _listener: (online: CommunityPresenceMember[]) => void
+  areaId: string,
+  me: CommunityPresenceMember,
+  listener: Listener
 ): { unsubscribe: () => void; updateActivity: (activity: string | undefined) => void } {
-  return { unsubscribe: () => {}, updateActivity: () => {} };
+  // The SDK reuses a topic until removeChannel finishes.
+  const pending = closing.get(areaId);
+  if (pending) {
+    let active = true;
+    let current = me;
+    let subscription: ReturnType<typeof subscribeToAreaPresence> | undefined;
+    void pending.then(() => {
+      if (active) subscription = subscribeToAreaPresence(areaId, current, listener);
+    });
+    return {
+      unsubscribe() {
+        active = false;
+        subscription?.unsubscribe();
+      },
+      updateActivity(activity) {
+        current = { ...current, activity };
+        subscription?.updateActivity(activity);
+      },
+    };
+  }
+
+  let state = areas.get(areaId);
+  if (!state) {
+    state = openPresence(areaId, me);
+    areas.set(areaId, state);
+  }
+  const shared = state;
+  const notify: Listener = (members) => listener(members);
+  shared.listeners.add(notify);
+  listener(shared.online());
+
+  return {
+    unsubscribe() {
+      if (!shared.listeners.delete(notify) || shared.listeners.size) return;
+      areas.delete(areaId);
+      const removal = supabase.removeChannel(shared.channel).finally(() => {
+        closing.delete(areaId);
+      });
+      closing.set(areaId, removal);
+    },
+    updateActivity(activity) {
+      if (shared.listeners.has(notify)) shared.updateActivity(activity);
+    },
+  };
 }
