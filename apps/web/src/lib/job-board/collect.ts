@@ -4,10 +4,10 @@ import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import type { JobSource } from "@vippin/core/models/job-post";
 
 import { checkJobBoardAlerts } from "./alerts";
-import { startActorRun } from "./apify";
-import { apifyWebhookUrl, enabledJobSources, freeSourceOrder } from "./config";
+import { apifyWebhookUrlFromEnv, enabledJobSources, freeSourceOrder } from "./config";
+import { dispatchQueuedRuns } from "./dispatch";
 import { collectHimalayas, collectYtJobs, type FreeSourceResult } from "./free-sources";
-import { finishRunLog, failStaleRuns, lastOkRunStart, startRunLog } from "./runs";
+import { enqueueRuns, finishRunLog, failStaleRuns, hasPendingApifyRuns, lastOkRunStart, startRunLog } from "./runs";
 import { APIFY_SOURCES, isApifySource } from "./sources/registry";
 import { closeExpiredWindows, closeMissingListing, refreshBoardStatus } from "./store";
 
@@ -41,22 +41,18 @@ export async function runJobsCollect({ deadline, daily = true }: { deadline: num
   await closeExpiredWindows(db, now);
 
   const token = process.env.APIFY_TOKEN;
-  const secret = process.env.APIFY_WEBHOOK_SECRET;
-  const webhookUrl = secret
-    ? apifyWebhookUrl(
-        {
-          NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
-          VERCEL_BRANCH_URL: process.env.VERCEL_BRANCH_URL,
-          VERCEL_AUTOMATION_BYPASS_SECRET: process.env.VERCEL_AUTOMATION_BYPASS_SECRET,
-        },
-        secret,
-      )
-    : null;
-  for (const source of sources.filter(isApifySource)) {
+  const webhookUrl = apifyWebhookUrlFromEnv();
+  const apifySources = sources.filter(isApifySource);
+  for (const source of apifySources) {
     if (!token || !webhookUrl) {
       summary[source] = {
         error: "Apify não configurado (APIFY_TOKEN, APIFY_WEBHOOK_SECRET e NEXT_PUBLIC_SITE_URL ou VERCEL_BRANCH_URL).",
       };
+      continue;
+    }
+    // Coleta repetida (dashboard, link manual) não paga a mesma busca duas vezes.
+    if (await hasPendingApifyRuns(db, source)) {
+      summary[source] = { skipped: "busca anterior ainda na fila ou rodando" };
       continue;
     }
     const lastOk = await lastOkRunStart(db, source);
@@ -65,18 +61,12 @@ export async function runJobsCollect({ deadline, daily = true }: { deadline: num
       since: lastOk ?? new Date(now.getTime() - FIRST_RUN_LOOKBACK_MS),
       now,
     });
-    let started = 0;
-    for (const run of runs) {
-      try {
-        const info = await startActorRun(run, webhookUrl);
-        await startRunLog(db, { source, label: run.label, apifyRunId: info.id, startedAt: now });
-        started++;
-      } catch (err) {
-        const id = await startRunLog(db, { source, label: run.label, startedAt: now });
-        await finishRunLog(db, id, { status: "failed", error: errorMessage(err) });
-      }
-    }
-    summary[source] = { started, total: runs.length };
+    await enqueueRuns(db, runs, now);
+    summary[source] = { queued: runs.length };
+  }
+  // Dispara o que couber (plano grátis: 5; o resto sai a cada webhook).
+  if (token && webhookUrl && apifySources.length > 0) {
+    summary.apify = await dispatchQueuedRuns(db, { webhookUrl, now }).catch((err) => ({ error: errorMessage(err) }));
   }
 
   let checked = 0;
