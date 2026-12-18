@@ -102,7 +102,7 @@ export class SupabaseMemberEventRepository implements MemberEventRepository {
       .from(EVENTS)
       .select(EVENT_COLUMNS)
       .eq("area_id", areaId)
-      .neq("status", "cancelled")
+      // Cancelled events stay, crossed out, as in the list view.
       .gte("starts_at", from.toISOString())
       .lt("starts_at", to.toISOString())
       .order("starts_at", { ascending: true });
