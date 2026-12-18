@@ -1,0 +1,205 @@
+/**
+ * Pure calendar utilities for the member area agenda view.
+ * All calendar grids start on Monday ("seg") and group events by local day.
+ */
+
+export const WEEKDAY_LABELS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"] as const;
+
+export interface CalendarDay {
+  /** Local day key in YYYY-MM-DD format. */
+  key: string;
+  /** Four-digit year of this cell. */
+  year: number;
+  /** Zero-indexed month (0 = January, 11 = December). */
+  month: number;
+  /** Day of month (1-31). */
+  day: number;
+  /** Whether this cell belongs to the displayed month. */
+  inCurrentMonth: boolean;
+}
+
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+function formatDayKey(year: number, monthIndex: number, day: number): string {
+  return `${year}-${pad2(monthIndex + 1)}-${pad2(day)}`;
+}
+
+const dayKeyFormats = new Map<string, Intl.DateTimeFormat>();
+
+function getDayKeyFormat(timeZone: string): Intl.DateTimeFormat {
+  let formatter = dayKeyFormats.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    dayKeyFormats.set(timeZone, formatter);
+  }
+  return formatter;
+}
+
+/**
+ * Returns the YYYY-MM-DD key for `date` in the viewer's local timezone
+ * (or in `timeZone` when explicitly provided).
+ */
+export function toLocalDayKey(date: Date, timeZone?: string): string {
+  if (!timeZone) {
+    return formatDayKey(date.getFullYear(), date.getMonth(), date.getDate());
+  }
+
+  const parts = getDayKeyFormat(timeZone).formatToParts(date);
+  let year = "";
+  let month = "";
+  let day = "";
+  for (const part of parts) {
+    if (part.type === "year") year = part.value;
+    else if (part.type === "month") month = part.value;
+    else if (part.type === "day") day = part.value;
+  }
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Builds the Monday-first weeks covering the given month (`month` is 0-indexed).
+ * Returns 4, 5, or 6 weeks of 7 days each, padded with adjacent month days.
+ */
+export function buildMonthWeeks(year: number, month: number): CalendarDay[][] {
+  const firstOfMonth = new Date(Date.UTC(year, month, 1));
+  const lastOfMonth = new Date(Date.UTC(year, month + 1, 0));
+
+  // Convert JS weekday (0 = Sun .. 6 = Sat) to Monday-first offset (0 = Mon .. 6 = Sun).
+  const leadingDays = (firstOfMonth.getUTCDay() + 6) % 7;
+  const daysInMonth = lastOfMonth.getUTCDate();
+  const trailingDays = (7 - ((leadingDays + daysInMonth) % 7)) % 7;
+  const totalCells = leadingDays + daysInMonth + trailingDays;
+
+  const weeks: CalendarDay[][] = [];
+  for (let offset = 0; offset < totalCells; offset += 7) {
+    const week: CalendarDay[] = [];
+    for (let col = 0; col < 7; col++) {
+      const cellDate = new Date(Date.UTC(year, month, 1 - leadingDays + offset + col));
+      const cellYear = cellDate.getUTCFullYear();
+      const cellMonth = cellDate.getUTCMonth();
+      const cellDay = cellDate.getUTCDate();
+      week.push({
+        key: formatDayKey(cellYear, cellMonth, cellDay),
+        year: cellYear,
+        month: cellMonth,
+        day: cellDay,
+        inCurrentMonth: cellYear === year && cellMonth === month,
+      });
+    }
+    weeks.push(week);
+  }
+
+  return weeks;
+}
+
+/**
+ * Groups events by their local YYYY-MM-DD day key, sorting events within each day
+ * chronologically by `startsAt`.
+ */
+export function groupEventsByDay<T extends { startsAt: Date }>(
+  events: readonly T[],
+  timeZone?: string,
+): Map<string, T[]> {
+  const grouped = new Map<string, T[]>();
+
+  for (const event of events) {
+    const key = toLocalDayKey(event.startsAt, timeZone);
+    const bucket = grouped.get(key);
+    if (bucket) {
+      bucket.push(event);
+    } else {
+      grouped.set(key, [event]);
+    }
+  }
+
+  for (const bucket of grouped.values()) {
+    bucket.sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+  }
+
+  return grouped;
+}
+
+/**
+ * Merges upcoming and past event lists, deduplicating by `id` and sorting
+ * chronologically by `startsAt`.
+ */
+export function mergeAgendaEvents<T extends { id: string; startsAt: Date }>(
+  upcoming: readonly T[],
+  past: readonly T[],
+): T[] {
+  const byId = new Map<string, T>();
+  for (const event of past) {
+    byId.set(event.id, event);
+  }
+  for (const event of upcoming) {
+    byId.set(event.id, event);
+  }
+  return Array.from(byId.values()).sort(
+    (a, b) => a.startsAt.getTime() - b.startsAt.getTime(),
+  );
+}
+
+const MONTH_HEADING_FORMAT = new Intl.DateTimeFormat("pt-BR", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+/** Formats month and year in pt-BR sentence case (e.g. "dezembro de 2026"). */
+export function formatMonthHeading(year: number, month: number): string {
+  return MONTH_HEADING_FORMAT.format(new Date(Date.UTC(year, month, 1)));
+}
+
+const PORTUGUESE_CITY_NAMES: Record<string, string> = {
+  "Sao Paulo": "São Paulo",
+  Belem: "Belém",
+  Cuiaba: "Cuiabá",
+  Maceio: "Maceió",
+  Santarem: "Santarém",
+  Lisbon: "Lisboa",
+  "New York": "Nova York",
+  London: "Londres",
+};
+
+const clockFormats = new Map<string, Intl.DateTimeFormat>();
+
+function getClockFormat(timeZone?: string): Intl.DateTimeFormat {
+  const key = timeZone ?? "__local__";
+  let formatter = clockFormats.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("pt-BR", {
+      hour: "2-digit",
+      minute: "2-digit",
+      ...(timeZone ? { timeZone } : {}),
+    });
+    clockFormats.set(key, formatter);
+  }
+  return formatter;
+}
+
+function formatTimeZoneLabel(timeZone: string | undefined): string | null {
+  if (!timeZone) return null;
+  if (timeZone === "UTC" || timeZone === "Etc/UTC") return "UTC";
+  const rawCity = timeZone.split("/").pop()?.replace(/_/g, " ");
+  if (!rawCity) return null;
+  const city = PORTUGUESE_CITY_NAMES[rawCity] ?? rawCity;
+  return `horário de ${city}`;
+}
+
+/**
+ * Formats the current local clock and timezone note for the calendar header
+ * (e.g. "18:54, horário de São Paulo").
+ */
+export function formatCalendarClock(now: Date, timeZone?: string): string {
+  const resolvedZone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const time = getClockFormat(timeZone).format(now);
+  const zoneLabel = formatTimeZoneLabel(resolvedZone);
+  return zoneLabel ? `${time}, ${zoneLabel}` : time;
+}
