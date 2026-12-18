@@ -1,37 +1,51 @@
 "use client";
 
-import { CalendarDays, Plus } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useCommunity } from "@/components/community/community-context";
+import { AgendaCalendar } from "@/components/member-events/agenda-calendar";
+import {
+  AgendaViewControls,
+  type AgendaViewMode,
+} from "@/components/member-events/agenda-view-controls";
 import { EventPhaseBadge } from "@/components/member-events/event-phase-badge";
 import { MemberEventCover } from "@/components/member-events/member-event-cover";
-import { splitTodayEvent } from "@/lib/member-events/highlight";
 import { useNow } from "@/hooks/use-now";
+import { mergeAgendaEvents } from "@/lib/member-events/calendar";
 import {
   formatCountdown,
   formatEventShortDay,
   formatEventTime,
   viewerTimeZoneNote,
 } from "@/lib/member-events/format";
+import { splitTodayEvent } from "@/lib/member-events/highlight";
 import { getMemberEventPhase, memberEventPath } from "@vippin/core/domain/member-event";
 import type { MemberEvent } from "@vippin/core/models/member-event";
 import { memberEventRepository } from "@vippin/supabase/factories/repository-factory";
-import { Button } from "@vippin/ui/button";
 import { Card } from "@vippin/ui/card";
 import { cn } from "@vippin/ui/lib/utils";
-import { Section } from "@vippin/ui/page-shell";
 import { Loading } from "@vippin/ui/loading";
+import { Section } from "@vippin/ui/page-shell";
 
-/** Agenda da área: próximos (do mais perto) e anteriores (do mais recente). */
+const MOBILE_BREAKPOINT_QUERY = "(max-width: 639px)";
+
+/** Member area agenda with monthly calendar (desktop default) and list view (mobile default). */
 export function MemberAgendaView() {
   const { areaId, areaName, creatorSlug, isOwner } = useCommunity();
   const [upcoming, setUpcoming] = useState<MemberEvent[] | null>(null);
   const [past, setPast] = useState<MemberEvent[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [zoneNote, setZoneNote] = useState<string | null>(null);
+  const [view, setView] = useState<AgendaViewMode>("calendar");
   const now = useNow(30_000);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.matchMedia(MOBILE_BREAKPOINT_QUERY).matches) {
+      setView("list");
+    }
+  }, []);
 
   useEffect(() => {
     setZoneNote(viewerTimeZoneNote());
@@ -56,7 +70,7 @@ export function MemberAgendaView() {
     };
   }, [areaId]);
 
-  // Evento que acabou enquanto a página estava aberta passa para "Anteriores".
+  // Events that ended while the page was open move from upcoming to past.
   const stillUpcoming = (upcoming ?? []).filter(
     (event) => getMemberEventPhase(event, now) !== "ended",
   );
@@ -64,24 +78,34 @@ export function MemberAgendaView() {
   const { today, rest } = splitTodayEvent(stillUpcoming, now);
   const previous = [...justEnded.reverse(), ...past];
 
+  const allEvents = useMemo(
+    () => mergeAgendaEvents(upcoming ?? [], past),
+    [upcoming, past],
+  );
+
+  const emptyMessage = isOwner
+    ? "Nenhum evento marcado. Agende o primeiro e seus membros recebem um aviso."
+    : "Nenhum evento marcado por enquanto. Você recebe um aviso quando sair o próximo.";
+
+  const showHeaderControls = view === "list" || loadError !== null || upcoming === null;
+
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-14 px-5 py-8 sm:px-8 sm:py-10">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-5 py-8 sm:px-8 sm:py-10">
         <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="flex flex-col gap-2">
             <h1 className="text-3xl font-semibold tracking-[-0.025em] sm:text-4xl">Agenda</h1>
             <p className="text-muted-foreground text-base sm:text-lg">
               Encontros ao vivo de {areaName}. O link da chamada libera 15 minutos antes.
             </p>
-            {zoneNote && <p className="text-muted-foreground text-sm">{zoneNote}.</p>}
+            {view === "list" && zoneNote && (
+              <p className="text-muted-foreground text-sm">{zoneNote}.</p>
+            )}
           </div>
-          {isOwner && (
-            <Button asChild className="shrink-0">
-              <Link href="/painel/membros/eventos/novo">
-                <Plus className="size-4" />
-                Novo evento
-              </Link>
-            </Button>
+          {showHeaderControls && (
+            <div className="shrink-0">
+              <AgendaViewControls view={view} onViewChange={setView} isOwner={isOwner} />
+            </div>
           )}
         </header>
 
@@ -91,21 +115,31 @@ export function MemberAgendaView() {
           </p>
         ) : upcoming === null ? (
           <Loading className="text-muted-foreground size-6" />
+        ) : view === "calendar" ? (
+          <div className="flex flex-col gap-6">
+            <AgendaCalendar
+              events={allEvents}
+              creatorSlug={creatorSlug}
+              now={now}
+              isOwner={isOwner}
+              view={view}
+              onViewChange={setView}
+            />
+            {allEvents.length === 0 && (
+              <p className="text-muted-foreground text-base">{emptyMessage}</p>
+            )}
+          </div>
         ) : (
-          <>
+          <div className="flex max-w-3xl flex-col gap-12">
             {today && <TodayEvent event={today} creatorSlug={creatorSlug} now={now} />}
             {(rest.length > 0 || !today) && (
               <Section title="Próximos">
                 {stillUpcoming.length === 0 ? (
                   <div className="flex flex-col items-start gap-3">
-                    <span className="bg-secondary text-secondary-foreground flex size-12 items-center justify-center rounded-2xl">
+                    <span className="bg-card border-border text-foreground flex size-12 items-center justify-center rounded-2xl border">
                       <CalendarDays className="size-5" aria-hidden />
                     </span>
-                    <p className="text-muted-foreground text-lg">
-                      {isOwner
-                        ? "Nenhum evento marcado. Agende o primeiro e seus membros recebem um aviso."
-                        : "Nenhum evento marcado por enquanto. Você recebe um aviso quando sair o próximo."}
-                    </p>
+                    <p className="text-muted-foreground text-lg">{emptyMessage}</p>
                   </div>
                 ) : (
                   <EventList events={rest} creatorSlug={creatorSlug} now={now} />
@@ -118,7 +152,7 @@ export function MemberAgendaView() {
                 <EventList events={previous} creatorSlug={creatorSlug} now={now} muted />
               </Section>
             )}
-          </>
+          </div>
         )}
       </div>
     </div>
@@ -144,7 +178,7 @@ function EventList({
           <li key={event.id}>
             <Link
               href={memberEventPath(creatorSlug, event.slug)}
-              className="group -mx-3 flex items-center gap-4 rounded-2xl p-3 outline-none transition-colors hover:bg-accent focus-visible:ring-4 focus-visible:ring-ring/30 sm:gap-5"
+              className="interactive-press group -mx-3 flex items-center gap-4 rounded-2xl p-3 outline-none transition-colors hover:bg-accent focus-visible:ring-4 focus-visible:ring-ring/30 sm:gap-5"
             >
               <MemberEventCover
                 eventId={event.id}
@@ -182,7 +216,7 @@ function EventList({
   );
 }
 
-/** Evento de hoje (ou com o link liberado), em destaque acima da lista. */
+/** Highlight card for today's event (or an event whose call link is already open). */
 function TodayEvent({
   event,
   creatorSlug,
@@ -194,10 +228,10 @@ function TodayEvent({
 }) {
   const phase = getMemberEventPhase(event, now);
   return (
-    <Card variant="surface" className="p-0">
+    <Card variant="outline" className="bg-card p-0">
       <Link
         href={memberEventPath(creatorSlug, event.slug)}
-        className="flex flex-col gap-4 rounded-3xl p-4 outline-none focus-visible:ring-4 focus-visible:ring-ring/30 sm:p-5"
+        className="interactive-press flex flex-col gap-4 rounded-3xl p-4 outline-none transition-colors hover:bg-accent/40 focus-visible:ring-4 focus-visible:ring-ring/30 sm:p-5"
       >
         <MemberEventCover
           eventId={event.id}
