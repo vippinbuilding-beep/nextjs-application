@@ -1,7 +1,7 @@
 -- "Online agora" from the database. Realtime Presence lets the browser pick its
 -- own key, so a member could make someone else look online. Here each row is
 -- written only by the RPC, with user_id = auth.uid(); the Realtime channel of
--- 20270117 stays only as a "something changed" signal.
+-- 20270122 stays only as a "something changed" signal.
 create table public.area_presence (
   area_id uuid not null references public.member_areas(id) on delete cascade,
   user_id uuid not null references public.profiles(id) on delete cascade,
