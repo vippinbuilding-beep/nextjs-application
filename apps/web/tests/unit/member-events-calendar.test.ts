@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 
 import {
   calendarEmptyMessage,
+  eventsInMonth,
   scheduleStartForDay,
   WEEKDAY_LABELS,
   buildMonthWeeks,
@@ -184,4 +185,42 @@ test("clicking a day suggests a future time on that same day, in the grid's time
     assert.equal(scheduleStartForDay("2027-01-10", new Date(2027, 0, 10, 23, 10)), null, zone);
     assert.equal(scheduleStartForDay("2027-01-09", evening), null, zone);
   }
+});
+
+// Bug: at 18:59:40 clicking today suggested 19:00, 20 s away. With the form
+// open a little while (and `now` up to 30 s old), saving said the time was
+// in the past.
+test("the suggested start is at least 15 minutes ahead", (t) => {
+  const previous = process.env.TZ;
+  t.after(() => {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  });
+  process.env.TZ = "America/Sao_Paulo";
+  const almostSeven = new Date(2027, 0, 10, 18, 59, 40);
+  assert.equal(scheduleStartForDay("2027-01-10", almostSeven)!.getHours(), 20);
+  const quarterToSeven = new Date(2027, 0, 10, 18, 45, 0);
+  assert.equal(scheduleStartForDay("2027-01-10", quarterToSeven)!.getHours(), 19);
+  const late = new Date(2027, 0, 10, 22, 50, 0);
+  assert.equal(scheduleStartForDay("2027-01-10", late), null);
+});
+
+// Bug: the empty-month text looked at the whole grid, which also shows days of
+// the months around it. December empty with a live on January 1st (in the
+// last week of the grid) showed no message at all.
+test("empty month counts only events inside the month", (t) => {
+  const previous = process.env.TZ;
+  t.after(() => {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  });
+  process.env.TZ = "America/Sao_Paulo";
+  const events = [
+    { id: "jan-1", startsAt: new Date(2027, 0, 1, 19) },
+    { id: "nov-30", startsAt: new Date(2026, 10, 30, 19) },
+    { id: "dec-15", startsAt: new Date(2026, 11, 15, 19) },
+  ];
+  assert.deepEqual(eventsInMonth(events.slice(0, 2), 2026, 11), []);
+  assert.deepEqual(eventsInMonth(events, 2026, 11).map((event) => event.id), ["dec-15"]);
+  assert.deepEqual(eventsInMonth(events, 2027, 0).map((event) => event.id), ["jan-1"]);
 });

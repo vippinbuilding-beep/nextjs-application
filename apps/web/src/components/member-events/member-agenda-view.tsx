@@ -20,6 +20,7 @@ import { useNow } from "@/hooks/use-now";
 import {
   buildMonthWeeks,
   calendarEmptyMessage,
+  eventsInMonth,
   mergeAgendaEvents,
 } from "@/lib/member-events/calendar";
 import {
@@ -229,7 +230,8 @@ export function MemberAgendaView() {
               onCreateEvent={isOwner ? () => openScheduleDialog() : undefined}
               onScheduleDay={isOwner ? openScheduleDialog : undefined}
             />
-            {displayedCalendarEvents.length === 0 && !calendarLoading && (
+            {eventsInMonth(displayedCalendarEvents, cursor.year, cursor.month).length === 0
+              && !calendarLoading && (
               <p className="text-muted-foreground text-base">
                 {calendarEmptyMessage(isOwner, allEvents.length > 0)}
               </p>

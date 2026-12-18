@@ -219,19 +219,45 @@ export function calendarEmptyMessage(isOwner: boolean, agendaHasEvents: boolean)
 export const CALENDAR_DEFAULT_HOUR = 19;
 
 /**
+ * Least time between now and a suggested start: `now` may be up to 30 s old
+ * (useNow) and filling the form takes a while, and the form refuses a start
+ * in the past.
+ */
+export const SCHEDULE_MIN_LEAD_MS = 15 * 60_000;
+
+/**
  * Start suggested for an event on `dayKey` (YYYY-MM-DD in the viewer's local
  * timezone, the same as the grid): 19:00 of that day, in the same timezone,
- * so the event lands on the clicked cell. Today after 19:00 it is the next
- * full hour; with no full hour left (or a past day) it is null.
+ * so the event lands on the clicked cell. When that is less than 15 min away
+ * it is the first full hour at least 15 min ahead, on the same day; with none
+ * left (or a past day) it is null.
  */
 export function scheduleStartForDay(dayKey: string, now: Date): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
   if (!match) return null;
   const [year, month, day] = [Number(match[1]), Number(match[2]) - 1, Number(match[3])];
+  const earliest = now.getTime() + SCHEDULE_MIN_LEAD_MS;
   const suggested = new Date(year, month, day, CALENDAR_DEFAULT_HOUR, 0, 0, 0);
-  if (suggested.getTime() > now.getTime()) return suggested;
-  const nextHour = new Date(now.getTime());
-  nextHour.setMinutes(0, 0, 0);
-  nextHour.setHours(nextHour.getHours() + 1);
+  if (suggested.getTime() >= earliest) return suggested;
+  const nextHour = new Date(earliest);
+  if (nextHour.getMinutes() || nextHour.getSeconds() || nextHour.getMilliseconds()) {
+    nextHour.setMinutes(0, 0, 0);
+    nextHour.setHours(nextHour.getHours() + 1);
+  }
   return toLocalDayKey(nextHour) === dayKey ? nextHour : null;
+}
+
+/**
+ * Events that start inside the given month (`month` is 0-indexed), in the
+ * viewer's local timezone like the grid. The grid also shows days of the
+ * months around it; "empty month" must look only at the month itself.
+ */
+export function eventsInMonth<T extends { startsAt: Date }>(
+  events: readonly T[],
+  year: number,
+  month: number
+): T[] {
+  return events.filter(
+    (event) => event.startsAt.getFullYear() === year && event.startsAt.getMonth() === month
+  );
 }
