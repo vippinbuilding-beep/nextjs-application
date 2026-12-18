@@ -1,7 +1,7 @@
 import type { JobPayUnit, RawJob } from "@vippin/core/models/job-post";
 
 import { RAW_TEXT_MAX, RAW_TITLE_MAX, clip, htmlToText, toIso } from "../text";
-import type { ApifySourceRun } from "./apify-run";
+import { hoursSince, type ApifySourceRun } from "./apify-run";
 import { EDITING_TITLE } from "./editing";
 import { payRange } from "./pay";
 
@@ -11,7 +11,7 @@ export interface IndeedInput {
   country: string;
   title: string;
   location?: string;
-  datePosted: "3" | "14";
+  datePosted: "1" | "3" | "14";
   limit: number;
   [key: string]: unknown;
 }
@@ -31,9 +31,20 @@ export interface IndeedJob {
   description?: { text?: string | null; html?: string | null } | null;
 }
 
-/** Brasil (presencial e remoto) e "video editor" remoto em US, UK, CA e AU. */
-export function indeedRuns({ firstRun }: { firstRun: boolean }): ApifySourceRun<IndeedInput>[] {
-  const datePosted = firstRun ? "14" : "3";
+/** Janela do Indeed em dias: a menor que cobre desde a última coleta boa. */
+function indeedDatePosted(firstRun: boolean, since: Date, now: Date): IndeedInput["datePosted"] {
+  if (firstRun) return "14";
+  const hours = hoursSince(since, now);
+  return hours <= 24 ? "1" : hours <= 72 ? "3" : "14";
+}
+
+/**
+ * Brasil (presencial e remoto) e "video editor" remoto em US, UK, CA e AU.
+ * Com duas coletas por dia, a janela de 1 dia: o teto de 100 por busca não
+ * se gasta com vaga que já temos.
+ */
+export function indeedRuns({ firstRun, since, now }: { firstRun: boolean; since: Date; now: Date }): ApifySourceRun<IndeedInput>[] {
+  const datePosted = indeedDatePosted(firstRun, since, now);
   const run = (country: string, title: string, location?: string): ApifySourceRun<IndeedInput> => ({
     source: "indeed",
     actorId: INDEED_ACTOR,

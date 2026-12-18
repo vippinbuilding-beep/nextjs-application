@@ -14,9 +14,12 @@ export const maxDuration = 300;
 const SAFETY_MS = 20_000;
 
 /**
- * Coleta diária das vagas de edição de vídeo (10:00 UTC = 07:00 de Brasília).
- * Dispara os atores do Apify (cada um volta pelo webhook) e lê YT Jobs e
- * Himalayas; a triagem pela IA continua em `after()` até o fim do prazo.
+ * Coleta das vagas de edição de vídeo, duas vezes por dia: 11:00 UTC (08:00
+ * de Brasília) e 21:00 UTC (18:00, com `?turno=tarde`). São dois crons
+ * diários no `vercel.json`, o que o plano Hobby aceita. Dispara os atores do
+ * Apify (cada um volta pelo webhook) e lê YT Jobs e Himalayas; a triagem
+ * pela IA continua em `after()` até o fim do prazo. Só a coleta da manhã
+ * confere os alertas do dia.
  */
 export async function GET(request: NextRequest) {
   if (!isCronAuthorized(request)) {
@@ -25,7 +28,8 @@ export async function GET(request: NextRequest) {
   const startedAt = Date.now();
   const deadline = startedAt + maxDuration * 1000 - SAFETY_MS;
 
-  const summary = await runJobsCollect({ deadline: startedAt + 180_000 }).catch((err) => ({
+  const daily = request.nextUrl.searchParams.get("turno") !== "tarde";
+  const summary = await runJobsCollect({ deadline: startedAt + 180_000, daily }).catch((err) => ({
     error: err instanceof Error ? err.message : String(err),
   }));
 

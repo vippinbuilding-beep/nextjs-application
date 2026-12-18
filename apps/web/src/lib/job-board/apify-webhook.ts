@@ -4,7 +4,8 @@ import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import type { RawJob } from "@vippin/core/models/job-post";
 
 import { getActorRun, getDatasetItems, mapApifyStatus } from "./apify";
-import { finishRunLog, findRunByApifyId } from "./runs";
+import { runFromQueuedRow } from "./queue";
+import { enqueueRuns, finishRunLog, findRunByApifyId } from "./runs";
 import { APIFY_SOURCES, isApifySource } from "./sources/registry";
 import { mergeJobs, refreshBoardStatus } from "./store";
 
@@ -39,7 +40,7 @@ export async function handleApifyRunFinished(apifyRunId: string): Promise<{ hand
 
   // Sucesso ou timeout: o dataset (mesmo parcial) é aproveitado.
   const items = await getDatasetItems(run.defaultDatasetId, DATASET_LIMIT);
-  const { toJob } = APIFY_SOURCES[log.source];
+  const { toJob, nextPage } = APIFY_SOURCES[log.source];
   const jobs = items.map((item) => toJob(item)).filter((job): job is RawJob => job !== null);
   const now = new Date();
   const { newJobs } = await mergeJobs(db, { jobs, now });
@@ -50,6 +51,13 @@ export async function handleApifyRunFinished(apifyRunId: string): Promise<{ hand
     error: status === "timed_out" ? "Execução estourou o tempo; o dataset parcial foi guardado." : null,
     costUsd: run.usageTotalUsd ?? null,
   });
-  if (closed) await refreshBoardStatus(db, now);
+  if (closed) {
+    // Fonte paginada (X): página cheia põe a seguinte na fila; quem chamou
+    // dispara a fila logo depois. Timeout não pagina (a página veio pela metade).
+    const run = status === "ok" && nextPage ? runFromQueuedRow(log) : null;
+    const next = run ? nextPage!(run, items) : null;
+    if (next) await enqueueRuns(db, [next], now);
+    await refreshBoardStatus(db, now);
+  }
   return { handled: closed };
 }
