@@ -1,0 +1,47 @@
+// Visual helpers of the member area (redesign 18/12): gradient per video and
+// the "focus" route (video page) where the shell hides its side columns.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  MEMBER_GRADIENT_CLASSES,
+  isMemberFocusRoute,
+  memberGradientClass,
+} from "@/lib/member-area/look";
+
+test("six gradients, all literal utility classes", () => {
+  assert.equal(MEMBER_GRADIENT_CLASSES.length, 6);
+  MEMBER_GRADIENT_CLASSES.forEach((cls, index) => {
+    assert.equal(cls, `bg-member-gradient-${index + 1}`);
+  });
+});
+
+test("same seed always gets the same gradient", () => {
+  assert.equal(memberGradientClass("video-abc"), memberGradientClass("video-abc"));
+});
+
+test("gradient is always one of the six", () => {
+  for (const seed of ["", "a", "b", "3f1c2d", "ção", "x".repeat(200)]) {
+    assert.ok(MEMBER_GRADIENT_CLASSES.includes(memberGradientClass(seed)));
+  }
+});
+
+test("different seeds spread over more than one gradient", () => {
+  const used = new Set(
+    Array.from({ length: 30 }, (_, i) => memberGradientClass(`video-${i}`)),
+  );
+  assert.ok(used.size >= 4);
+});
+
+test("video page is a focus route", () => {
+  assert.equal(isMemberFocusRoute("/@sme/membros/videos/cor-que-conta", "sme"), true);
+  assert.equal(isMemberFocusRoute("/@sme/membros/videos/cor-que-conta/", "@sme"), true);
+});
+
+test("other member area pages are not focus routes", () => {
+  assert.equal(isMemberFocusRoute("/@sme/membros/videos", "sme"), false);
+  assert.equal(isMemberFocusRoute("/@sme/membros/videos/", "sme"), false);
+  assert.equal(isMemberFocusRoute("/@sme/membros/comunidade/avisos", "sme"), false);
+  assert.equal(isMemberFocusRoute("/@sme/membros/agenda", "sme"), false);
+  assert.equal(isMemberFocusRoute("/@outro/membros/videos/x", "sme"), false);
+});

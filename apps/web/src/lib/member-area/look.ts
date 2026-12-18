@@ -1,0 +1,38 @@
+/**
+ * Visual helpers of the member area redesign (18/12). The member area has its
+ * own dark palette (`.member-area` in `@vippin/ui/styles/globals.css`) with
+ * six gradients used as video artwork when there is no cover.
+ */
+
+/** Literal class names so Tailwind keeps them (one per `--member-gradient-N`). */
+export const MEMBER_GRADIENT_CLASSES = [
+  "bg-member-gradient-1",
+  "bg-member-gradient-2",
+  "bg-member-gradient-3",
+  "bg-member-gradient-4",
+  "bg-member-gradient-5",
+  "bg-member-gradient-6",
+] as const;
+
+export type MemberGradientClass = (typeof MEMBER_GRADIENT_CLASSES)[number];
+
+/** Stable gradient for a seed (use the video id): same video, same colors. */
+export function memberGradientClass(seed: string): MemberGradientClass {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  return MEMBER_GRADIENT_CLASSES[hash % MEMBER_GRADIENT_CLASSES.length]!;
+}
+
+/**
+ * Focus route = the video watch page (`/@{creator}/membros/videos/{slug}`).
+ * There the shell hides its side columns and the page takes the full width.
+ */
+export function isMemberFocusRoute(pathname: string, creatorSlug: string): boolean {
+  const creator = creatorSlug.replace(/^@/, "");
+  const prefix = `/@${creator}/membros/videos/`;
+  if (!pathname.startsWith(prefix)) return false;
+  const rest = pathname.slice(prefix.length).replace(/\/$/, "");
+  return rest.length > 0 && !rest.includes("/");
+}
