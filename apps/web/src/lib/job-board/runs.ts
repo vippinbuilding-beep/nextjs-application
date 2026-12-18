@@ -8,13 +8,8 @@ import type { ApifySourceRun } from "./sources/apify-run";
 
 export type JobRunSource = string;
 
-export interface JobRunLog {
-  id: string;
-  source: string;
-  label: string;
-  status: string;
+export interface JobRunLog extends QueuedRunRow {
   apify_run_id: string | null;
-  started_at: string;
 }
 
 export async function startRunLog(
@@ -64,7 +59,7 @@ export async function finishRunLog(
 export async function findRunByApifyId(db: SupabaseClient, apifyRunId: string): Promise<JobRunLog | null> {
   const { data, error } = await db
     .from("job_source_runs")
-    .select("id, source, label, status, apify_run_id, started_at")
+    .select("id, source, label, status, apify_run_id, started_at, actor_id, run_input, run_options")
     .eq("apify_run_id", apifyRunId)
     .maybeSingle();
   if (error) throw new Error(`job_source_runs (busca): ${error.message}`);

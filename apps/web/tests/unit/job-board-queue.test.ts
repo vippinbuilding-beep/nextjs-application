@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 const { APIFY_FREE_TIER_CONCURRENCY, apifyMaxConcurrent, isApifyCapacityError, queuedRunRow, runFromQueuedRow, slotsToStart } =
   await import("@/lib/job-board/queue");
 const { redditRun } = await import("@/lib/job-board/sources/reddit");
+const { xNextPage, xRuns } = await import("@/lib/job-board/sources/x");
 
 const NOW = new Date("2026-12-18T10:00:00.000Z");
 
@@ -60,4 +61,13 @@ test("a execução vai para a fila com ator, input e tetos, e volta igual", () =
 test("linha da fila sem ator não vira execução", () => {
   const row = { ...queuedRunRow(redditRun({ since: NOW }), NOW), id: "r1", actor_id: null };
   assert.equal(runFromQueuedRow(row), null);
+});
+
+test("busca paginada do X guarda a página na fila (em run_options) e continua dela", () => {
+  const [first] = xRuns({ firstRun: false, since: NOW, now: NOW });
+  const tweets = Array.from({ length: 50 }, (_, i) => ({ createdAt: new Date(NOW.getTime() - (i + 1) * 60_000).toISOString() }));
+  const page2 = xNextPage(first!, tweets)!;
+  const back = runFromQueuedRow({ ...queuedRunRow(page2, NOW), id: "x2" })!;
+  assert.equal(back.options.page, 2);
+  assert.equal(xNextPage(back, tweets.map((t) => ({ createdAt: new Date(Date.parse(t.createdAt) - 3_600_000).toISOString() })))?.options.page, 3);
 });

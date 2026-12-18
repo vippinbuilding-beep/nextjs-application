@@ -11,7 +11,10 @@ import { enqueueRuns, finishRunLog, failStaleRuns, hasPendingApifyRuns, lastOkRu
 import { APIFY_SOURCES, isApifySource } from "./sources/registry";
 import { closeExpiredWindows, closeMissingListing, refreshBoardStatus } from "./store";
 
-const FIRST_RUN_LOOKBACK_MS = 3 * 86_400_000;
+/** Primeira coleta de uma fonte: 7 dias, como no SME. */
+const FIRST_RUN_LOOKBACK_MS = 7 * 86_400_000;
+/** Fonte de uma coleta por dia: pula a coleta da tarde se a da manhã deu certo. */
+const ONCE_A_DAY_GAP_MS = 20 * 3600 * 1000;
 
 const FREE_SOURCES: Partial<
   Record<JobSource, (db: ReturnType<typeof createSupabaseAdminClient>, ctx: { deadline: number; now: Date }) => Promise<FreeSourceResult>>
@@ -25,10 +28,11 @@ function errorMessage(err: unknown): string {
 }
 
 /**
- * Coleta do dia (cron às 07:00 de Brasília). Dispara primeiro os atores do
+ * Coleta (cron às 08:00 e às 18:00 de Brasília). Dispara primeiro os atores do
  * Apify (levam minutos; cada um avisa no webhook quando termina) e depois lê
  * as fontes grátis dentro do prazo. A triagem roda depois, em `after()`.
  */
+/** `daily`: a coleta da manhã, a única que confere os alertas do dia. */
 export async function runJobsCollect({ deadline, daily = true }: { deadline: number; daily?: boolean }) {
   const db = createSupabaseAdminClient();
   const now = new Date();
@@ -56,6 +60,10 @@ export async function runJobsCollect({ deadline, daily = true }: { deadline: num
       continue;
     }
     const lastOk = await lastOkRunStart(db, source);
+    if (APIFY_SOURCES[source].oncePerDay && lastOk && now.getTime() - lastOk.getTime() < ONCE_A_DAY_GAP_MS) {
+      summary[source] = { skipped: "uma coleta por dia; a de hoje já rodou" };
+      continue;
+    }
     const runs = APIFY_SOURCES[source].runs({
       firstRun: !lastOk,
       since: lastOk ?? new Date(now.getTime() - FIRST_RUN_LOOKBACK_MS),

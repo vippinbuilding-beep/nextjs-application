@@ -1,7 +1,7 @@
 import type { JobPay, JobPayUnit, RawJob } from "@vippin/core/models/job-post";
 
 import { RAW_TEXT_MAX, RAW_TITLE_MAX, clip, dateOnlyToIso, htmlToText } from "../text";
-import type { ApifySourceRun } from "./apify-run";
+import { hoursSince, type ApifySourceRun } from "./apify-run";
 import { EDITING_TITLE } from "./editing";
 
 export const LINKEDIN_ACTOR = "valig~linkedin-jobs-scraper";
@@ -32,9 +32,12 @@ export interface LinkedinJob {
   descriptionHtml?: string;
 }
 
-/** Primeira coleta olha 7 dias; as seguintes, 24 h. */
-export function linkedinRuns({ firstRun }: { firstRun: boolean }): ApifySourceRun<LinkedinInput>[] {
-  const datePosted = firstRun ? "r604800" : "r86400";
+/**
+ * Primeira coleta olha 7 dias; as seguintes, 24 h (o LinkedIn só aceita 24 h,
+ * 1 semana ou 1 mês). Se a última coleta boa foi há mais de 24 h, 7 dias.
+ */
+export function linkedinRuns({ firstRun, since, now }: { firstRun: boolean; since: Date; now: Date }): ApifySourceRun<LinkedinInput>[] {
+  const datePosted = firstRun || hoursSince(since, now) > 24 ? "r604800" : "r86400";
   const run = (keywords: string, location: string, limit: number): ApifySourceRun<LinkedinInput> => ({
     source: "linkedin",
     actorId: LINKEDIN_ACTOR,
