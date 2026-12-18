@@ -39,12 +39,33 @@ como constantes em `lib/job-board/sources/*`:
 | Himalayas | `fetch` na API de busca, até 5 páginas por termo | "video editor", "youtube editor", "short form editor"; título ou categoria precisa ter video, edit, motion, clip, reel, short, youtube ou post-produc |
 | LinkedIn | Apify `valig/linkedin-jobs-scraper` | 5 termos para o Brasil e 3 para a América Latina; o título precisa ter uma das palavras de edição |
 | Indeed | Apify `valig/indeed-jobs-scraper` | 4 termos com `country: br`; "video editor" remoto em US, UK, CA e AU; descarta as expiradas |
-| X | Apify (o ator "cheapest" do SME) | frases de contratação em en e pt, últimas 26 h; sem retweet nem resposta, mínimo de 60 caracteres, filtro de autopromoção |
+| X | Apify (o ator "cheapest" do SME) | 8 buscas em en e 5 em pt (frases em OR), **uma execução por busca**, paginada (ver abaixo); sem retweet nem resposta, mínimo de 60 caracteres, filtro de autopromoção |
 | Reddit | Apify `trudax/reddit-scraper-lite` | r/forhire com [Hiring] e palavra de edição, r/HireAVideoEditor, r/VideoEditingRequests. Configuração contra timeout logo abaixo |
 
-Primeira coleta com janela maior (LinkedIn 7 dias, Indeed 14); as seguintes,
-de 1 a 3 dias. A janela sai de `job_source_runs`: sem execução `ok` anterior,
-é a primeira.
+Primeira coleta com janela maior (7 dias; Indeed 14). As seguintes cobrem
+só o tempo desde a última execução `ok` da fonte, com 2 h de folga: com duas
+coletas por dia, LinkedIn 24 h e Indeed 1 dia, para o teto de 100 por busca
+não se gastar com vaga que já temos. Se a última coleta boa for mais antiga,
+a janela cresce (LinkedIn 1 semana; Indeed 3 ou 14 dias; X até 7 dias). A
+janela sai de `job_source_runs`: sem execução `ok` anterior, é a primeira.
+
+## X paginado
+
+No plano grátis o ator do X devolve no máximo 50 posts por execução; com
+todas as frases numa execução só, quase tudo ficava de fora. Agora cada busca
+é uma execução com `since_time:<início> until_time:<fim>` e `maxItems` 50.
+Quando a página volta cheia, o webhook põe na fila a página seguinte da mesma
+busca, com `until_time` no post mais antigo que veio, até chegar ao início da
+janela, a uma página incompleta ou a `X_MAX_PAGES` (4). A página viaja em
+`run_options.page` (não vai para o Apify). Timeout não pagina.
+
+## Duas coletas por dia
+
+O cron roda às 08:00 e às 18:00 de Brasília (dois crons diários no
+`vercel.json`; a da tarde com `?turno=tarde`, compatível com o plano Hobby).
+Só a da manhã confere os alertas do dia. O Reddit, a fonte mais cara, roda uma
+vez por dia (`oncePerDay` no registro): a coleta da tarde pula se a da manhã
+deu certo.
 
 ## Reddit sem timeout
 
@@ -93,7 +114,7 @@ de busca são ignorados):
 ```
 
 - **Só posts novos:** `postDateLimit` vem da última execução `ok` do Reddit
-  (com 2 h de folga; a primeira vez, 3 dias). Isso também força a ordem
+  (com 2 h de folga; a primeira vez, 7 dias). Isso também força a ordem
   "New", então o ator para de rolar quando chega a posts antigos.
 - **r/forhire** recebe muito post (os [For Hire] são a maioria) e o ator
   cobra por resultado (US$ 0,0018 no plano grátis), então usamos a busca
@@ -129,8 +150,8 @@ O alerta do PR 5 avisa se o Reddit falhar ou passar do custo esperado.
 
 Um cron diário (D9), sem polling:
 
-1. **`/api/cron/jobs-collect`** (`vercel.json`, `0 10 * * *` = 07:00 em
-   Brasília; `isCronAuthorized`, `maxDuration = 300`):
+1. **`/api/cron/jobs-collect`** (`vercel.json`, `0 11 * * *` e
+   `0 21 * * *` = 08:00 e 18:00 em Brasília; `isCronAuthorized`, `maxDuration = 300`):
    - abre uma linha em `job_source_runs` por fonte ligada em `JOBS_SOURCES`;
    - YT Jobs e Himalayas: busca, `toJob`, merge. O detalhe do YT Jobs tem
      orçamento de tempo; o que não couber fica para o dia seguinte;

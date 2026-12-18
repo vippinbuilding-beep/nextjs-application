@@ -6,27 +6,38 @@ import type { ApifySourceRun } from "./apify-run";
 
 export const X_ACTOR = "kaitoeasyapi~twitter-x-data-tweet-scraper-pay-per-result-cheapest";
 
-const EN_TERMS = [
+/**
+ * Uma execução por busca (como no SME): no plano grátis o ator devolve no
+ * máximo 50 posts por execução, então juntar as frases numa execução só
+ * cortava o resultado. As frases em OR cabem numa busca só.
+ */
+const EN_QUERIES = [
   "from:videoeditjobs",
   '"hiring a video editor"',
+  'hiring "video editor"',
   '"looking for a video editor"',
-  '"need a video editor"',
-  '"hiring" "youtube editor"',
+  '"need a video editor" OR "need an editor"',
+  '"video editor needed"',
+  "#hiring editor",
+  '"youtube editor" (hiring OR looking OR need)',
 ];
 
-const PT_TERMS = [
-  '"procuro editor de vídeo"',
-  '"procuro editor de video"',
-  '"preciso de um editor"',
-  '"preciso de editor de vídeo"',
-  '"contratando editor"',
-  '"vaga para editor"',
-  '"vaga de editor de vídeo"',
-  '"busco editor"',
-  '"procurando editor de vídeo"',
-  '"contrata-se editor"',
-  '"editor de vídeo freelancer"',
+const PT_QUERIES = [
+  '"procuro editor de vídeo" OR "procuro editor de video" OR "procuro um editor"',
+  '"preciso de editor de vídeo" OR "preciso de um editor"',
+  '"contratando editor" OR "vaga para editor" OR "vaga de editor" OR "contrata-se editor"',
+  '"editor de vídeo" (procuro OR preciso OR contrato OR vaga OR contratando)',
+  '"busco editor" OR "procurando editor de vídeo" OR "editor de vídeo freelancer"',
 ];
+
+/** Posts por página: o teto do ator no plano grátis. */
+export const X_PAGE_SIZE = 50;
+/** Páginas por busca em cada coleta (teto de gasto: 13 buscas × 4 × 50 posts). */
+export const X_MAX_PAGES = 4;
+/** Folga na data de corte para não perder post publicado durante a coleta anterior. */
+const SINCE_OVERLAP_S = 2 * 3600;
+/** A primeira coleta (e o teto de qualquer janela) olha 7 dias. */
+const MAX_WINDOW_S = 7 * 86_400;
 
 export interface XInput {
   searchTerms: string[];
@@ -48,23 +59,63 @@ export interface XTweet {
   author?: { userName?: string; name?: string };
 }
 
-/** Uma busca em inglês e uma em português, só das últimas 26 h. */
-export function xRuns({ now }: { now: Date }): ApifySourceRun<XInput>[] {
-  const sinceTime = String(Math.floor(now.getTime() / 1000) - 26 * 3600);
-  const run = (lang: "en" | "pt", terms: string[], maxItems: number): ApifySourceRun<XInput> => ({
+function searchTerm(query: string, since: number, until: number): string {
+  return `${query} since_time:${since} until_time:${until} -filter:replies -filter:retweets`;
+}
+
+function xRun(lang: "en" | "pt", query: string, since: number, until: number, page: number): ApifySourceRun<XInput> {
+  return {
     source: "x",
     actorId: X_ACTOR,
-    label: `posts em ${lang}`,
+    label: `${lang}: ${query}${page > 1 ? ` (página ${page})` : ""}`,
     input: {
-      searchTerms: terms.map((term) => `${term} since_time:${sinceTime} -filter:replies -filter:retweets`),
+      searchTerms: [searchTerm(query, since, until)],
       lang,
-      maxItems,
+      maxItems: X_PAGE_SIZE,
       queryType: "Latest",
-      since_time: sinceTime,
+      since_time: String(since),
     },
-    options: { timeoutSecs: 300, memoryMbytes: 256, maxItems, maxTotalChargeUsd: 0.1 },
-  });
-  return [run("en", EN_TERMS, 300), run("pt", PT_TERMS, 150)];
+    options: { timeoutSecs: 300, memoryMbytes: 256, maxItems: X_PAGE_SIZE, maxTotalChargeUsd: 0.05, page },
+  };
+}
+
+/**
+ * Primeira página de cada busca. A janela vai da última coleta `ok` (com 2 h
+ * de folga) até agora; a primeira coleta olha 7 dias.
+ */
+export function xRuns({ firstRun, since, now }: { firstRun: boolean; since: Date; now: Date }): ApifySourceRun<XInput>[] {
+  const until = Math.floor(now.getTime() / 1000);
+  const oldest = until - MAX_WINDOW_S;
+  const sinceS = firstRun ? oldest : Math.max(oldest, Math.floor(since.getTime() / 1000) - SINCE_OVERLAP_S);
+  return [
+    ...EN_QUERIES.map((q) => xRun("en", q, sinceS, until, 1)),
+    ...PT_QUERIES.map((q) => xRun("pt", q, sinceS, until, 1)),
+  ];
+}
+
+/**
+ * Página seguinte da busca: enquanto a página vem cheia, busca de novo até o
+ * post mais antigo que veio, sem passar do início da janela nem de
+ * `X_MAX_PAGES`. `null`: a busca acabou.
+ */
+export function xNextPage(run: ApifySourceRun, items: unknown[]): ApifySourceRun<XInput> | null {
+  const input = run.input as XInput;
+  const page = run.options.page ?? 1;
+  if (page >= X_MAX_PAGES || items.length < X_PAGE_SIZE) return null;
+  const term = input.searchTerms?.[0] ?? "";
+  const match = /^(.*) since_time:(\d+) until_time:(\d+) -filter:replies -filter:retweets$/.exec(term);
+  if (!match) return null;
+  const [, query, sinceRaw, untilRaw] = match;
+  const since = Number(sinceRaw);
+  const times = (items as XTweet[])
+    .map((tweet) => Date.parse(tweet?.createdAt ?? ""))
+    .filter(Number.isFinite)
+    .map((ms) => Math.floor(ms / 1000));
+  if (times.length === 0) return null;
+  const oldest = Math.min(...times);
+  // Sem avançar (tudo no mesmo segundo) ou já no início da janela: acabou.
+  if (oldest <= since || oldest >= Number(untilRaw)) return null;
+  return xRun(input.lang, query!, since, oldest, page + 1);
 }
 
 const SELF_PROMOTION = [

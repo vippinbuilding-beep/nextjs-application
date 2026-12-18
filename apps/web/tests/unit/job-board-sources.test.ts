@@ -9,7 +9,7 @@ import { himalayasToJob } from "@/lib/job-board/sources/himalayas";
 import { indeedRuns, indeedToJob } from "@/lib/job-board/sources/indeed";
 import { linkedinRuns, linkedinToJob, parseLinkedinSalary } from "@/lib/job-board/sources/linkedin";
 import { redditRun, redditToJob } from "@/lib/job-board/sources/reddit";
-import { isSelfPromotion, xRuns, xToJob } from "@/lib/job-board/sources/x";
+import { X_MAX_PAGES, X_PAGE_SIZE, isSelfPromotion, xNextPage, xRuns, xToJob } from "@/lib/job-board/sources/x";
 import { isYtJobsVideoEditing, ytjobsToJob } from "@/lib/job-board/sources/ytjobs";
 import { htmlToText } from "@/lib/job-board/text";
 
@@ -163,13 +163,17 @@ test("LinkedIn: vaga no Brasil aceita o Brasil; título precisa ser de edição"
   assert.equal(linkedinToJob(other), null, "Designer Gráfico não é vaga de edição");
 });
 
+const HOURS = (h: number) => new Date(NOW.getTime() - h * 3600 * 1000);
+
 test("LinkedIn: 5 buscas no Brasil e 3 na América Latina; primeira coleta olha 7 dias", () => {
-  const first = linkedinRuns({ firstRun: true });
+  const first = linkedinRuns({ firstRun: true, since: HOURS(168), now: NOW });
   assert.equal(first.length, 8);
   assert.equal(first.filter((r) => r.input.location === "Brazil").length, 5);
   assert.equal(first.filter((r) => r.input.location === "Latin America").length, 3);
   assert.ok(first.every((r) => r.input.datePosted === "r604800"));
-  assert.ok(linkedinRuns({ firstRun: false }).every((r) => r.input.datePosted === "r86400"));
+  assert.ok(linkedinRuns({ firstRun: false, since: HOURS(10), now: NOW }).every((r) => r.input.datePosted === "r86400"));
+  // Última coleta boa há mais de um dia: a semana inteira.
+  assert.ok(linkedinRuns({ firstRun: false, since: HOURS(30), now: NOW }).every((r) => r.input.datePosted === "r604800"));
 });
 
 // ── Indeed ─────────────────────────────────────────────────────────────────
@@ -193,13 +197,16 @@ test("Indeed: fora do Brasil leva o país; expirada vem marcada", () => {
 });
 
 test("Indeed: 4 buscas no Brasil e remotas em US, UK, CA e AU", () => {
-  const runs = indeedRuns({ firstRun: false });
+  const runs = indeedRuns({ firstRun: false, since: HOURS(10), now: NOW });
   assert.equal(runs.filter((r) => r.input.country === "br").length, 4);
   for (const country of ["us", "uk", "ca", "au"]) {
     assert.ok(runs.some((r) => r.input.country === country && r.input.location === "remote"), country);
   }
-  assert.ok(runs.every((r) => r.input.datePosted === "3"));
-  assert.ok(indeedRuns({ firstRun: true }).every((r) => r.input.datePosted === "14"));
+  assert.ok(runs.every((r) => r.input.datePosted === "1"), "duas coletas por dia: 1 dia");
+  const window = (since: Date) => indeedRuns({ firstRun: false, since, now: NOW })[0]!.input.datePosted;
+  assert.equal(window(HOURS(30)), "3");
+  assert.equal(window(HOURS(100)), "14");
+  assert.ok(indeedRuns({ firstRun: true, since: HOURS(168), now: NOW }).every((r) => r.input.datePosted === "14"));
 });
 
 // ── X ──────────────────────────────────────────────────────────────────────
@@ -222,11 +229,54 @@ test("X: descarta autopromoção, post curto e retweet", () => {
   assert.equal(xToJob(retweet), null);
 });
 
-test("X: uma busca em inglês e uma em português, nas últimas 26 h", () => {
-  const runs = xRuns({ now: NOW });
-  assert.deepEqual(runs.map((r) => r.input.lang), ["en", "pt"]);
-  assert.equal(runs[1]!.input.searchTerms.length, 11);
-  assert.equal(runs[0]!.input.since_time, String(Math.floor(NOW.getTime() / 1000) - 26 * 3600));
+const NOW_S = Math.floor(NOW.getTime() / 1000);
+
+test("X: uma execução por busca, página de 50, da última coleta (com 2 h de folga) até agora", () => {
+  const runs = xRuns({ firstRun: false, since: HOURS(10), now: NOW });
+  assert.equal(runs.filter((r) => r.input.lang === "en").length, 8);
+  assert.equal(runs.filter((r) => r.input.lang === "pt").length, 5);
+  for (const run of runs) {
+    assert.equal(run.input.searchTerms.length, 1);
+    assert.equal(run.input.maxItems, X_PAGE_SIZE);
+    assert.equal(run.options.page, 1);
+    assert.equal(run.input.since_time, String(NOW_S - 12 * 3600));
+    assert.match(run.input.searchTerms[0]!, new RegExp(` since_time:${NOW_S - 12 * 3600} until_time:${NOW_S} -filter:replies -filter:retweets$`));
+  }
+});
+
+test("X: primeira coleta (e coleta atrasada) olha no máximo 7 dias", () => {
+  const first = xRuns({ firstRun: true, since: NOW, now: NOW });
+  assert.ok(first.every((r) => r.input.since_time === String(NOW_S - 7 * 86_400)));
+  const late = xRuns({ firstRun: false, since: HOURS(24 * 30), now: NOW });
+  assert.ok(late.every((r) => r.input.since_time === String(NOW_S - 7 * 86_400)));
+});
+
+const tweetsAt = (count: number, oldestS: number) =>
+  Array.from({ length: count }, (_, i) => ({ id: String(i), createdAt: new Date((oldestS + i * 60) * 1000).toISOString() }));
+
+test("X: página cheia busca de novo até o post mais antigo", () => {
+  const [first] = xRuns({ firstRun: false, since: HOURS(10), now: NOW });
+  const oldest = NOW_S - 3600;
+  const next = xNextPage(first!, tweetsAt(X_PAGE_SIZE, oldest));
+  assert.ok(next);
+  assert.equal(next.options.page, 2);
+  assert.equal(next.input.lang, first!.input.lang);
+  assert.equal(next.input.since_time, first!.input.since_time);
+  assert.equal(
+    next.input.searchTerms[0],
+    first!.input.searchTerms[0]!.replace(`until_time:${NOW_S}`, `until_time:${oldest}`),
+  );
+  assert.match(next.label, /página 2/);
+});
+
+test("X: para com página incompleta, no início da janela ou no teto de páginas", () => {
+  const [first] = xRuns({ firstRun: false, since: HOURS(10), now: NOW });
+  const since = Number(first!.input.since_time);
+  assert.equal(xNextPage(first!, tweetsAt(X_PAGE_SIZE - 1, NOW_S - 3600)), null, "página incompleta");
+  assert.equal(xNextPage(first!, tweetsAt(X_PAGE_SIZE, since - 60)), null, "chegou ao início da janela");
+  const last = { ...first!, options: { ...first!.options, page: X_MAX_PAGES } };
+  assert.equal(xNextPage(last, tweetsAt(X_PAGE_SIZE, NOW_S - 3600)), null, "teto de páginas");
+  assert.equal(xNextPage(first!, Array.from({ length: X_PAGE_SIZE }, () => ({}))), null, "sem data");
 });
 
 // ── Reddit ─────────────────────────────────────────────────────────────────
