@@ -2,6 +2,8 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { canReuseCheckout, resolveSubscribeMethod } from "@vippin/core/domain/member-checkout";
+import type { SubscriptionPaymentMethod } from "@vippin/core/payments/subscription-gateway";
 import { isMembershipActive } from "@vippin/core/domain/member-area";
 import {
   CHECKOUT_REUSE_HOURS,
@@ -17,6 +19,18 @@ import { getSubscriptionGateway } from "@vippin/supabase/factories/payment-facto
 import { MemberAreaApiError } from "@/lib/member-area/members-server";
 import { hasPayoutDetails } from "@/lib/profile/payout-details";
 import { tooManySubscribeAttempts } from "./throttle-server";
+
+export function isPixAutomaticEnabled(): boolean {
+  return process.env.PIX_AUTOMATIC_ENABLED === "true";
+}
+
+export function subscriptionMethod(value: unknown): SubscriptionPaymentMethod {
+  try {
+    return resolveSubscribeMethod(value, isPixAutomaticEnabled());
+  } catch (error) {
+    throw new MemberAreaApiError(error instanceof Error ? error.message : "Método inválido.", 400);
+  }
+}
 
 type AdminClient = SupabaseClient;
 
@@ -195,8 +209,10 @@ export async function startSubscription(input: {
   userId: string;
   planId: string;
   interval: BillingInterval;
+  method?: SubscriptionPaymentMethod;
   origin: string;
 }): Promise<StartSubscriptionResult> {
+  const method = subscriptionMethod(input.method);
   const admin = createSupabaseAdminClient();
   const context = await loadPlanContext(admin, input.planId);
 
@@ -241,7 +257,7 @@ export async function startSubscription(input: {
   // Assinatura viva da mesma pessoa nesta área.
   const { data: live, error: liveError } = await admin
     .from("member_subscriptions")
-    .select("id, status, plan_id, interval, amount_cents, checkout_url, checkout_expires_at, abacate_checkout_id, created_at")
+    .select("id, status, plan_id, interval, amount_cents, checkout_method, checkout_url, checkout_expires_at, abacate_checkout_id, created_at")
     .eq("area_id", context.area.id)
     .eq("user_id", input.userId)
     .in("status", ["pendente", "ativa", "inadimplente"])
@@ -253,13 +269,12 @@ export async function startSubscription(input: {
     if (live.status !== "pendente") {
       throw new MemberAreaApiError("Você já tem uma assinatura nesta área.", 409);
     }
-    const reusable =
-      live.plan_id === context.plan.id &&
-      live.interval === input.interval &&
-      live.amount_cents === priceCents &&
-      live.checkout_url &&
-      live.checkout_expires_at &&
-      new Date(live.checkout_expires_at).getTime() > Date.now();
+    const reusable = canReuseCheckout(live, {
+      planId: context.plan.id,
+      interval: input.interval,
+      priceCents,
+      method,
+    });
     if (reusable) {
       return { subscriptionId: live.id as string, checkoutUrl: live.checkout_url as string };
     }
@@ -315,6 +330,7 @@ export async function startSubscription(input: {
       creator_id: context.area.creatorId,
       interval: input.interval,
       amount_cents: priceCents,
+      checkout_method: method,
       status: "pendente",
     })
     .select("id")
@@ -332,7 +348,7 @@ export async function startSubscription(input: {
       // Repetir o mesmo externalId devolve o mesmo checkout: retry seguro.
       externalId: subscriptionId,
       productId: product.abacate_product_id as string,
-      methods: ["card"],
+      methods: [method],
       maxInstallments: 1,
       retryPolicy: { ...SUBSCRIPTION_RETRY_POLICY },
       completionUrl: `${input.origin}${subscriptionReturnPath(context.creatorSlug, subscriptionId)}`,

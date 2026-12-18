@@ -13,6 +13,7 @@ export {
   PROFILE_LINKS_BUCKET,
   ASK_ME_ANSWERS_BUCKET,
   MEMBER_AREAS_BUCKET,
+  MEMBER_AREA_MEDIA_BUCKET,
   COMMUNITY_BUCKET,
 } from "@vippin/supabase/constants/buckets";
 

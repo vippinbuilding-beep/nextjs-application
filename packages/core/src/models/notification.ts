@@ -42,6 +42,7 @@ export type NotificationType =
   | "membership_expired"
   | "membership_canceled"
   | "membership_refunded"
+  | "creator_new_review"
   | "creator_new_subscriber"
   | "creator_subscriber_canceled"
   /** Para os donos da Vippin (admin_users): toda venda da plataforma. */
