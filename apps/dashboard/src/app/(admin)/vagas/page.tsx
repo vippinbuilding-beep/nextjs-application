@@ -10,6 +10,7 @@ import { JobBoardActionsForm } from "./job-board-actions-form";
 export const dynamic = "force-dynamic";
 
 const STATUS_LABELS: Record<string, string> = {
+  queued: "Na fila",
   running: "Rodando",
   ok: "Ok",
   failed: "Falhou",
@@ -45,7 +46,7 @@ function usd(value: number | null): string {
 function failingSources(runs: MonitorRun[]): Set<string> {
   const bySource = new Map<string, MonitorRun[]>();
   for (const run of runs) {
-    if (run.source === "triage" || run.status === "running") continue;
+    if (run.source === "triage" || run.status === "running" || run.status === "queued") continue;
     bySource.set(run.source, [...(bySource.get(run.source) ?? []), run]);
   }
   const failing = new Set<string>();

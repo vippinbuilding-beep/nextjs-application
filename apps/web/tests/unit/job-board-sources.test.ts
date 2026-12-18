@@ -143,16 +143,24 @@ test("LinkedIn: faixa salarial do texto, na moeda publicada", () => {
 });
 
 test("LinkedIn: vaga no Brasil aceita o Brasil; título precisa ser de edição", () => {
-  const [br, latam, other] = fixture("linkedin");
+  // Bug: o ator manda `postedDate` com hora ("2026-12-14T00:00:00.000Z") e a
+  // leitura só aceitava a data pura; as 500 vagas da coleta eram descartadas.
+  // A fixture agora é uma resposta real do ator (dataset de 17/12/2026).
+  const [br, remote, other] = fixture("linkedin");
   const job = linkedinToJob(br);
   assert.ok(job);
-  assert.equal(job.id, "linkedin-4219847745");
+  assert.equal(job.id, "linkedin-4500340994");
   assert.equal(job.location, "Aceita Brasil");
-  assert.equal(job.pay?.currency, "BRL");
-  assert.equal(job.postedAt, "2026-12-16T12:00:00.000Z");
-  assert.ok(job.hints?.includes("São Paulo, São Paulo, Brazil"));
-  assert.equal(linkedinToJob(latam)?.location, "América Latina");
-  assert.equal(linkedinToJob(other), null);
+  assert.equal(job.employer?.name, "Economart Atacadista");
+  assert.equal(job.postedAt, "2026-12-14T12:00:00.000Z");
+  assert.ok(job.hints?.includes("Belo Horizonte, Minas Gerais, Brazil"));
+  // Bug: o `description` do ator gruda as linhas ("Sobre a vagaNo Economart");
+  // o texto sai do `descriptionHtml`, que tem as quebras.
+  assert.ok(job.rawText.startsWith("Sobre a vaga"));
+  assert.ok(!job.rawText.includes("vagaNo"), job.rawText.slice(0, 80));
+  assert.equal(linkedinToJob(remote)?.postedAt, "2026-12-16T12:00:00.000Z");
+  assert.equal(linkedinToJob({ ...remote, location: "Latin America" })?.location, "América Latina");
+  assert.equal(linkedinToJob(other), null, "Designer Gráfico não é vaga de edição");
 });
 
 test("LinkedIn: 5 buscas no Brasil e 3 na América Latina; primeira coleta olha 7 dias", () => {

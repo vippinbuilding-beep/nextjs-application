@@ -50,3 +50,17 @@ export function apifyWebhookUrl(env: WebhookEnv, secret: string): string | null 
   if (bypass) params.push(`x-vercel-protection-bypass=${encodeURIComponent(bypass)}`);
   return `${base.replace(/\/+$/, "")}/api/webhooks/apify?${params.join("&")}`;
 }
+
+/** A URL do webhook com as variáveis do deploy (`null`: Apify sem segredo ou sem endereço). */
+export function apifyWebhookUrlFromEnv(): string | null {
+  const secret = process.env.APIFY_WEBHOOK_SECRET;
+  if (!secret) return null;
+  return apifyWebhookUrl(
+    {
+      NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+      VERCEL_BRANCH_URL: process.env.VERCEL_BRANCH_URL,
+      VERCEL_AUTOMATION_BYPASS_SECRET: process.env.VERCEL_AUTOMATION_BYPASS_SECRET,
+    },
+    secret,
+  );
+}

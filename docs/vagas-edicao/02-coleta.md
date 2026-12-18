@@ -144,6 +144,15 @@ Um cron diário (D9), sem polling:
      existe `VERCEL_AUTOMATION_BYPASS_SECRET`; sem isso, a proteção do preview
      devolveria 401 ao Apify. A Vercel não roda cron em preview: lá a coleta
      é disparada à mão.
+   - **Fila (`lib/job-board/queue.ts` e `dispatch.ts`):** cada busca entra
+     em `job_source_runs` como `queued`, com `actor_id`, `run_input` e
+     `run_options`, e só depois é disparada. Com `APIFY_FREE_TIER=true`
+     (plano grátis, 5 execuções simultâneas) saem 5 por vez e cada webhook
+     libera a próxima; a coleta completa leva uns 10 a 20 min. Sem a variável
+     (plano pago), saem todas de uma vez. Se o Apify recusar por limite de
+     execuções ou de memória, a busca volta para a fila em vez de falhar.
+     Coleta repetida não enfileira de novo uma fonte com busca na fila ou
+     rodando. Busca que não sai da fila em 20 h vira `failed`.
 2. **`/api/webhooks/apify`**: responde 200 na hora e processa em `after()`.
    - Confere `APIFY_WEBHOOK_SECRET`. Usa o payload só como aviso: busca a
      execução na API do Apify com o nosso token e só segue se o
@@ -154,7 +163,8 @@ Um cron diário (D9), sem polling:
      (quando o Apify informar).
    - Execução que estourou o próprio limite ainda tem dataset: guarda o que
      veio, marca `timed_out` e **não fecha** as vagas da fonte.
-   - No fim, chama a triagem do que está pendente (PR 3).
+   - Depois dispara a próxima busca da fila (mesmo se esta falhou) e chama a
+     triagem do que está pendente (PR 3).
 
 Sem dependência nova: o Apify é chamado por `fetch` em
 `lib/job-board/apify.ts`.

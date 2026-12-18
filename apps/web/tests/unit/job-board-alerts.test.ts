@@ -54,6 +54,19 @@ test("triagem e execução ainda rodando não entram", () => {
   assert.deepEqual(alerts.failedSources, []);
 });
 
+test("busca ainda na fila do Apify não conta como falha", () => {
+  const alerts = jobBoardAlerts({
+    now: NOW,
+    runs: [
+      { source: "reddit", status: "queued", startedAt: hoursAgo(2) },
+      { source: "reddit", status: "failed", startedAt: hoursAgo(26) },
+    ],
+    visibleNow: 300,
+    visibleBefore: 300,
+  });
+  assert.deepEqual(alerts.failedSources, []);
+});
+
 test("queda de mais de 50% nas visíveis vira alerta", () => {
   assert.deepEqual(
     jobBoardAlerts({ now: NOW, runs: [], visibleNow: 140, visibleBefore: 300 }).drop,

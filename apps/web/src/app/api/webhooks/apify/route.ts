@@ -3,7 +3,8 @@ import { after, type NextRequest } from "next/server";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 
 import { handleApifyRunFinished } from "@/lib/job-board/apify-webhook";
-import { isApifyWebhookAuthorized } from "@/lib/job-board/config";
+import { apifyWebhookUrlFromEnv, isApifyWebhookAuthorized } from "@/lib/job-board/config";
+import { dispatchQueuedRuns } from "@/lib/job-board/dispatch";
 import { runTriage } from "@/lib/job-board/triage";
 
 export const runtime = "nodejs";
@@ -34,12 +35,18 @@ export async function POST(request: NextRequest) {
 
   const deadline = Date.now() + maxDuration * 1000 - SAFETY_MS;
   after(async () => {
-    try {
-      const result = await handleApifyRunFinished(runId);
-      if (result.handled) await runTriage(createSupabaseAdminClient(), { deadline });
-    } catch (err) {
-      console.error("[job-board] webhook do Apify", runId, err instanceof Error ? err.message : err);
-    }
+    const db = createSupabaseAdminClient();
+    const log = (step: string, err: unknown) =>
+      console.error(`[job-board] webhook do Apify (${step})`, runId, err instanceof Error ? err.message : err);
+    const result = await handleApifyRunFinished(runId).catch((err) => {
+      log("execução", err);
+      return { handled: false };
+    });
+    // Uma execução terminou: abre vaga para a próxima busca da fila, mesmo
+    // que o processamento desta tenha falhado.
+    const webhookUrl = apifyWebhookUrlFromEnv();
+    if (webhookUrl) await dispatchQueuedRuns(db, { webhookUrl }).catch((err) => log("fila", err));
+    if (result.handled) await runTriage(db, { deadline }).catch((err) => log("triagem", err));
   });
   return Response.json({ ok: true }, { status: 202 });
 }

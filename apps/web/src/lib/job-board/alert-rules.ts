@@ -26,7 +26,7 @@ export function jobBoardAlerts(args: {
   // Por fonte: [dia atual (0–24 h), dia anterior (24–48 h)] → teve execução / teve uma boa.
   const days = new Map<string, { ran: [boolean, boolean]; good: [boolean, boolean] }>();
   for (const run of args.runs) {
-    if (run.source === "triage" || run.status === "running") continue;
+    if (run.source === "triage" || run.status === "running" || run.status === "queued") continue;
     const age = now - Date.parse(run.startedAt);
     if (!(age >= 0 && age < 2 * DAY_MS)) continue;
     const day = age < DAY_MS ? 0 : 1;
