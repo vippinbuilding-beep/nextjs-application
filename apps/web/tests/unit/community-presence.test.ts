@@ -158,3 +158,43 @@ test("the online list comes from the database, never from the channel", async (t
   await new Promise((resolve) => setImmediate(resolve));
   assert.ok(calls.some((call) => call.fn === "leave_area_presence"));
 });
+
+// Bug: any member could send `track` in a loop and every page online read the
+// presence list from the database every 400 ms.
+test("signals on the channel cause at most one read every 5 s", async (t) => {
+  const { supabase } = await import("@vippin/supabase/client/client");
+  const { subscribeToAreaPresence, PRESENCE_MIN_REFRESH_GAP_MS } = await import(
+    "@/lib/community/presence"
+  );
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"] });
+  let sync: () => void = () => {};
+  t.mock.method(supabase, "channel", () => ({
+    on(_type: string, _filter: unknown, callback: () => void) {
+      sync = callback;
+      return this;
+    },
+    subscribe() {},
+    track: async () => "ok",
+  }));
+  t.mock.method(supabase, "removeChannel", async () => "ok");
+  let reads = 0;
+  t.mock.method(supabase, "rpc", async (fn: string) => {
+    if (fn === "list_area_presence") reads += 1;
+    return { data: [], error: null };
+  });
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  const handle = subscribeToAreaPresence("flood-area", undefined, () => {});
+  await flush();
+
+  // 100 forged signals spread over 5 s: one read for the first burst, one after the gap.
+  for (let step = 0; step < 100; step += 1) {
+    sync();
+    t.mock.timers.tick(PRESENCE_MIN_REFRESH_GAP_MS / 100);
+    await flush();
+  }
+  t.mock.timers.tick(PRESENCE_MIN_REFRESH_GAP_MS);
+  await flush();
+  assert.ok(reads <= 2, `expected at most 2 reads, got ${reads}`);
+  assert.ok(reads >= 1);
+  handle.unsubscribe();
+});

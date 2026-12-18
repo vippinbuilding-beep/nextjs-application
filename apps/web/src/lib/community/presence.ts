@@ -11,6 +11,11 @@ type Handle = {
 
 /** Waits a little so a burst of signals becomes one read. */
 const REFRESH_DELAY_MS = 400;
+/**
+ * At most one read per 5 s: any member can send signals on the channel, so
+ * without this a loop of `track` calls makes everyone online hit the database.
+ */
+export const PRESENCE_MIN_REFRESH_GAP_MS = 5_000;
 
 const closing = new Map<string, Promise<unknown>>();
 const areas = new Map<string, ReturnType<typeof openPresence>>();
@@ -28,11 +33,14 @@ function openPresence(areaId: string, activity: PresenceActivity | undefined) {
   let subscribed = false;
   let stopped = false;
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastReadAt = -Infinity;
 
   const refresh = () => {
     if (stopped || refreshTimer) return;
+    const wait = Math.max(REFRESH_DELAY_MS, lastReadAt + PRESENCE_MIN_REFRESH_GAP_MS - Date.now());
     refreshTimer = setTimeout(() => {
       refreshTimer = undefined;
+      lastReadAt = Date.now();
       void communityRepository
         .listPresence(areaId)
         .then((entries) => {
@@ -41,7 +49,7 @@ function openPresence(areaId: string, activity: PresenceActivity | undefined) {
           listeners.forEach((notify) => notify(entries));
         })
         .catch(() => {});
-    }, REFRESH_DELAY_MS);
+    }, wait);
   };
 
   // Tell the database first, then ping the others so they read the new list.
