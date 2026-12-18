@@ -203,3 +203,14 @@ export function formatCalendarClock(now: Date, timeZone?: string): string {
   const zoneLabel = formatTimeZoneLabel(resolvedZone);
   return zoneLabel ? `${time}, ${zoneLabel}` : time;
 }
+
+/**
+ * Text under an empty month in the calendar. "Nenhum evento marcado" is only
+ * true when the agenda has no event at all; otherwise just this month is empty.
+ */
+export function calendarEmptyMessage(isOwner: boolean, agendaHasEvents: boolean): string {
+  if (agendaHasEvents) return "Nenhum evento neste mês.";
+  return isOwner
+    ? "Nenhum evento marcado. Agende o primeiro e seus membros recebem um aviso."
+    : "Nenhum evento marcado por enquanto. Você recebe um aviso quando sair o próximo.";
+}

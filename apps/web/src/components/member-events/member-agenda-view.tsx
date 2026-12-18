@@ -17,7 +17,11 @@ import { EventPhaseBadge } from "@/components/member-events/event-phase-badge";
 import { MemberEventCover } from "@/components/member-events/member-event-cover";
 import { MemberEventForm } from "@/components/member-events/member-event-form";
 import { useNow } from "@/hooks/use-now";
-import { buildMonthWeeks, mergeAgendaEvents } from "@/lib/member-events/calendar";
+import {
+  buildMonthWeeks,
+  calendarEmptyMessage,
+  mergeAgendaEvents,
+} from "@/lib/member-events/calendar";
 import {
   formatCountdown,
   formatEventShortDay,
@@ -175,9 +179,7 @@ export function MemberAgendaView() {
   );
   const displayedCalendarEvents = calendarEvents ?? allEvents;
 
-  const emptyMessage = isOwner
-    ? "Nenhum evento marcado. Agende o primeiro e seus membros recebem um aviso."
-    : "Nenhum evento marcado por enquanto. Você recebe um aviso quando sair o próximo.";
+  const emptyMessage = calendarEmptyMessage(isOwner, false);
 
   const showHeaderControls = view === "list" || loadError !== null || upcoming === null;
 
@@ -228,7 +230,9 @@ export function MemberAgendaView() {
               onScheduleDay={isOwner ? openScheduleDialog : undefined}
             />
             {displayedCalendarEvents.length === 0 && !calendarLoading && (
-              <p className="text-muted-foreground text-base">{emptyMessage}</p>
+              <p className="text-muted-foreground text-base">
+                {calendarEmptyMessage(isOwner, allEvents.length > 0)}
+              </p>
             )}
           </div>
         ) : (

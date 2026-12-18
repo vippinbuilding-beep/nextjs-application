@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  calendarEmptyMessage,
   WEEKDAY_LABELS,
   buildMonthWeeks,
   formatCalendarClock,
@@ -144,4 +145,13 @@ test("formatCalendarClock formats current time and timezone in pt-BR", () => {
     "18:54, horário de São Paulo",
   );
   assert.equal(formatCalendarClock(moment, "UTC"), "21:54, UTC");
+});
+
+// Bug: an empty month in the calendar said "Nenhum evento marcado por enquanto"
+// even with a live already scheduled for next month.
+test("empty month says only this month is empty when the agenda has events", () => {
+  assert.equal(calendarEmptyMessage(false, true), "Nenhum evento neste mês.");
+  assert.equal(calendarEmptyMessage(true, true), "Nenhum evento neste mês.");
+  assert.match(calendarEmptyMessage(false, false), /^Nenhum evento marcado por enquanto/);
+  assert.match(calendarEmptyMessage(true, false), /^Nenhum evento marcado\. Agende/);
 });
