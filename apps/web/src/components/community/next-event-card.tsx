@@ -4,7 +4,11 @@ import Link from "next/link";
 
 import { formatEventShortDay, formatEventTime } from "@/lib/member-events/format";
 import { nextEventHighlight } from "@/lib/member-events/highlight";
-import { getMemberEventPhase, memberEventPath } from "@vippin/core/domain/member-event";
+import {
+  getMemberEventPhase,
+  memberAgendaPath,
+  memberEventPath,
+} from "@vippin/core/domain/member-event";
 import type { MemberEvent } from "@vippin/core/models/member-event";
 import { Button } from "@vippin/ui/button";
 
@@ -25,7 +29,19 @@ export function NextEventCard({
 }: NextEventCardProps) {
   const highlight = nextEventHighlight(events, now);
   if (!highlight) {
-    return <p className="text-muted-foreground py-3 text-sm">Nenhuma live marcada</p>;
+    return (
+      <section aria-label="Lives" className="bg-card flex flex-col gap-2 rounded-3xl p-4">
+        <p className="text-sm font-medium">Próxima live</p>
+        <p className="text-muted-foreground text-sm">Nenhuma live marcada por enquanto.</p>
+        <Link
+          href={memberAgendaPath(creatorSlug)}
+          onClick={onNavigate}
+          className="text-link w-fit rounded-md text-sm font-medium outline-none hover:underline focus-visible:ring-4 focus-visible:ring-ring/30"
+        >
+          Ver agenda
+        </Link>
+      </section>
+    );
   }
   const { event, live } = highlight;
   const later = events
