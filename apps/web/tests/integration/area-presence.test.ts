@@ -50,8 +50,11 @@ test("presence is written only as the logged-in user and read back from the data
   assert.deepEqual(await list(), [{ user_id: f.memberId, activity: { kind: "agenda" } }]);
 
   // A channel outside the viewer's plan never shows its name.
+  const { data: vip } = await db.from("member_plans")
+    .insert({ area_id: f.areaId, name: "Plano VIP", price_cents: 4990 })
+    .select("id").single().throwOnError();
   await db.from("community_channels").insert({
-    area_id: f.areaId, name: `vip-${f.tag}`, plan_ids: [crypto.randomUUID()],
+    area_id: f.areaId, name: `vip-${f.tag}`, plan_ids: [vip!.id],
   }).throwOnError();
   await member.rpc("touch_area_presence", {
     p_area_id: f.areaId, p_activity: { kind: "channel", channel: `vip-${f.tag}` },
