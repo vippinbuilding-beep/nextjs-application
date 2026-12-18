@@ -84,13 +84,26 @@ function openPresence(areaId: string, activity: PresenceActivity | undefined) {
   // touch (a late touch would bring the row back for 90 s).
   const enqueue = (write: () => Promise<unknown>) => enqueueWrite(areaId, write);
 
+  // One touch waits in the queue at a time: it reads `current` when it runs,
+  // so more of them (heartbeats, route changes on a stuck network) would only
+  // hold the queue longer, up to 10 s each.
+  let touchQueued = false;
+
   // Tell the database first, then ping the others so they read the new list.
   const touch = () => {
-    if (stopped) return;
+    if (stopped || touchQueued) return;
+    touchQueued = true;
     void enqueue(async () => {
+      touchQueued = false;
       if (stopped) return;
       await communityRepository.touchPresence(areaId, current);
-      if (subscribed && !stopped) void channel.track({ at: Date.now() });
+      if (stopped) {
+        // It landed after we left (it outlived the 10 s timeout and the leave
+        // already ran): leave again, unless the area is open again meanwhile.
+        if (!areas.has(areaId)) void enqueue(() => communityRepository.leavePresence(areaId));
+        return;
+      }
+      if (subscribed) void channel.track({ at: Date.now() });
       refresh();
     });
   };

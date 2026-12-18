@@ -231,8 +231,11 @@ test("leaving waits for the last touch, so it always lands last", async (t) => {
   assert.deepEqual(order, []);
   slowTouch.resolve();
   for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve));
-  // The touch in flight lands, the queued one is dropped, and leave comes last.
-  assert.deepEqual(order, ["touch", "leave"]);
+  // The touch in flight lands, the queued one is dropped, and leave comes last
+  // (a repeated leave is harmless).
+  assert.equal(order[0], "touch");
+  assert.equal(order.filter((call) => call === "touch").length, 1);
+  assert.equal(order.at(-1), "leave");
 });
 
 // Bug: each instance had its own write queue. On a remount, the first touch of
@@ -308,4 +311,81 @@ test("a stuck write stops holding the queue after the timeout", async (t) => {
   t.mock.timers.tick(PRESENCE_WRITE_TIMEOUT_MS);
   await flush();
   assert.ok(calls.includes("leave_area_presence"), "leave goes out after the timeout");
+});
+
+// Bug: the 10 s timeout only freed the queue; the stuck touch kept going. The
+// leave ran, then the late touch reached the database and brought the row
+// back, so the person stayed "online" after leaving.
+test("a touch that lands after the leave is undone", async (t) => {
+  const { supabase } = await import("@vippin/supabase/client/client");
+  const { subscribeToAreaPresence, PRESENCE_WRITE_TIMEOUT_MS } = await import(
+    "@/lib/community/presence"
+  );
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"] });
+  t.mock.method(supabase, "channel", () => ({
+    on() { return this; },
+    subscribe() {},
+    track: async () => "ok",
+  }));
+  t.mock.method(supabase, "removeChannel", async () => "ok");
+  const order: string[] = [];
+  const lateTouch = Promise.withResolvers<void>();
+  let touches = 0;
+  t.mock.method(supabase, "rpc", async (fn: string) => {
+    if (fn === "touch_area_presence") {
+      if ((touches += 1) === 1) await lateTouch.promise;
+      order.push("touch");
+    } else if (fn === "leave_area_presence") {
+      order.push("leave");
+    }
+    return { data: [], error: null };
+  });
+  const flush = async () => {
+    for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  };
+  const handle = subscribeToAreaPresence("late-area", { kind: "home" }, () => {});
+  await flush();
+  handle.unsubscribe();
+  t.mock.timers.tick(PRESENCE_WRITE_TIMEOUT_MS);
+  await flush();
+  assert.deepEqual(order, ["leave"], "the leave ran after the timeout");
+  lateTouch.resolve();
+  await flush();
+  assert.deepEqual(order, ["leave", "touch", "leave"], "the late touch is undone");
+});
+
+// Bug: every heartbeat and route change queued one more touch. With the
+// network stuck, six channel changes meant a minute before the leave ran.
+test("only one touch waits in the queue at a time", async (t) => {
+  const { supabase } = await import("@vippin/supabase/client/client");
+  const { subscribeToAreaPresence } = await import("@/lib/community/presence");
+  t.mock.method(supabase, "channel", () => ({
+    on() { return this; },
+    subscribe() {},
+    track: async () => "ok",
+  }));
+  t.mock.method(supabase, "removeChannel", async () => "ok");
+  const stuck = Promise.withResolvers<void>();
+  const touched: unknown[] = [];
+  t.mock.method(supabase, "rpc", async (fn: string, args: { p_activity?: unknown }) => {
+    if (fn === "touch_area_presence") {
+      touched.push(args.p_activity);
+      if (touched.length === 1) await stuck.promise;
+    }
+    return { data: [], error: null };
+  });
+  const flush = async () => {
+    for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  };
+  const handle = subscribeToAreaPresence("coalesce-area", { kind: "home" }, () => {});
+  await flush();
+  for (const channel of ["a", "b", "c", "d", "e", "f"]) {
+    handle.updateActivity({ kind: "channel", channel });
+  }
+  stuck.resolve();
+  await flush();
+  // The stuck first touch, then a single one with the latest activity.
+  assert.deepEqual(touched, [{ kind: "home" }, { kind: "channel", channel: "f" }]);
+  handle.unsubscribe();
+  await flush();
 });
