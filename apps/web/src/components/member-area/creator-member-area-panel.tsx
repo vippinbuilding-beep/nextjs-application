@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, ExternalLink, MessagesSquare, Users } from "lucide-react";
+import { CalendarDays, ExternalLink, Film, MessagesSquare, Users } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -170,6 +170,12 @@ export function CreatorMemberAreaPanel() {
               <Link href="/painel/membros/eventos">
                 <CalendarDays className="size-4" />
                 Eventos
+              </Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link href="/painel/membros/gravacoes">
+                <Film className="size-4" />
+                Gravações
               </Link>
             </Button>
             {user.slug && (

@@ -5,6 +5,7 @@ import {
   BriefcaseBusiness,
   CalendarDays,
   ChevronDown,
+  Film,
   Lock,
   Megaphone,
   Menu,
@@ -31,6 +32,7 @@ import { communityPath } from "@vippin/core/domain/community";
 import { memberJobsPath } from "@vippin/core/domain/job-board";
 import { memberAreaPublicPath } from "@vippin/core/domain/member-area";
 import { memberAgendaPath } from "@vippin/core/domain/member-event";
+import { memberRecordingsListPath } from "@/lib/recordings/format";
 import type { CommunityChannel, CommunityPerson } from "@vippin/core/models/community";
 import type { MemberEvent } from "@vippin/core/models/member-event";
 import {
@@ -76,9 +78,10 @@ export function CommunityShell({
   const channelName = params.channel ? decodeURIComponent(params.channel) : undefined;
   const pathname = usePathname();
   const inAgenda = pathname.startsWith(memberAgendaPath(creatorSlug));
+  const inRecordings = pathname.startsWith(memberRecordingsListPath(creatorSlug));
   const inJobs = jobsEnabled && pathname.startsWith(memberJobsPath(creatorSlug));
-  // Agenda e vagas não são canal: sem redirecionar para o primeiro canal.
-  const outsideChannels = inAgenda || inJobs;
+  // Agenda, gravações e vagas não são canal: sem redirecionar para o primeiro canal.
+  const outsideChannels = inAgenda || inRecordings || inJobs;
 
   const [channels, setChannels] = useState<CommunityChannel[] | null>(null);
   const [unread, setUnread] = useState<Record<string, number>>({});
@@ -254,7 +257,7 @@ export function CommunityShell({
 
   if (loading || !user || !value) return <ScreenLoading />;
 
-  // Sem canal visível = não participa (o dono ainda abre a agenda e as vagas).
+  // Sem canal visível = não participa (o dono ainda abre a agenda, gravações e vagas).
   if (channels!.length === 0 && !(isOwner && outsideChannels)) {
     return (
       <LayoutBackground element="main" className="flex min-h-svh items-center justify-center p-6">
@@ -289,6 +292,7 @@ export function CommunityShell({
       channels={channels!}
       activeId={outsideChannels ? undefined : activeChannel?.id}
       agendaActive={inAgenda}
+      recordingsActive={inRecordings}
       jobsActive={inJobs}
       jobsEnabled={jobsEnabled}
       unread={unread}
@@ -330,7 +334,15 @@ export function CommunityShell({
               className="max-w-full"
             />
             <span className="text-muted-foreground truncate text-xs lg:hidden">
-              {inAgenda ? "Agenda" : inJobs ? "Vagas" : activeChannel ? `#${activeChannel.name}` : creatorName}
+              {inRecordings
+                ? "Gravações"
+                : inAgenda
+                  ? "Agenda"
+                  : inJobs
+                    ? "Vagas"
+                    : activeChannel
+                      ? `#${activeChannel.name}`
+                      : creatorName}
             </span>
             <span className="text-muted-foreground hidden truncate text-xs lg:block">
               {creatorName}
@@ -436,6 +448,7 @@ interface ChannelListProps {
   channels: CommunityChannel[];
   activeId?: string;
   agendaActive: boolean;
+  recordingsActive: boolean;
   jobsActive: boolean;
   jobsEnabled: boolean;
   unread: Record<string, number>;
@@ -450,6 +463,7 @@ function ChannelList({
   channels,
   activeId,
   agendaActive,
+  recordingsActive,
   jobsActive,
   jobsEnabled,
   unread,
@@ -479,6 +493,20 @@ function ChannelList({
       >
         <CalendarDays className="size-4 shrink-0" aria-hidden />
         <span className="min-w-0 flex-1 truncate">Agenda</span>
+      </Link>
+      <Link
+        href={memberRecordingsListPath(creatorSlug)}
+        onClick={onNavigate}
+        aria-current={recordingsActive ? "page" : undefined}
+        className={cn(
+          "flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30",
+          recordingsActive
+            ? "bg-secondary text-secondary-foreground font-semibold"
+            : "text-muted-foreground hover:bg-accent hover:text-foreground",
+        )}
+      >
+        <Film className="size-4 shrink-0" aria-hidden />
+        <span className="min-w-0 flex-1 truncate">Gravações</span>
       </Link>
       {jobsEnabled && (
         <Link

@@ -84,6 +84,8 @@ export function getSubscriptionGateway() {
 }
 
 export const pix = {
+  chargeStatus: "pending" as "pending" | "paid" | "expired",
+  charges: [] as { amountCents: number; description?: string; metadata: { recordingPurchaseId: string } }[],
   fail: false,
   networkError: false,
   delayMs: 0,
@@ -93,6 +95,11 @@ export const pix = {
 
 export function getPaymentGateway() {
   return {
+    async getPixChargeStatus() { return pix.chargeStatus; },
+    async createPixCharge(input: typeof pix.charges[number]) {
+      pix.charges.push(input);
+      return { id: crypto.randomUUID(), brCode: "code", brCodeBase64: "image", expiresAt: new Date(Date.now() + 3600000) };
+    },
     async sendPix(input: { amountCents: number; externalId: string }) {
       if (pix.fail) throw new AbacatePayApiError("Pix falso recusado", 400);
       if (pix.networkError) throw new TypeError("fetch failed");
