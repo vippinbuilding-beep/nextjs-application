@@ -2,6 +2,7 @@ import type {
   PurchasedRecording,
   Recording,
   RecordingComment,
+  RecordingProgress,
   RecordingRatingSummary,
 } from "../models/recording";
 
@@ -50,4 +51,12 @@ export interface RecordingRepository {
 
   /** "Minhas compras": gravações pagas por quem está logado. */
   listMyPurchases(): Promise<PurchasedRecording[]>;
+
+  /** Progress of the logged-in user in the area's videos (most recent first). */
+  listMyProgress(areaId: string): Promise<RecordingProgress[]>;
+  /**
+   * Saves where the logged-in user is (upsert). Only for who can watch the
+   * video; `completed` is computed by the database rule (90%+), never sent.
+   */
+  saveProgress(recordingId: string, positionSeconds: number, durationSeconds: number): Promise<void>;
 }

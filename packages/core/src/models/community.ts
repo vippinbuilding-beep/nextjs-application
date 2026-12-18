@@ -58,6 +58,17 @@ export interface CommunityPerson {
   isOwner: boolean;
 }
 
+/** Who is online in the area right now (Realtime Presence, no database). */
+export interface CommunityPresenceMember {
+  userId: string;
+  name: string;
+  avatarPath?: string;
+  avatarUrl?: string;
+  isOwner: boolean;
+  /** Short pt-BR text of what they are doing ("vendo Cor que conta história", "em #geral"). */
+  activity?: string;
+}
+
 /** One page of the "Membros" tab. */
 export interface CommunityMembersPage {
   /** Owner first (only on the first page), then members by join date. */

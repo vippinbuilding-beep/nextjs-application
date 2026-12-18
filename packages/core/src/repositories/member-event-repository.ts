@@ -16,6 +16,8 @@ export interface MemberEventRepository {
   listUpcoming(areaId: string): Promise<MemberEvent[]>;
   /** Eventos que já acabaram, do mais recente. */
   listPast(areaId: string, limit?: number): Promise<MemberEvent[]>;
+  /** Events (not cancelled) starting in [from, to), for the agenda calendar month. */
+  listInRange(areaId: string, from: Date, to: Date): Promise<MemberEvent[]>;
   getById(eventId: string): Promise<MemberEvent | null>;
   getBySlug(areaId: string, slug: string): Promise<MemberEvent | null>;
 

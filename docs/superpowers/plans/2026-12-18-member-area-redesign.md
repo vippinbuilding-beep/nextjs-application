@@ -97,3 +97,70 @@ Commite na sua branch com mensagens em pt-BR no padrão `feat(membros): ...`. **
 ## Depois (Claude)
 
 Merge das duas frentes em `feat/member-area-redesign`, `pnpm dev:web`, prints no Chrome (desktop e celular) comparando com as referências, ajustes finos e veredito para o dono. Push e PR só quando o dono pedir.
+
+---
+
+# Fase 2 — Backend e encaixe (dono, 18/12: "faz o backend de toda essa estrutura, incluindo o criador poder agendar")
+
+**Calls do Claude (o dono pode corrigir):**
+1. **Continuar assistindo** (não é curso, então sem módulos): cada membro tem a posição salva por vídeo. O Início ganha a fileira "Continuar assistindo", os cards e a lista da página do vídeo mostram a barra de progresso e "Assistindo 45%", e o player retoma de onde parou. Visto = 90%+.
+2. **Online agora** na coluna da direita: Realtime Presence em canal privado da área, sem tabela. Mostra foto, nome e o que a pessoa está fazendo ("vendo {vídeo}", "em #geral", "na agenda"). Só dono e membros ativos entram no canal.
+3. **Número de membros** embaixo do nome da área, com o total da aba Membros.
+4. **Criador agenda pela própria agenda:** o "+" e o clique num dia vazio do calendário (só o dono) abrem um diálogo com o formulário de evento que já existe, com a data preenchida (19h no fuso de Brasília). Salvou, o calendário atualiza na hora, sem sair da área. O calendário busca o mês visível com `listInRange`, sem depender do limite de `listPast`.
+5. Fora: módulos, "Marcar como feita" manual, busca global.
+
+**Contrato (Task 0 da fase 2, Claude, já no branch):**
+- `RecordingProgress` (`@vippin/core/models/recording`), `CommunityPresenceMember` (`@vippin/core/models/community`).
+- `recordingRepository.listMyProgress(areaId)` e `saveProgress(recordingId, positionSeconds, durationSeconds)`.
+- `memberEventRepository.listInRange(areaId, from, to)`.
+- `@vippin/core/domain/recording-progress`: `PROGRESS_SAVE_INTERVAL_MS`, `PROGRESS_COMPLETED_RATIO`, `PROGRESS_MIN_SECONDS`, `progressPercent`, `resumePosition`.
+- `apps/web/src/lib/community/presence.ts`: `subscribeToAreaPresence(areaId, me, listener)` → `{ unsubscribe, updateActivity }`.
+- Tudo isso hoje é stub: as funções lançam "not implemented" e a presença não faz nada. O Codex implementa sem mudar as assinaturas. Se precisar mudar alguma, para e explica.
+
+| Quem | Branch / worktree | Tasks |
+|------|-------------------|-------|
+| Codex | `feat/member-area-backend` em `~/Work/nextjs-application-codex-member-design` | B1–B4 |
+| agy | `feat/member-area-wiring` em `~/Work/nextjs-application-agy-member-design` | W1–W4 |
+
+**Fronteira:** o Codex mexe em migrations, `packages/**`, `apps/web/src/app/api/**`, `apps/web/src/lib/community/presence.ts`, `apps/web/src/lib/member-events/**` (fora de `calendar.ts`) e `apps/web/tests/**`. O agy mexe só em `apps/web/src/components/**` e `apps/web/src/hooks/**`, e não muda o contrato.
+
+## Frente Codex: backend
+
+### B1: progresso dos vídeos
+- [ ] Migration `apps/web/supabase/migrations/20270116_recording_progress.sql`: tabela `recording_progress` (`user_id`, `recording_id`, `position_seconds` ≥ 0, `duration_seconds` > 0 ou null, `completed` boolean, `updated_at`), PK (`user_id`, `recording_id`), FKs com `on delete cascade`, índice por (`user_id`, `updated_at desc`), RLS: cada um só lê e escreve as próprias linhas, e só grava em vídeo publicado a que tem acesso (`private.has_recording_access` ou o equivalente que existir). Faça uma RPC `save_recording_progress(p_recording_id, p_position, p_duration)` (`security invoker` ou `definer` com checagens) que faz o upsert, calcula `completed` (90%+, nunca volta para false) e limita a posição à duração. CHECKs no banco.
+- [ ] `listMyProgress` (só vídeos publicados da área, mais recente primeiro) e `saveProgress` (chama a RPC) no `SupabaseRecordingRepository`.
+- [ ] `progressPercent` e `resumePosition` com testes unitários escritos antes (TDD) em `apps/web/tests/unit/recording-progress.test.ts`.
+- [ ] Teste de integração em `apps/web/tests/integration/` seguindo os existentes (membro salva e lê o próprio; outro usuário não lê; quem não tem acesso não grava; completed não volta). Ele só roda com o banco de teste: se não houver `VIPPIN_TEST_DB_REF`, escreva mesmo assim e diga que não rodou.
+
+### B2: agenda por mês
+- [ ] `listInRange` no `SupabaseMemberEventRepository` (mesma visibilidade de `listUpcoming`/`listPast`, sem cancelados, ordenado por início). Se a RLS já cobre, é só a consulta.
+
+### B3: presença
+- [ ] Migration `20270117_area_presence_realtime.sql`: política de Realtime Authorization em `realtime.messages` para os tópicos `area-presence:{areaId}` (select e insert de presença só para dono ou membro ativo da área; usar as funções `private.*` que já existem para acesso à área). Leia a doc da Supabase (Realtime Authorization, canais privados) e siga o padrão.
+- [ ] Implementar `subscribeToAreaPresence` em `apps/web/src/lib/community/presence.ts`: canal `private: true`, `presence.key = userId`, track de `me`, junta por usuário, `updateActivity` re-tracka. Uma assinatura por área compartilhada entre componentes, como o `realtime.ts`.
+- [ ] Função pura que junta o estado de presença em lista única por usuário (dono primeiro, depois por nome), com teste unitário.
+
+### B4: verificação
+- [ ] Em `apps/web`: `mise exec node@24 -- npx -y pnpm@12.18.0 test`, `mise exec node@24 -- npx tsc --noEmit`, `mise exec node@24 -- npx next lint --dir src`. Não aplique as migrations em banco nenhum: o Claude aplica depois de revisar.
+
+## Frente agy: encaixe nas telas
+
+### W1: continuar assistindo
+- [ ] Hook `apps/web/src/hooks/use-recording-progress.ts` (ou em `components/recordings/`): carrega `listMyProgress(areaId)` uma vez por área e expõe um mapa por `recordingId`. Falhou = sem progresso, sem erro na tela.
+- [ ] Player da página do vídeo: retoma em `resumePosition(...)` e salva com `saveProgress` a cada `PROGRESS_SAVE_INTERVAL_MS` tocando, ao pausar, ao terminar e ao sair da página (`pagehide`), só acima de `PROGRESS_MIN_SECONDS`. Não reescreva o player: use eventos do `<video>` que o `RecordingVideoPlayer`/`video-player.tsx` já expõe (se precisar de uma prop `onTimeUpdate`/`onReady`, adicione do jeito mais simples e diga no relatório).
+- [ ] Início: fileira "Continuar assistindo" antes de "Vídeos novos" (só os não concluídos, mais recente primeiro; some se vazia). Cards com barra fina de progresso embaixo da arte (`bg-primary` sobre `bg-white/20`, animando com `scaleX`) e, na linha de baixo, "45%" ou "Visto".
+- [ ] Página do vídeo: na lista "Mais vídeos", barra de progresso nas miniaturas e "Assistindo agora", "45% visto" ou "Visto".
+
+### W2: online agora e número de membros
+- [ ] Na casca (`community-shell.tsx`): assinar `subscribeToAreaPresence` com o usuário logado e `updateActivity` conforme a página ("vendo {título}", "em #canal", "na agenda", "em membros", "nas vagas", "no início"). Na coluna da direita, abaixo da live: "Online agora" com o número e até 8 pessoas (avatar com bolinha `bg-success`, nome, atividade); "e mais N" se passar. Se só você estiver online, a seção mostra só você. Na página do vídeo (rota de foco) a presença continua, só não aparece.
+- [ ] Embaixo do nome da área, na coluna esquerda: "N membros" (total de `communityRepository.listMembers(areaId, 0, "")`), link para a aba Membros.
+
+### W3: criador agenda pela agenda
+- [ ] `MemberEventForm` ganha props opcionais `defaultStartsAt?: Date` e `onSaved?: (event: MemberEvent) => void` (com `onSaved`, não navega para o painel). O painel continua igual.
+- [ ] Na agenda, para o dono: o "+" e o clique num dia vazio do calendário (num dia com eventos, um botão "+" pequeno no canto ao passar o mouse) abrem um `Dialog` com o formulário (planos via `memberAreaRepository.listPlans(areaId)`, data do dia às 19h). Salvou: fecha, recarrega o mês e mostra toast "Evento marcado". Dia que já passou não abre.
+- [ ] O calendário passa a buscar o mês visível com `listInRange(areaId, início da grade, fim da grade)` ao trocar de mês, com estado de carregando discreto na grade. A visão Lista continua com `listUpcoming`/`listPast`.
+
+### W4: verificação
+- [ ] Mesmos comandos da B4. Os stubs lançam erro até o merge com o Codex: trate o erro (sem quebrar a tela) e teste a lógica de UI que der com funções puras.
+
+Commits em pt-BR (`feat(membros): ...`), sem push. Relatório final: arquivos, o que ficou de fora, verificações.

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Recording, RecordingComment, RecordingPurchase, PurchasedRecording } from "@vippin/core/models/recording";
+import type { Recording, RecordingComment, RecordingProgress, RecordingPurchase, PurchasedRecording } from "@vippin/core/models/recording";
 import type { RecordingInput, RecordingRepository, RecordingSaleInput } from "@vippin/core/repositories/recording-repository";
 
 export interface RecordingRow {
@@ -189,6 +189,18 @@ export class SupabaseRecordingRepository implements RecordingRepository {
       recording_id: recordingId, user_id: await this.userId(), stars,
     }).throwOnError();
     return this.getRatingSummary(recordingId);
+  }
+
+  async listMyProgress(_areaId: string): Promise<RecordingProgress[]> {
+    throw new Error("listMyProgress: not implemented yet (member area backend, Codex).");
+  }
+
+  async saveProgress(
+    _recordingId: string,
+    _positionSeconds: number,
+    _durationSeconds: number
+  ): Promise<void> {
+    throw new Error("saveProgress: not implemented yet (member area backend, Codex).");
   }
 
   async listMyPurchases(): Promise<PurchasedRecording[]> {
