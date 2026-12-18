@@ -79,7 +79,8 @@ export function linkedinToJob(item: LinkedinJob): RawJob | null {
   if (!item?.id || !item.title || !EDITING_TITLE.test(item.title)) return null;
   const postedAt = dateOnlyToIso(item.postedDate);
   if (!postedAt || !item.url?.startsWith("https://")) return null;
-  const text = item.description?.trim() || htmlToText(item.descriptionHtml);
+  // O `description` do ator gruda as linhas; o HTML tem as quebras.
+  const text = htmlToText(item.descriptionHtml) || item.description?.trim() || "";
   return {
     id: `linkedin-${item.id}`,
     source: "linkedin",
