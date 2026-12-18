@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   channelActivity,
-  readPresence,
+  readPresenceRows,
   resolvePresence,
 } from "@vippin/core/domain/community-presence";
 import type { CommunityPerson } from "@vippin/core/models/community";
@@ -14,15 +14,28 @@ const people = new Map([owner, ana, bia].map((person) => [person.id, person]));
 const channels = new Set(["geral"]);
 const videoId = "0b6f5f5e-8d0c-4a51-9c3a-2f1d2a3b4c5d";
 const videos = new Map([[videoId, "Cor que conta história"]]);
+// Shape of `list_area_presence`: one row per user, activity as stored.
 const online = (state: Record<string, unknown[]>) =>
-  resolvePresence(readPresence(state), people, channels, videos);
+  resolvePresence(
+    readPresenceRows(
+      Object.entries(state).flatMap(([userId, sessions]) =>
+        sessions.map((session) => ({
+          user_id: userId,
+          activity: (session as { activity?: unknown }).activity ?? null,
+        }))
+      )
+    ),
+    people,
+    channels,
+    videos
+  );
 
 test("multiple tabs count once, owner first then names in Portuguese", () => {
   assert.deepEqual(
     online({ 3: [{}], 2: [{}, {}], 1: [{ activity: { kind: "agenda" } }] }).map((m) => m.name),
     ["Zé", "Âna", "Bia"]
   );
-  assert.deepEqual(readPresence({}), []);
+  assert.deepEqual(readPresenceRows([]), []);
 });
 
 // Bug: a member tracked a forged payload (someone else's name, isOwner: true)
@@ -83,8 +96,8 @@ test("a shared presence channel waits for teardown before reopening", async (t) 
     presenceState() { return {}; },
   }));
   const remove = t.mock.method(supabase, "removeChannel", () => closed.promise);
-  const me = { userId: "1" };
-  const join = () => subscribeToAreaPresence("area", me, () => {});
+  t.mock.method(supabase, "rpc", async () => ({ data: [], error: null }));
+  const join = () => subscribeToAreaPresence("area", { kind: "home" }, () => {});
   const first = join();
   const second = join();
   first.unsubscribe();
@@ -96,4 +109,52 @@ test("a shared presence channel waits for teardown before reopening", async (t) 
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(open.mock.callCount(), 2);
   third.unsubscribe();
+});
+
+// Bug: the online list came from the Realtime channel, whose key the browser
+// picks, so a member could make the creator look online doing anything.
+test("the online list comes from the database, never from the channel", async (t) => {
+  const { supabase } = await import("@vippin/supabase/client/client");
+  const { subscribeToAreaPresence } = await import("@/lib/community/presence");
+  let sync: () => void = () => {};
+  const tracked: unknown[] = [];
+  t.mock.method(supabase, "channel", () => ({
+    on(_type: string, _filter: unknown, callback: () => void) {
+      sync = callback;
+      return this;
+    },
+    subscribe(callback: (status: string) => void) {
+      callback("SUBSCRIBED");
+    },
+    track(payload: unknown) {
+      tracked.push(payload);
+      return Promise.resolve("ok");
+    },
+    // A forged session: never read.
+    presenceState() {
+      return { 1: [{ activity: { kind: "agenda" } }] };
+    },
+  }));
+  t.mock.method(supabase, "removeChannel", async () => "ok");
+  const calls: { fn: string; args: unknown }[] = [];
+  t.mock.method(supabase, "rpc", async (fn: string, args: unknown) => {
+    calls.push({ fn, args });
+    return fn === "list_area_presence"
+      ? { data: [{ user_id: "2", activity: { kind: "people" } }], error: null }
+      : { data: null, error: null };
+  });
+  const seen: unknown[] = [];
+  const handle = subscribeToAreaPresence("forged-area", { kind: "home" }, (entries) => seen.push(entries));
+  sync();
+  await new Promise((resolve) => setTimeout(resolve, 500));
+
+  // The browser only sends its activity; the database fills in who it is.
+  const touch = calls.find((call) => call.fn === "touch_area_presence");
+  assert.deepEqual(touch?.args, { p_area_id: "forged-area", p_activity: { kind: "home" } });
+  assert.ok(tracked.every((payload) => !("activity" in (payload as object))));
+  assert.deepEqual(seen.at(-1), [{ userId: "2", activity: { kind: "people" } }]);
+
+  handle.unsubscribe();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(calls.some((call) => call.fn === "leave_area_presence"));
 });

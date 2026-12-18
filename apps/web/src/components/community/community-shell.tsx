@@ -277,13 +277,13 @@ export function CommunityShell({
   const routeActivityRef = useRef<PresenceActivity | undefined>(routeActivity);
   routeActivityRef.current = routeActivity;
 
-  // Realtime Presence: stays active even on focus routes (video page), only hidden visually.
+  // "Online agora" (confirmed by the database): stays active even on focus routes (video page), only hidden visually.
   useEffect(() => {
     if (!userId || !hasAreaAccess) return;
     try {
       const handle = subscribeToAreaPresence(
         areaId,
-        { userId, activity: routeActivityRef.current },
+        routeActivityRef.current,
         setPresenceEntries
       );
       presenceHandleRef.current = handle;

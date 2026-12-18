@@ -58,7 +58,22 @@ export interface CommunityPerson {
   isOwner: boolean;
 }
 
-/** Who is online in the area right now (Realtime Presence, no database). */
+/**
+ * What someone is doing, as a code: the viewer builds the text, so nobody can
+ * write free text under someone else's name.
+ */
+export type PresenceActivity =
+  | { kind: "home" | "agenda" | "people" | "jobs" | "community" }
+  | { kind: "channel"; channel: string }
+  | { kind: "video"; videoId: string };
+
+/** One person online, as confirmed by the database (`list_area_presence`). */
+export interface PresenceEntry {
+  userId: string;
+  activity?: PresenceActivity;
+}
+
+/** Who is online in the area right now, ready to show. */
 export interface CommunityPresenceMember {
   userId: string;
   name: string;

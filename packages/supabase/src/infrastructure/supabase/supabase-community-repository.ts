@@ -1,6 +1,7 @@
 import { supabase } from "../../client/client";
 import { COMMUNITY_BUCKET } from "../../constants/buckets";
 import { COMMUNITY_LIMITS } from "@vippin/core/domain/community";
+import { readPresenceRows } from "@vippin/core/domain/community-presence";
 import type {
   CommunityAttachment,
   CommunityChannel,
@@ -10,6 +11,8 @@ import type {
   CommunityPostPage,
   CommunityPostPolicy,
   CommunityReactionSummary,
+  PresenceActivity,
+  PresenceEntry,
 } from "@vippin/core/models/community";
 import type {
   CommunityChannelInput,
@@ -419,6 +422,25 @@ export class SupabaseCommunityRepository implements CommunityRepository {
     if (!response.ok) throw await readApiError(response, "Não foi possível carregar os membros.");
     const body = (await response.json()) as { people: CommunityPerson[] };
     return body.people;
+  }
+
+  async touchPresence(areaId: string, activity: PresenceActivity | undefined): Promise<void> {
+    const { error } = await supabase.rpc("touch_area_presence", {
+      p_area_id: areaId,
+      p_activity: activity ?? null,
+    });
+    if (error) throw new Error(error.message);
+  }
+
+  async leavePresence(areaId: string): Promise<void> {
+    const { error } = await supabase.rpc("leave_area_presence", { p_area_id: areaId });
+    if (error) throw new Error(error.message);
+  }
+
+  async listPresence(areaId: string): Promise<PresenceEntry[]> {
+    const { data, error } = await supabase.rpc("list_area_presence", { p_area_id: areaId });
+    if (error) throw new Error(error.message);
+    return readPresenceRows((data ?? []) as { user_id: string; activity: unknown }[]);
   }
 
   async searchPeople(areaId: string, query: string): Promise<CommunityPerson[]> {

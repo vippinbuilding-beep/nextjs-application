@@ -1,55 +1,99 @@
-import {
-  readPresence,
-  type PresenceActivity,
-  type PresenceEntry,
-  type PresencePayload,
-} from "@vippin/core/domain/community-presence";
+import { PRESENCE_HEARTBEAT_MS } from "@vippin/core/domain/community-presence";
+import type { PresenceActivity, PresenceEntry } from "@vippin/core/models/community";
 import { supabase } from "@vippin/supabase/client/client";
+import { communityRepository } from "@vippin/supabase/factories/repository-factory";
 
 type Listener = (online: PresenceEntry[]) => void;
-/** Who is joining: the id is the presence key, only the activity is tracked. */
-export type PresenceSelf = PresenceEntry;
+type Handle = {
+  unsubscribe: () => void;
+  updateActivity: (activity: PresenceActivity | undefined) => void;
+};
+
+/** Waits a little so a burst of signals becomes one read. */
+const REFRESH_DELAY_MS = 400;
+
 const closing = new Map<string, Promise<unknown>>();
 const areas = new Map<string, ReturnType<typeof openPresence>>();
 
-function openPresence(areaId: string, me: PresenceSelf) {
+/**
+ * "Online agora" comes from the database (`area_presence`): the RPCs write
+ * with auth.uid() and the list is read back from there. The Realtime channel
+ * only says "something changed"; its key and payload are never trusted.
+ */
+function openPresence(areaId: string, activity: PresenceActivity | undefined) {
   const listeners = new Set<Listener>();
-  const channel = supabase.channel(`area-presence:${areaId}`, {
-    config: { private: true, presence: { key: me.userId } },
-  });
-  let current: PresencePayload = { activity: me.activity };
+  const channel = supabase.channel(`area-presence:${areaId}`, { config: { private: true } });
+  let current = activity;
+  let online: PresenceEntry[] = [];
   let subscribed = false;
-  // Name, photo and owner badge are never sent: viewers take them from the server.
-  const online = () => readPresence(channel.presenceState<PresencePayload>());
+  let stopped = false;
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
-  channel.on("presence", { event: "sync" }, () => {
-    const members = online();
-    listeners.forEach((notify) => notify(members));
-  }).subscribe((status) => {
-    subscribed = status === "SUBSCRIBED";
-    if (subscribed && listeners.size) void channel.track(current);
-  });
+  const refresh = () => {
+    if (stopped || refreshTimer) return;
+    refreshTimer = setTimeout(() => {
+      refreshTimer = undefined;
+      void communityRepository
+        .listPresence(areaId)
+        .then((entries) => {
+          if (stopped) return;
+          online = entries;
+          listeners.forEach((notify) => notify(entries));
+        })
+        .catch(() => {});
+    }, REFRESH_DELAY_MS);
+  };
+
+  // Tell the database first, then ping the others so they read the new list.
+  const touch = () => {
+    if (stopped) return;
+    void communityRepository
+      .touchPresence(areaId, current)
+      .then(() => {
+        if (subscribed && !stopped) void channel.track({ at: Date.now() });
+        refresh();
+      })
+      .catch(() => {});
+  };
+
+  channel
+    .on("presence", { event: "sync" }, refresh)
+    .subscribe((status) => {
+      subscribed = status === "SUBSCRIBED";
+      if (subscribed) touch();
+    });
+  touch();
+  // Keeps this page online and lets expired rows drop off the list.
+  const heartbeat = setInterval(touch, PRESENCE_HEARTBEAT_MS);
 
   return {
-    channel, listeners, online,
-    updateActivity(activity: PresenceActivity | undefined) {
-      current = { activity };
-      if (subscribed) void channel.track(current);
+    channel,
+    listeners,
+    online: () => online,
+    updateActivity(next: PresenceActivity | undefined) {
+      current = next;
+      touch();
+    },
+    stop() {
+      stopped = true;
+      clearInterval(heartbeat);
+      clearTimeout(refreshTimer);
+      void communityRepository.leavePresence(areaId).catch(() => {});
     },
   };
 }
 
 export function subscribeToAreaPresence(
   areaId: string,
-  me: PresenceSelf,
+  activity: PresenceActivity | undefined,
   listener: Listener
-): { unsubscribe: () => void; updateActivity: (activity: PresenceActivity | undefined) => void } {
+): Handle {
   // The SDK reuses a topic until removeChannel finishes.
   const pending = closing.get(areaId);
   if (pending) {
     let active = true;
-    let current = me;
-    let subscription: ReturnType<typeof subscribeToAreaPresence> | undefined;
+    let current = activity;
+    let subscription: Handle | undefined;
     void pending.then(() => {
       if (active) subscription = subscribeToAreaPresence(areaId, current, listener);
     });
@@ -58,16 +102,16 @@ export function subscribeToAreaPresence(
         active = false;
         subscription?.unsubscribe();
       },
-      updateActivity(activity) {
-        current = { ...current, activity };
-        subscription?.updateActivity(activity);
+      updateActivity(next) {
+        current = next;
+        subscription?.updateActivity(next);
       },
     };
   }
 
   let state = areas.get(areaId);
   if (!state) {
-    state = openPresence(areaId, me);
+    state = openPresence(areaId, activity);
     areas.set(areaId, state);
   }
   const shared = state;
@@ -79,13 +123,14 @@ export function subscribeToAreaPresence(
     unsubscribe() {
       if (!shared.listeners.delete(notify) || shared.listeners.size) return;
       areas.delete(areaId);
+      shared.stop();
       const removal = supabase.removeChannel(shared.channel).finally(() => {
         closing.delete(areaId);
       });
       closing.set(areaId, removal);
     },
-    updateActivity(activity) {
-      if (shared.listeners.has(notify)) shared.updateActivity(activity);
+    updateActivity(next) {
+      if (shared.listeners.has(notify)) shared.updateActivity(next);
     },
   };
 }

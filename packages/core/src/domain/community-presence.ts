@@ -2,28 +2,14 @@ import type {
   CommunityChannel,
   CommunityPerson,
   CommunityPresenceMember,
+  PresenceActivity,
+  PresenceEntry,
 } from "../models/community";
 
-/**
- * What someone is doing, as a code: the viewer builds the text. Realtime does
- * not check the presence key or the payload against the session, so free text
- * would let a member write anything under someone else's real name.
- */
-export type PresenceActivity =
-  | { kind: "home" | "agenda" | "people" | "jobs" | "community" }
-  | { kind: "channel"; channel: string }
-  | { kind: "video"; videoId: string };
+export type { PresenceActivity, PresenceEntry };
 
-/** What a browser tracks on the presence channel: only the activity code. */
-export interface PresencePayload {
-  activity?: PresenceActivity;
-}
-
-/** One person online, as read from the channel (not yet checked). */
-export interface PresenceEntry {
-  userId: string;
-  activity?: PresenceActivity;
-}
+/** How often an open page tells the database it is still there. */
+export const PRESENCE_HEARTBEAT_MS = 30_000;
 
 const PLACE_TEXT = {
   home: "no início",
@@ -43,7 +29,10 @@ export function channelActivity(channel: Pick<CommunityChannel, "name" | "planId
     : { kind: "channel", channel: channel.name };
 }
 
-/** Only the shapes the app sends; anything else is dropped. */
+/**
+ * Only the shapes the app sends; anything else is dropped. The database checks
+ * the same shapes (`area_presence_activity_format`).
+ */
 export function parsePresenceActivity(value: unknown): PresenceActivity | undefined {
   if (!value || typeof value !== "object") return undefined;
   const { kind, channel, videoId } = value as Record<string, unknown>;
@@ -59,16 +48,12 @@ export function parsePresenceActivity(value: unknown): PresenceActivity | undefi
   return undefined;
 }
 
-/** One entry per key (several tabs count once), with a checked activity. */
-export function readPresence(state: Record<string, unknown[]>): PresenceEntry[] {
+/** Rows of `list_area_presence`: one entry per user, with a checked activity. */
+export function readPresenceRows(rows: { user_id: string; activity: unknown }[]): PresenceEntry[] {
   const entries = new Map<string, PresenceEntry>();
-  for (const [userId, sessions] of Object.entries(state)) {
-    if (!Array.isArray(sessions) || sessions.length === 0) continue;
-    let activity: PresenceActivity | undefined;
-    for (const session of sessions) {
-      activity = parsePresenceActivity((session as { activity?: unknown } | null)?.activity) ?? activity;
-    }
-    entries.set(userId, { userId, activity });
+  for (const row of rows) {
+    if (typeof row.user_id !== "string") continue;
+    entries.set(row.user_id, { userId: row.user_id, activity: parsePresenceActivity(row.activity) });
   }
   return [...entries.values()];
 }

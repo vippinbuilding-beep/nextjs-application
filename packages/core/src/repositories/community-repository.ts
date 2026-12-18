@@ -7,6 +7,8 @@ import type {
   CommunityPostPage,
   CommunityPostPolicy,
   CommunityReactionSummary,
+  PresenceActivity,
+  PresenceEntry,
 } from "../models/community";
 
 export interface CommunityChannelInput {
@@ -72,6 +74,13 @@ export interface CommunityRepository {
   searchPeople(areaId: string, query: string): Promise<CommunityPerson[]>;
   /** Aba "Membros": membros ativos paginados (dono primeiro), com busca. */
   listMembers(areaId: string, offset: number, query: string): Promise<CommunityMembersPage>;
+
+  /** Marca o usuário logado como online na área (entrada, a cada 30 s e ao mudar a atividade). */
+  touchPresence(areaId: string, activity: PresenceActivity | undefined): Promise<void>;
+  /** Sai do "Online agora" na hora, sem esperar expirar. */
+  leavePresence(areaId: string): Promise<void>;
+  /** Quem está online agora, confirmado pelo banco. */
+  listPresence(areaId: string): Promise<PresenceEntry[]>;
 
   /** Até quando o usuário logado está silenciado na área (indefinido = não está). */
   getMyMutedUntil(areaId: string, userId: string): Promise<Date | undefined>;
