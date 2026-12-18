@@ -1,6 +1,7 @@
 import type {
   CommunityAttachment,
   CommunityChannel,
+  CommunityMembersPage,
   CommunityPerson,
   CommunityPost,
   CommunityPostPage,
@@ -69,6 +70,8 @@ export interface CommunityRepository {
   getPeople(areaId: string, userIds: string[]): Promise<CommunityPerson[]>;
   /** Busca para o autocomplete de `@`. */
   searchPeople(areaId: string, query: string): Promise<CommunityPerson[]>;
+  /** Aba "Membros": membros ativos paginados (dono primeiro), com busca. */
+  listMembers(areaId: string, offset: number, query: string): Promise<CommunityMembersPage>;
 
   /** Até quando o usuário logado está silenciado na área (indefinido = não está). */
   getMyMutedUntil(areaId: string, userId: string): Promise<Date | undefined>;

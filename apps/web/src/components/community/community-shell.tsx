@@ -26,7 +26,7 @@ import { useNow } from "@/hooks/use-now";
 import { formatUnread } from "@/lib/community/format";
 import { subscribeToCommunityPosts } from "@/lib/community/realtime";
 import { isMemberFocusRoute } from "@/lib/member-area/look";
-import { communityPath } from "@vippin/core/domain/community";
+import { communityPath, memberDirectoryPath } from "@vippin/core/domain/community";
 import { memberJobsPath } from "@vippin/core/domain/job-board";
 import { memberAreaPublicPath } from "@vippin/core/domain/member-area";
 import { memberAgendaPath } from "@vippin/core/domain/member-event";
@@ -76,10 +76,11 @@ export function CommunityShell({
   const channelName = params.channel ? decodeURIComponent(params.channel) : undefined;
   const pathname = usePathname();
   const inAgenda = pathname.startsWith(memberAgendaPath(creatorSlug));
+  const inPeople = pathname.startsWith(memberDirectoryPath(creatorSlug));
   const inRecordings = pathname.startsWith(memberRecordingsListPath(creatorSlug));
   const inJobs = jobsEnabled && pathname.startsWith(memberJobsPath(creatorSlug));
   // Agenda, gravações e vagas não são canal: sem redirecionar para o primeiro canal.
-  const outsideChannels = inAgenda || inRecordings || inJobs;
+  const outsideChannels = inAgenda || inPeople || inRecordings || inJobs;
 
   const [channels, setChannels] = useState<CommunityChannel[] | null>(null);
   const [unread, setUnread] = useState<Record<string, number>>({});
@@ -321,6 +322,7 @@ export function CommunityShell({
     { label: "Início", href: memberRecordingsListPath(creatorSlug), active: inRecordings },
     { label: "Comunidade", href: communityPath(creatorSlug, firstChannel?.name), active: !outsideChannels },
     { label: "Agenda", href: memberAgendaPath(creatorSlug), active: inAgenda },
+    { label: "Membros", href: memberDirectoryPath(creatorSlug), active: inPeople },
     ...(jobsEnabled ? [{ label: "Vagas", href: memberJobsPath(creatorSlug), active: inJobs }] : []),
   ];
   const rail = (

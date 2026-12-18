@@ -32,7 +32,23 @@ export function communityPath(creatorSlug: string, channelName?: string): string
   return channelName ? `${base}/${channelName}` : base;
 }
 
-const CHANNEL_NAME_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+/** "Membros" tab of the member area: `/@{creator}/membros/pessoas`. */
+export function memberDirectoryPath(creatorSlug: string): string {
+  return `/@${creatorSlug}/membros/pessoas`;
+}
+
+/** People per page in the "Membros" tab. */
+export const MEMBER_DIRECTORY_PAGE_SIZE = 24;
+
+/**
+ * Search term for people (`@` autocomplete and "Membros" tab): no leading `@`,
+ * no characters that break the PostgREST `or` filter, at most 40 characters.
+ */
+export function sanitizePeopleQuery(query: string): string {
+  return query.trim().replace(/^@/, "").replace(/[,()"]/g, "").slice(0, 40);
+}
+
+const CHANNEL_NAME_PATTERN =/^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 /**
  * Converte o que a pessoa digitou em nome de canal: minúsculas, sem acento,

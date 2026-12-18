@@ -4,6 +4,7 @@ import { COMMUNITY_LIMITS } from "@vippin/core/domain/community";
 import type {
   CommunityAttachment,
   CommunityChannel,
+  CommunityMembersPage,
   CommunityPerson,
   CommunityPost,
   CommunityPostPage,
@@ -428,6 +429,16 @@ export class SupabaseCommunityRepository implements CommunityRepository {
     if (!response.ok) throw await readApiError(response, "Não foi possível buscar membros.");
     const body = (await response.json()) as { people: CommunityPerson[] };
     return body.people;
+  }
+
+  async listMembers(areaId: string, offset: number, query: string): Promise<CommunityMembersPage> {
+    const params = new URLSearchParams({ offset: String(offset) });
+    if (query.trim()) params.set("q", query.trim());
+    const response = await fetch(`/api/community/${areaId}/members?${params}`, {
+      cache: "no-store",
+    });
+    if (!response.ok) throw await readApiError(response, "Não foi possível carregar os membros.");
+    return (await response.json()) as CommunityMembersPage;
   }
 
   async getMyMutedUntil(areaId: string, userId: string): Promise<Date | undefined> {

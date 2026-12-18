@@ -58,6 +58,15 @@ export interface CommunityPerson {
   isOwner: boolean;
 }
 
+/** One page of the "Membros" tab. */
+export interface CommunityMembersPage {
+  /** Owner first (only on the first page), then members by join date. */
+  people: CommunityPerson[];
+  /** Active members matching the search (the owner is not counted). */
+  total: number;
+  hasMore: boolean;
+}
+
 export interface CommunityPostPage {
   /** Do mais antigo para o mais novo. */
   posts: CommunityPost[];
