@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useCommunity } from "@/components/community/community-context";
 import { UserAvatar } from "@/components/ui/user-avatar";
+import { memberDirectoryNextOffset } from "@vippin/core/domain/community";
 import type { CommunityPerson } from "@vippin/core/models/community";
 import { communityRepository } from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
@@ -22,6 +23,8 @@ export function MemberDirectory() {
   const { areaId, areaName, isOwner } = useCommunity();
   const [query, setQuery] = useState("");
   const [people, setPeople] = useState<CommunityPerson[] | null>(null);
+  // Search the loaded list belongs to: "Ver mais" waits for a new search's first page.
+  const [listQuery, setListQuery] = useState("");
   // Area total from the unfiltered list: searching does not change the header.
   const [areaTotal, setAreaTotal] = useState<number | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -39,6 +42,7 @@ export function MemberDirectory() {
           .then((page) => {
             if (id !== requestId.current) return;
             setPeople(page.people);
+            setListQuery(query);
             if (!query.trim()) setAreaTotal(page.total);
             setHasMore(page.hasMore);
             setError(null);
@@ -53,11 +57,15 @@ export function MemberDirectory() {
     return () => clearTimeout(timer);
   }, [areaId, query]);
 
+  const nextOffset = memberDirectoryNextOffset(
+    people ? { query: listQuery, people } : null,
+    query,
+  );
+
   const loadMore = useCallback(async () => {
-    if (!people) return;
+    if (nextOffset === null) return;
     const id = requestId.current;
-    // The owner is the extra first row of page one; the offset counts members only.
-    const offset = people.filter((person) => !person.isOwner).length;
+    const offset = nextOffset;
     setLoadingMore(true);
     try {
       const page = await communityRepository.listMembers(areaId, offset, query);
@@ -74,7 +82,7 @@ export function MemberDirectory() {
     } finally {
       setLoadingMore(false);
     }
-  }, [areaId, people, query]);
+  }, [areaId, nextOffset, query]);
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
@@ -140,7 +148,7 @@ export function MemberDirectory() {
               variant="outline"
               className="w-fit self-center"
               onClick={loadMore}
-              disabled={loadingMore}
+              disabled={loadingMore || nextOffset === null}
             >
               {loadingMore ? <Loading className="size-4" /> : "Ver mais"}
             </Button>

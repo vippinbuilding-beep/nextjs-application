@@ -41,6 +41,19 @@ export function memberDirectoryPath(creatorSlug: string): string {
 export const MEMBER_DIRECTORY_PAGE_SIZE = 24;
 
 /**
+ * Offset for "Ver mais", or null while the loaded list belongs to another
+ * search (its first page has not arrived yet). The owner is the extra first
+ * row of page one, so the offset counts members only.
+ */
+export function memberDirectoryNextOffset(
+  list: { query: string; people: { isOwner: boolean }[] } | null,
+  query: string
+): number | null {
+  if (!list || list.query !== query) return null;
+  return list.people.filter((person) => !person.isOwner).length;
+}
+
+/**
  * Search term for people (`@` autocomplete and "Membros" tab): no leading `@`,
  * no characters that break the PostgREST `or` filter, at most 40 characters.
  */
