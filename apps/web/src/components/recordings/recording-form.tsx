@@ -7,12 +7,14 @@ import { RecordingCover } from "@/components/recordings/recording-cover";
 import { RecordingSaleFields } from "@/components/recordings/recording-sale-fields";
 import { ImageUploadField } from "@/components/ui/file-upload-field";
 import { uploadRecordingCover } from "@/lib/recordings/format";
+import { saveRecording } from "@/lib/recordings/save-recording";
 import { recordingRepository } from "@vippin/supabase/factories/repository-factory";
 import { toast } from "@/lib/toast";
 import { centsToReaisInput, parseReaisToCents } from "@vippin/core/domain/money";
 import {
   RECORDING_COVER_ACCEPT,
   RECORDING_LIMITS,
+  planRecordingSaleChange,
   validateRecordingDescription,
   validateRecordingPrice,
   validateRecordingTitle,
@@ -75,6 +77,9 @@ export function RecordingForm({
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Criada numa tentativa em que um passo seguinte (venda, capa) falhou: o
+  // próximo envio atualiza esta em vez de criar outra.
+  const [created, setCreated] = useState<Recording | null>(null);
 
   useEffect(() => {
     if (!coverFile) {
@@ -89,13 +94,14 @@ export function RecordingForm({
   async function handleSubmit(formEvent: React.FormEvent) {
     formEvent.preventDefault();
 
-    const effectiveForSale = hasPayoutDetails ? forSale : false;
-    const priceCents = effectiveForSale ? parseReaisToCents(priceText) : null;
+    // Sem os dados para receber os campos de venda não aparecem: aí salvar
+    // não mexe na venda nem valida preço.
+    const priceCents = hasPayoutDetails && forSale ? parseReaisToCents(priceText) : null;
 
     const problem =
       validateRecordingTitle(title) ??
       validateRecordingDescription(description) ??
-      validateRecordingPrice(effectiveForSale, priceCents);
+      (hasPayoutDetails ? validateRecordingPrice(forSale, priceCents) : null);
 
     if (problem) {
       setError(problem);
@@ -105,36 +111,31 @@ export function RecordingForm({
     setError(null);
     setSubmitting(true);
 
-    const selectedEventId = eventId === NO_EVENT_VALUE ? null : eventId;
-    const input = {
+    const existing = recording ?? created;
+    const fields = {
       title: title.trim(),
       description: description.trim() || null,
-      eventId: selectedEventId,
+      eventId: eventId === NO_EVENT_VALUE ? null : eventId,
     };
 
     try {
-      let saved = recording
-        ? await recordingRepository.update(recording.id, input)
-        : await recordingRepository.create(areaId, input);
-
-      const saleChanged =
-        !recording
-          ? effectiveForSale
-          : effectiveForSale !== recording.forSale ||
-            (effectiveForSale && priceCents !== (recording.priceCents ?? null));
-
-      if (saleChanged) {
-        saved = await recordingRepository.updateSale(saved.id, {
-          forSale: effectiveForSale,
-          priceCents: effectiveForSale ? priceCents : null,
-        });
-      }
-
-      if (coverFile) {
-        const coverPath = await uploadRecordingCover(saved.id, coverFile);
-        saved = { ...saved, coverPath };
-        setCoverFile(null);
-      }
+      const saved = await saveRecording(
+        { repository: recordingRepository, uploadCover: uploadRecordingCover },
+        {
+          areaId,
+          existing,
+          fields,
+          sale: planRecordingSaleChange({
+            saleFieldsVisible: hasPayoutDetails,
+            current: existing,
+            forSale,
+            priceCents,
+          }),
+          coverFile,
+          onCreated: setCreated,
+        },
+      );
+      setCoverFile(null);
 
       if (recording) {
         toast.success("Alterações salvas.");

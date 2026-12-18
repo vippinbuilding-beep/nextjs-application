@@ -1,3 +1,4 @@
+import { recordingVideoUrlTtlSeconds } from "@vippin/core/domain/recording";
 import { currentUserId, failure, getRecordingAccess, readRecording, signedRedirect, type RecordingContext } from "@/lib/recordings/recordings-server";
 
 export async function GET(_: Request, context: RecordingContext) {
@@ -8,5 +9,5 @@ export async function GET(_: Request, context: RecordingContext) {
   if (!recording) return failure(404);
   if (await getRecordingAccess(id, user) === "none") return failure(403, "Você não tem acesso a esta gravação.");
   if (recording.status !== "ready") return failure(404);
-  return signedRedirect(recording.storagePath);
+  return signedRedirect(recording.storagePath, recordingVideoUrlTtlSeconds(recording.durationSeconds));
 }

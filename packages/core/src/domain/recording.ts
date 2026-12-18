@@ -83,7 +83,7 @@ export function validateRecordingStars(stars: number): string | null {
 
 export interface RecordingAccessInput {
   isOwner: boolean;
-  /** Assinatura com status `ativa` na área da gravação. */
+  /** Assinatura que dá acesso (`ativa` ou `inadimplente`, em carência) na área da gravação. */
   hasActiveMembership: boolean;
   /** `memberships.active_until`; indefinido = sem prazo. */
   membershipActiveUntil?: Date;
@@ -138,3 +138,118 @@ export const BUY_RECORDING_REFUSAL_MESSAGES: Record<BuyRecordingRefusal, string>
   not_available: "Esta gravação não está disponível.",
   not_for_sale: "Esta gravação é só para membros.",
 };
+
+/**
+ * Descrição da cobrança Pix de uma gravação. Só ASCII: a AbacatePay recusa
+ * travessão (U+2014) e outros caracteres tipográficos na `description`.
+ */
+export const RECORDING_CHARGE_DESCRIPTION = "Gravacao - Vippin";
+
+/** A capa sai por signed URL curta: o `<img>` a lê uma vez. */
+export const RECORDING_COVER_URL_TTL_SECONDS = 120;
+
+/**
+ * Validade da signed URL do vídeo. O `<video>` segue o redirect uma vez e
+ * faz os range requests seguintes direto no Storage, então a URL precisa
+ * durar a sessão inteira de quem assiste (pausas e saltos incluídos): no
+ * mínimo 6 h, ou o dobro da duração mais 1 h para vídeos muito longos.
+ */
+export function recordingVideoUrlTtlSeconds(durationSeconds?: number | null): number {
+  const minimum = 6 * 60 * 60;
+  if (!durationSeconds || !Number.isFinite(durationSeconds) || durationSeconds <= 0) return minimum;
+  return Math.max(minimum, Math.ceil(durationSeconds * 2) + 60 * 60);
+}
+
+/**
+ * Trocar o vídeo volta a gravação para `uploading`, e o banco só deixa
+ * publicada uma gravação `ready`. Então a troca vale para tudo que não está
+ * publicado; publicada, o criador despublica antes de trocar.
+ */
+export function canReplaceRecordingVideo(
+  recording: Pick<Recording, "status" | "published">,
+): boolean {
+  return !recording.published;
+}
+
+/** Status de uma compra avulsa de gravação (`recording_purchases.status`). */
+export type RecordingPurchaseStatus = "pending" | "paid" | "expired" | "refunded" | "disputed";
+
+/** Situação do repasse ao criador (`recording_purchases.transfer_status`). */
+export type RecordingTransferStatus = "pending" | "held" | "sent" | "refunded" | "failed";
+
+export type RecordingPurchaseReversal = "refunded" | "disputed" | "lost";
+
+/** Evento do webhook da AbacatePay que desfaz uma compra paga. */
+export function recordingReversalFromEvent(event: string | undefined): RecordingPurchaseReversal | null {
+  if (event === "checkout.refunded") return "refunded";
+  if (event === "checkout.disputed") return "disputed";
+  if (event === "checkout.lost") return "lost";
+  return null;
+}
+
+/**
+ * O que um estorno ou uma disputa faz numa compra de gravação: corta o
+ * acesso (o acesso exige `status = 'paid'`) e para o repasse que ainda não
+ * saiu. Disputa aberta segura o repasse; estorno e disputa perdida o cancelam.
+ * `alertSentTransfer` avisa que o repasse já foi enviado e precisa ser cobrado
+ * do criador à mão. Devolve `null` quando não há nada a mudar (repetido).
+ */
+export function planRecordingPurchaseReversal(
+  purchase: { status: RecordingPurchaseStatus; transferStatus: RecordingTransferStatus },
+  reversal: RecordingPurchaseReversal,
+): { status: RecordingPurchaseStatus; transferStatus: RecordingTransferStatus; alertSentTransfer: boolean } | null {
+  if (purchase.status !== "paid" && purchase.status !== "disputed") return null;
+  const status = reversal === "disputed" ? "disputed" : "refunded";
+  if (purchase.status === status) return null;
+  const sent = purchase.transferStatus === "sent";
+  const transferStatus: RecordingTransferStatus = sent || purchase.transferStatus === "refunded"
+    ? purchase.transferStatus
+    : reversal === "disputed" ? "held" : "refunded";
+  return { status, transferStatus, alertSentTransfer: sent };
+}
+
+/**
+ * Se a compra ainda precisa ser conferida na AbacatePay. Uma linha que
+ * expirou do nosso lado (prazo passou) continua sendo conferida: o Pix pago
+ * no último segundo chega depois pelo webhook e não pode se perder.
+ */
+export function shouldCheckRecordingCharge(
+  purchase: { status: RecordingPurchaseStatus; abacateChargeId?: string | null },
+): boolean {
+  return !!purchase.abacateChargeId && (purchase.status === "pending" || purchase.status === "expired");
+}
+
+/** Venda avulsa a gravar no banco ao salvar o formulário, ou `null` para não mexer. */
+export interface RecordingSaleChange {
+  forSale: boolean;
+  priceCents: number | null;
+}
+
+/**
+ * Só mexe na venda quando os campos dela estão na tela (o criador tem os
+ * dados para receber) e ele mudou algo. Sem os campos na tela, salvar outra
+ * coisa (título, capa) nunca tira a gravação de venda.
+ */
+export function planRecordingSaleChange(input: {
+  saleFieldsVisible: boolean;
+  current: Pick<Recording, "forSale" | "priceCents"> | null;
+  forSale: boolean;
+  priceCents: number | null;
+}): RecordingSaleChange | null {
+  if (!input.saleFieldsVisible) return null;
+  const priceCents = input.forSale ? input.priceCents : null;
+  if (!input.current) return input.forSale ? { forSale: true, priceCents } : null;
+  const changed = input.forSale !== input.current.forSale ||
+    (input.forSale && priceCents !== (input.current.priceCents ?? null));
+  return changed ? { forSale: input.forSale, priceCents } : null;
+}
+
+/**
+ * Caminho de capa válido para a gravação, espelhando o CHECK de
+ * `recordings.cover_path`: `{criador}/{gravação}/cover-{uuid}.{png|jpg|webp}`.
+ */
+export function isRecordingCoverPath(path: unknown, creatorId: string, recordingId: string): path is string {
+  if (typeof path !== "string") return false;
+  const prefix = `${creatorId}/${recordingId}/cover-`;
+  return path.startsWith(prefix) && /^[a-f0-9-]+\.(png|jpg|webp)$/.test(path.slice(prefix.length));
+}

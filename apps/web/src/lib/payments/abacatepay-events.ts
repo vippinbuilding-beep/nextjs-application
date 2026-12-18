@@ -1,6 +1,7 @@
 import "server-only";
 
-import { finalizeRecordingPurchase } from "@/lib/payments/recording-finalize";
+import { recordingReversalFromEvent } from "@vippin/core/domain/recording";
+import { finalizeRecordingPurchase, reverseRecordingPurchase } from "@/lib/payments/recording-finalize";
 import { finalizeOrder } from "@/lib/payments/finalize";
 import { finalizeAskMeQuestion } from "@/lib/payments/ask-me-finalize";
 import {
@@ -52,7 +53,11 @@ export async function processAbacatePayEvent(payload: WebhookPayload): Promise<v
 
   const purchaseId = await resolveRecordingPurchaseId(payload);
   if (purchaseId) {
-    await finalizeRecordingPurchase(purchaseId);
+    // Estorno/disputa de gravação corta o acesso e segura o repasse; o resto
+    // (pagamento confirmado) passa pela conferência com o gateway.
+    const reversal = recordingReversalFromEvent(eventName);
+    if (reversal) await reverseRecordingPurchase(purchaseId, reversal);
+    else await finalizeRecordingPurchase(purchaseId);
     return;
   }
 

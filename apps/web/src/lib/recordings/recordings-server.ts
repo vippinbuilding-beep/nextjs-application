@@ -1,6 +1,7 @@
 import "server-only";
 
-import { resolveRecordingAccess } from "@vippin/core/domain/recording";
+import { MEMBERSHIP_ACCESS_STATUSES } from "@vippin/core/domain/member-area";
+import { RECORDING_COVER_URL_TTL_SECONDS, resolveRecordingAccess } from "@vippin/core/domain/recording";
 import type { Recording, RecordingAccess, PublicRecording } from "@vippin/core/models/recording";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import { createSupabaseServerClient } from "@vippin/supabase/client/server";
@@ -41,7 +42,9 @@ export async function getRecordingAccess(recordingId: string, userId: string | n
   const db = createSupabaseAdminClient();
   const [{ data: membership }, { data: purchase }] = await Promise.all([
     db.from("memberships").select("active_until,member_areas!inner(status)")
-      .eq("area_id", recording.areaId).eq("user_id", userId).eq("status", "ativa")
+      .eq("area_id", recording.areaId).eq("user_id", userId)
+      // Em carência (`inadimplente`) o membro segue com acesso, como em `private.has_membership_access`.
+      .in("status", [...MEMBERSHIP_ACCESS_STATUSES])
       .eq("member_areas.status", "active").maybeSingle().throwOnError(),
     db.from("recording_purchases").select("id").eq("recording_id", recordingId)
       .eq("buyer_id", userId).eq("status", "paid").maybeSingle().throwOnError(),
@@ -82,9 +85,9 @@ export function recordingBucket() {
   return createSupabaseAdminClient().storage.from(RECORDINGS_BUCKET);
 }
 
-export async function signedRedirect(path?: string) {
+export async function signedRedirect(path?: string, expiresInSeconds = RECORDING_COVER_URL_TTL_SECONDS) {
   if (!path) return failure(404);
-  const { data } = await recordingBucket().createSignedUrl(path, 120);
+  const { data } = await recordingBucket().createSignedUrl(path, expiresInSeconds);
   if (!data) return failure(404);
   return new Response(null, { status: 302, headers: {
     Location: data.signedUrl, "Cache-Control": "private, no-store",

@@ -14,6 +14,7 @@ import { formatFileSize, readRecordingApiError } from "@/lib/recordings/format";
 import { toast } from "@/lib/toast";
 import {
   RECORDING_VIDEO_ACCEPT,
+  canReplaceRecordingVideo,
   validateRecordingFile,
 } from "@vippin/core/domain/recording";
 import type { RecordingStatus } from "@vippin/core/models/recording";
@@ -25,6 +26,8 @@ import { cn } from "@vippin/ui/lib/utils";
 interface RecordingUploaderProps {
   recordingId: string;
   status: RecordingStatus;
+  /** Publicada: o vídeo só pode ser trocado depois de despublicar. */
+  published: boolean;
   sizeBytes?: number;
   onCompleted: (result: { status: RecordingStatus; durationSeconds: number | null; sizeBytes: number }) => void;
 }
@@ -76,9 +79,11 @@ function readVideoDuration(file: File): Promise<number | null> {
 export function RecordingUploader({
   recordingId,
   status,
+  published,
   sizeBytes,
   onCompleted,
 }: RecordingUploaderProps) {
+  const canReplace = canReplaceRecordingVideo({ status, published });
   const inputRef = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<tus.Upload | null>(null);
   const [uploadState, setUploadState] = useState<UploadState>({ phase: "idle" });
@@ -304,10 +309,14 @@ export function RecordingUploader({
               ) : null}
             </div>
           </div>
-          <Button type="button" variant="outline" onClick={() => inputRef.current?.click()}>
-            <RefreshCw className="size-4" />
-            Trocar vídeo
-          </Button>
+          {canReplace ? (
+            <Button type="button" variant="outline" onClick={() => inputRef.current?.click()}>
+              <RefreshCw className="size-4" />
+              Trocar vídeo
+            </Button>
+          ) : (
+            <p className="text-muted-foreground text-sm">Para trocar o vídeo, despublique a gravação.</p>
+          )}
         </div>
       )}
 
@@ -387,10 +396,14 @@ export function RecordingUploader({
               </p>
             </div>
           </div>
-          <Button type="button" variant="outline" onClick={() => inputRef.current?.click()}>
-            <RefreshCw className="size-4" />
-            Trocar vídeo
-          </Button>
+          {canReplace ? (
+            <Button type="button" variant="outline" onClick={() => inputRef.current?.click()}>
+              <RefreshCw className="size-4" />
+              Trocar vídeo
+            </Button>
+          ) : (
+            <p className="text-muted-foreground text-sm">Para trocar o vídeo, despublique a gravação.</p>
+          )}
         </div>
       )}
 

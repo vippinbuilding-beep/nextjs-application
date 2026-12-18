@@ -281,6 +281,7 @@ function RecordingEditor({
         <RecordingUploader
           recordingId={recording.id}
           status={recording.status}
+          published={recording.published}
           sizeBytes={recording.sizeBytes}
           onCompleted={({ status, durationSeconds, sizeBytes }) => {
             setState({

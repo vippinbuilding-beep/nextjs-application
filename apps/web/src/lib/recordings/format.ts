@@ -1,13 +1,13 @@
 import { supabase } from "@vippin/supabase/client/client";
+import { RECORDINGS_BUCKET } from "@vippin/supabase/constants/buckets";
 import type { RecordingStatus } from "@vippin/core/models/recording";
 
 import type {
   ApiError,
+  RecordingCoverConfirmRequest,
   RecordingCoverUploadRequest,
   RecordingCoverUploadResponse,
 } from "@/lib/recordings/api-contract";
-
-const RECORDINGS_BUCKET = "recordings";
 
 export const RECORDING_STATUS_LABELS: Record<RecordingStatus, string> = {
   uploading: "Enviando",
@@ -93,6 +93,16 @@ export async function uploadRecordingCover(recordingId: string, file: File): Pro
 
   if (uploadError) {
     throw new Error(uploadError.message);
+  }
+
+  // Só agora a gravação passa a apontar para a capa nova.
+  const confirm = await fetch(`/api/recordings/${recordingId}/cover`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ objectPath } satisfies RecordingCoverConfirmRequest),
+  });
+  if (!confirm.ok) {
+    throw new Error(await readRecordingApiError(confirm, "Falha ao salvar a capa."));
   }
 
   return objectPath;

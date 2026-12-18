@@ -1,4 +1,6 @@
-import { BUY_RECORDING_REFUSAL_MESSAGES, canBuyRecording } from "@vippin/core/domain/recording";
+import {
+  BUY_RECORDING_REFUSAL_MESSAGES, RECORDING_CHARGE_DESCRIPTION, canBuyRecording,
+} from "@vippin/core/domain/recording";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import { getPaymentGateway } from "@vippin/supabase/factories/payment-factory";
 import { splitAmount, validateGrossCoversSaleFees } from "@/lib/payments/split";
@@ -52,7 +54,7 @@ export async function POST(_: Request, context: RecordingContext) {
   const purchaseId = result.data.id;
   try {
     const charge = await getPaymentGateway().createPixCharge({
-      amountCents, description: "Gravação — Vippin", expiresInSeconds: 3600,
+      amountCents, description: RECORDING_CHARGE_DESCRIPTION, expiresInSeconds: 3600,
       metadata: { recordingPurchaseId: purchaseId },
     });
     const expiresAt = (charge.expiresAt ?? new Date(Date.now() + 3600000)).toISOString();

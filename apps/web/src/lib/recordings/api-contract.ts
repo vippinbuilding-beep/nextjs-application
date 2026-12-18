@@ -11,6 +11,7 @@
  * `recordingRepository` (anon key + RLS), não por rota.
  */
 import type { RecordingStatus } from "@vippin/core/models/recording";
+import type { RecordingPurchaseStatus } from "@vippin/core/domain/recording";
 
 export interface ApiError {
   error: string;
@@ -49,7 +50,10 @@ export interface RecordingPublishResponse {
   publishedAt: string | null;
 }
 
-/** `POST /api/recordings/[id]/cover` — só o dono. URL assinada para subir a capa. */
+/**
+ * `POST /api/recordings/[id]/cover` — só o dono. URL assinada para subir a
+ * capa; a gravação só passa a apontar para ela no `PATCH` de confirmação.
+ */
 export interface RecordingCoverUploadRequest {
   fileName: string;
   sizeBytes: number;
@@ -62,10 +66,19 @@ export interface RecordingCoverUploadResponse {
 }
 
 /**
+ * `PATCH /api/recordings/[id]/cover` — só o dono, depois do upload. Confere
+ * que o arquivo existe, grava `cover_path` e apaga a capa anterior.
+ */
+export interface RecordingCoverConfirmRequest {
+  objectPath: string;
+}
+
+/**
  * `GET /api/recordings/[id]/cover` — público para gravação publicada; 302
  * para signed URL curta.
  * `GET /api/recordings/[id]/media` — 401 sem sessão, 403 sem acesso; 302 para
- * signed URL de 120 s com `Cache-Control: private, no-store`.
+ * signed URL que dura a sessão de quem assiste (`recordingVideoUrlTtlSeconds`)
+ * com `Cache-Control: private, no-store`.
  */
 export const recordingCoverPath = (id: string) => `/api/recordings/${id}/cover`;
 export const recordingMediaPath = (id: string) => `/api/recordings/${id}/media`;
@@ -81,5 +94,5 @@ export interface RecordingCheckoutResponse {
 
 /** `GET /api/recordings/purchases/[purchaseId]/status` — só o comprador. Polling do Pix. */
 export interface RecordingPurchaseStatusResponse {
-  status: "pending" | "paid" | "expired" | "refunded";
+  status: RecordingPurchaseStatus;
 }

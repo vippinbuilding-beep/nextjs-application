@@ -85,7 +85,7 @@ export function getSubscriptionGateway() {
 
 export const pix = {
   chargeStatus: "pending" as "pending" | "paid" | "expired",
-  charges: [] as { amountCents: number; metadata: { recordingPurchaseId: string } }[],
+  charges: [] as { amountCents: number; description?: string; metadata: { recordingPurchaseId: string } }[],
   fail: false,
   networkError: false,
   delayMs: 0,
