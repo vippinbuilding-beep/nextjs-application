@@ -6,6 +6,8 @@ import { PROGRESS_COMPLETED_RATIO } from "@vippin/core/domain/recording-progress
 import type { RecordingProgress } from "@vippin/core/models/recording";
 import { recordingRepository } from "@vippin/supabase/factories/repository-factory";
 
+import { mergeProgressLists } from "@/lib/recordings/progress";
+
 /**
  * Loads the logged-in viewer's video progress for a member area once per
  * `areaId` and exposes it as a list (most recent first) and a lookup map.
@@ -21,7 +23,8 @@ export function useRecordingProgress(areaId: string) {
     recordingRepository
       .listMyProgress(areaId)
       .then((list) => {
-        if (!cancelled) setProgressList(list);
+        // Keep what this page saved while the request was on its way.
+        if (!cancelled) setProgressList((current) => mergeProgressLists(list, current));
       })
       .catch(() => {
         if (!cancelled) setProgressList([]);

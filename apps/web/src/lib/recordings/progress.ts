@@ -62,3 +62,24 @@ export function selectContinueWatching(
   }
   return result;
 }
+
+/**
+ * Server list merged with what this page already saved locally: per video, the
+ * most recent entry wins, so a late server answer never brings back an older
+ * position. Most recent first.
+ */
+export function mergeProgressLists(
+  server: RecordingProgress[],
+  local: RecordingProgress[]
+): RecordingProgress[] {
+  const byId = new Map<string, RecordingProgress>();
+  for (const item of [...server, ...local]) {
+    const known = byId.get(item.recordingId);
+    if (!known || item.updatedAt.getTime() >= known.updatedAt.getTime()) {
+      byId.set(item.recordingId, { ...item, completed: item.completed || Boolean(known?.completed) });
+    } else if (item.completed && !known.completed) {
+      byId.set(item.recordingId, { ...known, completed: true });
+    }
+  }
+  return [...byId.values()].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+}

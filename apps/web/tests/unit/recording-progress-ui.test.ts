@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  mergeProgressLists,
   safeProgressPercent,
   safeResumePosition,
   selectContinueWatching,
@@ -56,4 +57,28 @@ test("percent falls back to the video duration when the saved one is missing", (
 test("completed video shows 100% and does not resume", () => {
   assert.equal(safeProgressPercent(progress("a", 590, true), 600), 100);
   assert.equal(safeResumePosition(progress("a", 590, true), 600), null);
+});
+
+// Bug: a late answer of listMyProgress replaced the whole list, bringing back
+// an older position over what the page had just saved while playing.
+test("server progress never overwrites a newer local position", () => {
+  const at = (iso: string) => new Date(iso);
+  const server: RecordingProgress[] = [
+    { recordingId: "a", positionSeconds: 300, durationSeconds: 600, completed: false, updatedAt: at("2026-12-17T10:00:00Z") },
+    { recordingId: "b", positionSeconds: 590, durationSeconds: 600, completed: true, updatedAt: at("2026-12-16T10:00:00Z") },
+  ];
+  const local: RecordingProgress[] = [
+    { recordingId: "a", positionSeconds: 12, durationSeconds: 600, completed: false, updatedAt: at("2026-12-18T10:00:00Z") },
+    { recordingId: "b", positionSeconds: 5, durationSeconds: 600, completed: false, updatedAt: at("2026-12-18T09:00:00Z") },
+  ];
+  const merged = mergeProgressLists(server, local);
+  assert.deepEqual(merged.map((item) => [item.recordingId, item.positionSeconds]), [["a", 12], ["b", 5]]);
+  // Watched to the end stays true even when rewatching from the start.
+  assert.equal(merged.find((item) => item.recordingId === "b")!.completed, true);
+  // A newer server entry still wins over an older local one.
+  const fresh = mergeProgressLists(
+    [{ ...server[0]!, positionSeconds: 400, updatedAt: at("2026-12-19T10:00:00Z") }],
+    local
+  );
+  assert.equal(fresh.find((item) => item.recordingId === "a")!.positionSeconds, 400);
 });
