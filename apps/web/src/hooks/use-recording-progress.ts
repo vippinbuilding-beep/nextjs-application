@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { PROGRESS_COMPLETED_RATIO } from "@vippin/core/domain/recording-progress";
-import type { Recording, RecordingProgress } from "@vippin/core/models/recording";
+import type { RecordingProgress } from "@vippin/core/models/recording";
 import { recordingRepository } from "@vippin/supabase/factories/repository-factory";
 
 /**
