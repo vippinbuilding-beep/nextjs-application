@@ -14,11 +14,11 @@ import {
   formatCalendarClock,
   formatMonthHeading,
   groupEventsByDay,
+  scheduleStartForDay,
   toLocalDayKey,
 } from "@/lib/member-events/calendar";
 import { formatEventTime } from "@/lib/member-events/format";
 import {
-  fromBrasiliaInput,
   getMemberEventPhase,
   memberEventPath,
 } from "@vippin/core/domain/member-event";
@@ -100,8 +100,8 @@ export function AgendaCalendar({
   }
 
   function scheduleForDayKey(dayKey: string) {
-    if (!onScheduleDay || dayKey < todayKey) return;
-    const startsAt = fromBrasiliaInput(dayKey, "19:00");
+    if (!onScheduleDay) return;
+    const startsAt = scheduleStartForDay(dayKey, now);
     if (startsAt) onScheduleDay(startsAt);
   }
 
@@ -177,8 +177,9 @@ export function AgendaCalendar({
             const isLastWeek = weekIndex === weeks.length - 1;
             return week.map((cell, dayIndex) => {
               const isToday = cell.key === todayKey;
-              const isPastDay = cell.key < todayKey;
-              const canSchedule = isOwner && !isPastDay && Boolean(onScheduleDay);
+              // Today late at night has no full hour left: not offered.
+              const canSchedule =
+                isOwner && Boolean(onScheduleDay) && scheduleStartForDay(cell.key, now) !== null;
               const isLastColumn = dayIndex === 6;
               const dayEvents = eventsByDay.get(cell.key) ?? [];
               const isSelectedMobile = selectedMobileDay === cell.key;
@@ -370,7 +371,8 @@ export function AgendaCalendar({
               );
             })}
           </ul>
-          {isOwner && selectedMobileDay && selectedMobileDay >= todayKey && onScheduleDay && (
+          {isOwner && selectedMobileDay && onScheduleDay
+            && scheduleStartForDay(selectedMobileDay, now) !== null && (
             <button
               type="button"
               onClick={() => scheduleForDayKey(selectedMobileDay)}

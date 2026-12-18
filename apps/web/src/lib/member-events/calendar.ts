@@ -214,3 +214,24 @@ export function calendarEmptyMessage(isOwner: boolean, agendaHasEvents: boolean)
     ? "Nenhum evento marcado. Agende o primeiro e seus membros recebem um aviso."
     : "Nenhum evento marcado por enquanto. Você recebe um aviso quando sair o próximo.";
 }
+
+/** Hour suggested when the creator clicks a day in the calendar. */
+export const CALENDAR_DEFAULT_HOUR = 19;
+
+/**
+ * Start suggested for an event on `dayKey` (YYYY-MM-DD in the viewer's local
+ * timezone, the same as the grid): 19:00 of that day, in the same timezone,
+ * so the event lands on the clicked cell. Today after 19:00 it is the next
+ * full hour; with no full hour left (or a past day) it is null.
+ */
+export function scheduleStartForDay(dayKey: string, now: Date): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
+  if (!match) return null;
+  const [year, month, day] = [Number(match[1]), Number(match[2]) - 1, Number(match[3])];
+  const suggested = new Date(year, month, day, CALENDAR_DEFAULT_HOUR, 0, 0, 0);
+  if (suggested.getTime() > now.getTime()) return suggested;
+  const nextHour = new Date(now.getTime());
+  nextHour.setMinutes(0, 0, 0);
+  nextHour.setHours(nextHour.getHours() + 1);
+  return toLocalDayKey(nextHour) === dayKey ? nextHour : null;
+}

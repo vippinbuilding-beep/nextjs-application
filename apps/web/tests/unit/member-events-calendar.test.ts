@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 
 import {
   calendarEmptyMessage,
+  scheduleStartForDay,
   WEEKDAY_LABELS,
   buildMonthWeeks,
   formatCalendarClock,
@@ -154,4 +155,33 @@ test("empty month says only this month is empty when the agenda has events", () 
   assert.equal(calendarEmptyMessage(true, true), "Nenhum evento neste mês.");
   assert.match(calendarEmptyMessage(false, false), /^Nenhum evento marcado por enquanto/);
   assert.match(calendarEmptyMessage(true, false), /^Nenhum evento marcado\. Agende/);
+});
+
+// Bug: clicking a day built 19:00 in Brasília time while the grid uses the
+// viewer's timezone. A creator in Tokyo clicked the 10th and the event landed
+// on the 11th. Today after 19:00 it also suggested a time already gone.
+test("clicking a day suggests a future time on that same day, in the grid's timezone", (t) => {
+  const previous = process.env.TZ;
+  t.after(() => {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  });
+  for (const zone of ["Asia/Tokyo", "America/Sao_Paulo", "America/New_York"]) {
+    process.env.TZ = zone;
+    const morning = new Date(2027, 0, 5, 9, 30);
+    const tenth = scheduleStartForDay("2027-01-10", morning)!;
+    assert.equal(toLocalDayKey(tenth), "2027-01-10", zone);
+    assert.equal(tenth.getHours(), 19, zone);
+
+    // Today at 20:15: the next full hour, still today.
+    const evening = new Date(2027, 0, 10, 20, 15);
+    const later = scheduleStartForDay("2027-01-10", evening)!;
+    assert.equal(toLocalDayKey(later), "2027-01-10", zone);
+    assert.equal(later.getHours(), 21, zone);
+    assert.ok(later.getTime() > evening.getTime());
+
+    // Today at 23:10 there is no full hour left; past days are never offered.
+    assert.equal(scheduleStartForDay("2027-01-10", new Date(2027, 0, 10, 23, 10)), null, zone);
+    assert.equal(scheduleStartForDay("2027-01-09", evening), null, zone);
+  }
 });
