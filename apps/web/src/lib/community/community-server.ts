@@ -172,7 +172,7 @@ export async function listCommunityMembers(
   options: { offset: number; query: string }
 ): Promise<CommunityMembersPage> {
   const term = sanitizePeopleQuery(options.query);
-  const offset = Math.max(0, Math.floor(options.offset) || 0);
+  const offset = Number.isSafeInteger(options.offset) && options.offset > 0 ? options.offset : 0;
   const like = `%${escapeLike(term)}%`;
   const profileFilter = `creator_name.ilike.${like},name.ilike.${like},display_name.ilike.${like},slug.ilike.${like}`;
   const admin = createSupabaseAdminClient();
@@ -186,7 +186,10 @@ export async function listCommunityMembers(
     .in("status", [...MEMBERSHIP_ACCESS_STATUSES])
     .or(`active_until.is.null,active_until.gt.${new Date().toISOString()}`)
     .neq("user_id", viewer.creatorId)
+    // user_id breaks ties: rows with the same created_at keep one order, so
+    // pages never repeat or skip anyone.
     .order("created_at", { ascending: true })
+    .order("user_id", { ascending: true })
     .range(offset, offset + MEMBER_DIRECTORY_PAGE_SIZE - 1);
   if (term) membersRequest = membersRequest.or(profileFilter, { referencedTable: "profiles" });
 
@@ -197,6 +200,8 @@ export async function listCommunityMembers(
     membersRequest,
     offset === 0 ? ownerRequest : Promise.resolve({ data: [], error: null }),
   ]);
+  // Past the end (members left since the last page): an empty page, not an error.
+  if (members.error?.code === "PGRST103") return { people: [], total: 0, hasMore: false };
   if (members.error) throw new MemberAreaApiError(members.error.message, 500);
   if (owner.error) throw new MemberAreaApiError(owner.error.message, 500);
 

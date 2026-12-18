@@ -40,6 +40,19 @@ export function memberDirectoryPath(creatorSlug: string): string {
 /** People per page in the "Membros" tab. */
 export const MEMBER_DIRECTORY_PAGE_SIZE = 24;
 
+/** Highest offset the "Membros" tab accepts (well past any real area). */
+export const MEMBER_DIRECTORY_MAX_OFFSET = 100_000;
+
+/**
+ * Offset from the query string: a whole number from 0 to the cap. Anything
+ * else ("1e999", "-3", "abc") becomes 0 instead of reaching the database.
+ */
+export function parseMemberDirectoryOffset(value: string | null): number {
+  const offset = Number(value ?? 0);
+  if (!Number.isSafeInteger(offset) || offset < 0) return 0;
+  return Math.min(offset, MEMBER_DIRECTORY_MAX_OFFSET);
+}
+
 /**
  * Offset for "Ver mais", or null while the loaded list belongs to another
  * search (its first page has not arrived yet). The owner is the extra first

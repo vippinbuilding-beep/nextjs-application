@@ -4,9 +4,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  MEMBER_DIRECTORY_MAX_OFFSET,
   MEMBER_DIRECTORY_PAGE_SIZE,
   memberDirectoryNextOffset,
   memberDirectoryPath,
+  parseMemberDirectoryOffset,
   sanitizePeopleQuery,
 } from "@vippin/core/domain/community";
 
@@ -40,4 +42,15 @@ test("Ver mais waits for the first page of a new search", () => {
   assert.equal(memberDirectoryNextOffset(list, "ana"), null);
   assert.equal(memberDirectoryNextOffset(null, ""), null);
   assert.equal(memberDirectoryNextOffset({ query: "ana", people: Array(24).fill(member) }, "ana"), 24);
+});
+
+// Bug: `?offset=1e999` became Infinity and reached PostgREST, which answered
+// with an error and the route returned 500.
+test("offset from the URL is a whole number between 0 and the cap", () => {
+  assert.equal(parseMemberDirectoryOffset(null), 0);
+  assert.equal(parseMemberDirectoryOffset("48"), 48);
+  for (const bad of ["1e999", "-3", "abc", "2.5", "NaN", "Infinity"]) {
+    assert.equal(parseMemberDirectoryOffset(bad), 0, bad);
+  }
+  assert.equal(parseMemberDirectoryOffset("99999999999"), MEMBER_DIRECTORY_MAX_OFFSET);
 });

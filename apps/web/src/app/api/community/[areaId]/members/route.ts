@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { listCommunityMembers, requireCommunityAccess } from "@/lib/community/community-server";
 import { memberAreaErrorResponse } from "@/lib/member-area/members-server";
+import { parseMemberDirectoryOffset } from "@vippin/core/domain/community";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,7 +21,7 @@ export async function GET(
   try {
     const viewer = await requireCommunityAccess(areaId);
     const page = await listCommunityMembers(viewer, {
-      offset: Number(searchParams.get("offset") ?? 0),
+      offset: parseMemberDirectoryOffset(searchParams.get("offset")),
       query: searchParams.get("q") ?? "",
     });
     return Response.json(page);
