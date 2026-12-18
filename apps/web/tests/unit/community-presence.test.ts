@@ -234,3 +234,78 @@ test("leaving waits for the last touch, so it always lands last", async (t) => {
   // The touch in flight lands, the queued one is dropped, and leave comes last.
   assert.deepEqual(order, ["touch", "leave"]);
 });
+
+// Bug: each instance had its own write queue. On a remount, the first touch of
+// the new instance could reach the database before the old instance's leave,
+// and the leave then deleted the new row: the person vanished for 30 s.
+test("a remount never lets the old leave delete the new presence", async (t) => {
+  const { supabase } = await import("@vippin/supabase/client/client");
+  const { subscribeToAreaPresence } = await import("@/lib/community/presence");
+  t.mock.method(supabase, "channel", () => ({
+    on() { return this; },
+    subscribe() {},
+    track: async () => "ok",
+  }));
+  t.mock.method(supabase, "removeChannel", async () => "ok");
+  const order: string[] = [];
+  const slowTouch = Promise.withResolvers<void>();
+  let touches = 0;
+  t.mock.method(supabase, "rpc", async (fn: string) => {
+    if (fn === "touch_area_presence") {
+      touches += 1;
+      if (touches === 1) await slowTouch.promise;
+      order.push(`touch-${touches}`);
+    } else if (fn === "leave_area_presence") {
+      order.push("leave");
+    }
+    return { data: [], error: null };
+  });
+  const flush = async () => {
+    for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  };
+  const first = subscribeToAreaPresence("remount-area", { kind: "home" }, () => {});
+  await flush();
+  first.unsubscribe();
+  // Same area again while the old touch is still on its way.
+  const second = subscribeToAreaPresence("remount-area", { kind: "home" }, () => {});
+  await flush();
+  slowTouch.resolve();
+  await flush();
+  assert.deepEqual(order, ["touch-1", "leave", "touch-2"]);
+  second.unsubscribe();
+  await flush();
+});
+
+// Bug: a touch stuck on a bad network held the whole queue: every heartbeat
+// and the leave waited forever, and the person dropped off while still there.
+test("a stuck write stops holding the queue after the timeout", async (t) => {
+  const { supabase } = await import("@vippin/supabase/client/client");
+  const { subscribeToAreaPresence, PRESENCE_WRITE_TIMEOUT_MS } = await import(
+    "@/lib/community/presence"
+  );
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"] });
+  t.mock.method(supabase, "channel", () => ({
+    on() { return this; },
+    subscribe() {},
+    track: async () => "ok",
+  }));
+  t.mock.method(supabase, "removeChannel", async () => "ok");
+  const calls: string[] = [];
+  let touches = 0;
+  t.mock.method(supabase, "rpc", (fn: string) => {
+    calls.push(fn);
+    if (fn === "touch_area_presence" && (touches += 1) === 1) return new Promise(() => {});
+    return Promise.resolve({ data: [], error: null });
+  });
+  const flush = async () => {
+    for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  };
+  const handle = subscribeToAreaPresence("stuck-area", { kind: "home" }, () => {});
+  await flush();
+  handle.unsubscribe();
+  await flush();
+  assert.ok(!calls.includes("leave_area_presence"), "leave waits for the stuck touch first");
+  t.mock.timers.tick(PRESENCE_WRITE_TIMEOUT_MS);
+  await flush();
+  assert.ok(calls.includes("leave_area_presence"), "leave goes out after the timeout");
+});

@@ -17,7 +17,35 @@ const REFRESH_DELAY_MS = 400;
  */
 export const PRESENCE_MIN_REFRESH_GAP_MS = 5_000;
 
+/** A write that takes longer than this stops holding the queue. */
+export const PRESENCE_WRITE_TIMEOUT_MS = 10_000;
+
 const closing = new Map<string, Promise<unknown>>();
+/**
+ * One write queue per area, shared by every instance: the `leave` of a page
+ * that is closing always lands before the first `touch` of the one that
+ * replaces it (remount, StrictMode, coming back to the same area), and an
+ * older activity never lands last.
+ */
+const writeQueues = new Map<string, Promise<unknown>>();
+
+function enqueueWrite(areaId: string, write: () => Promise<unknown>): Promise<unknown> {
+  // supabase-js RPCs have no timeout: a call stuck on a bad mobile network
+  // must not hold every heartbeat (and the leave) behind it.
+  const bounded = () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, PRESENCE_WRITE_TIMEOUT_MS);
+    });
+    return Promise.race([write(), timeout]).finally(() => clearTimeout(timer));
+  };
+  const next = (writeQueues.get(areaId) ?? Promise.resolve()).then(bounded).catch(() => {});
+  writeQueues.set(areaId, next);
+  void next.then(() => {
+    if (writeQueues.get(areaId) === next) writeQueues.delete(areaId);
+  });
+  return next;
+}
 const areas = new Map<string, ReturnType<typeof openPresence>>();
 
 /**
@@ -52,14 +80,9 @@ function openPresence(areaId: string, activity: PresenceActivity | undefined) {
     }, wait);
   };
 
-  // Writes go one after another, so an older activity never lands last and
-  // leaving always comes after the final touch (a late touch would bring the
-  // row back and keep the person "online" for 90 s).
-  let writes: Promise<unknown> = Promise.resolve();
-  const enqueue = (write: () => Promise<unknown>) => {
-    writes = writes.then(write).catch(() => {});
-    return writes;
-  };
+  // Writes go through the area queue: leaving always comes after the final
+  // touch (a late touch would bring the row back for 90 s).
+  const enqueue = (write: () => Promise<unknown>) => enqueueWrite(areaId, write);
 
   // Tell the database first, then ping the others so they read the new list.
   const touch = () => {
