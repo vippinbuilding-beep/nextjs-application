@@ -3,11 +3,12 @@
 import Link from "next/link";
 
 import { MemberVideoArt } from "@/components/recordings/member-video-art";
+import { safeProgressPercent } from "@/hooks/use-recording-progress";
 import {
   formatRecordingDuration,
   memberRecordingPath,
 } from "@/lib/recordings/format";
-import type { Recording } from "@vippin/core/models/recording";
+import type { Recording, RecordingProgress } from "@vippin/core/models/recording";
 import { cn } from "@vippin/ui/lib/utils";
 
 export interface MemberVideoPlaylistProps {
@@ -15,6 +16,7 @@ export interface MemberVideoPlaylistProps {
   creatorSlug: string;
   currentRecordingId: string;
   recordings: Recording[] | null;
+  progressById?: ReadonlyMap<string, RecordingProgress>;
   loadError: string | null;
 }
 
@@ -27,6 +29,7 @@ export function MemberVideoPlaylist({
   creatorSlug,
   currentRecordingId,
   recordings,
+  progressById,
   loadError,
 }: MemberVideoPlaylistProps) {
   return (
@@ -64,6 +67,8 @@ export function MemberVideoPlaylist({
             {recordings.map((item) => {
               const isCurrent = item.id === currentRecordingId;
               const duration = formatRecordingDuration(item.durationSeconds);
+              const progress = progressById?.get(item.id);
+              const percent = safeProgressPercent(progress, item.durationSeconds);
 
               return (
                 <li key={item.id}>
@@ -79,6 +84,7 @@ export function MemberVideoPlaylist({
                       <MemberVideoArt
                         recordingId={item.id}
                         coverPath={item.coverPath}
+                        progressPercent={percent}
                         ringSize="sm"
                         sizes="112px"
                         className="rounded-xl"
@@ -91,11 +97,17 @@ export function MemberVideoPlaylist({
                       </span>
 
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
-                        {isCurrent && (
+                        {isCurrent ? (
                           <span className="font-medium text-primary">
                             Assistindo agora
                           </span>
-                        )}
+                        ) : progress?.completed ? (
+                          <span className="text-muted-foreground">Visto</span>
+                        ) : percent != null && percent > 0 ? (
+                          <span className="font-medium text-primary tabular-nums">
+                            {percent}% visto
+                          </span>
+                        ) : null}
                         {duration && (
                           <span className="text-muted-foreground">{duration}</span>
                         )}

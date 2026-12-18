@@ -11,6 +11,8 @@ export interface MemberVideoArtProps {
   title?: string;
   /** Optional pill badge at the top-left (e.g. "Novo"). */
   badge?: string;
+  /** Optional watch progress percentage (0–100) rendered as a thin bottom bar. */
+  progressPercent?: number | null;
   /** Adjusts the decorative translucent ring thickness for thumbnail, card, or hero sizes. */
   ringSize?: MemberVideoArtRingSize;
   /** Overrides the default 16:9 aspect ratio (e.g. when filling a hero container). */
@@ -35,6 +37,7 @@ export function MemberVideoArt({
   coverPath,
   title,
   badge,
+  progressPercent,
   ringSize = "md",
   aspectClassName = "aspect-video",
   sizes,
@@ -42,6 +45,10 @@ export function MemberVideoArt({
   className,
 }: MemberVideoArtProps) {
   const hasCover = Boolean(coverPath);
+  const clampedProgress =
+    progressPercent != null && Number.isFinite(progressPercent) && progressPercent > 0
+      ? Math.min(100, Math.max(0, progressPercent))
+      : null;
 
   return (
     <span
@@ -86,6 +93,18 @@ export function MemberVideoArt({
             {title}
           </span>
         </>
+      )}
+
+      {clampedProgress !== null && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-1 bg-white/20"
+        >
+          <span
+            className="block h-full origin-left bg-primary transition-transform duration-300 ease-spring-soft"
+            style={{ transform: `scaleX(${clampedProgress / 100})` }}
+          />
+        </span>
       )}
     </span>
   );

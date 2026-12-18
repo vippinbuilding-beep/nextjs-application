@@ -11,6 +11,8 @@ interface AgendaViewControlsProps {
   view: AgendaViewMode;
   onViewChange: (view: AgendaViewMode) => void;
   isOwner: boolean;
+  /** When provided, the owner "+" button opens an inline dialog instead of navigating to the panel. */
+  onCreateEvent?: () => void;
 }
 
 /**
@@ -21,19 +23,31 @@ export function AgendaViewControls({
   view,
   onViewChange,
   isOwner,
+  onCreateEvent,
 }: AgendaViewControlsProps) {
   return (
     <div className="flex items-center gap-2">
-      {isOwner && (
-        <Link
-          href="/painel/membros/eventos/novo"
-          aria-label="Novo evento"
-          title="Novo evento"
-          className="interactive-press inline-flex size-9 items-center justify-center rounded-full border border-border bg-background/60 text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-4 focus-visible:ring-ring/30"
-        >
-          <Plus className="size-4" aria-hidden />
-        </Link>
-      )}
+      {isOwner &&
+        (onCreateEvent ? (
+          <button
+            type="button"
+            onClick={onCreateEvent}
+            aria-label="Novo evento"
+            title="Novo evento"
+            className="interactive-press inline-flex size-9 cursor-pointer items-center justify-center rounded-full border border-border bg-background/60 text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-4 focus-visible:ring-ring/30"
+          >
+            <Plus className="size-4" aria-hidden />
+          </button>
+        ) : (
+          <Link
+            href="/painel/membros/eventos/novo"
+            aria-label="Novo evento"
+            title="Novo evento"
+            className="interactive-press inline-flex size-9 items-center justify-center rounded-full border border-border bg-background/60 text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-4 focus-visible:ring-ring/30"
+          >
+            <Plus className="size-4" aria-hidden />
+          </Link>
+        ))}
 
       <div
         role="group"

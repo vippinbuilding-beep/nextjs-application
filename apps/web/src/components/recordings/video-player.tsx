@@ -34,6 +34,14 @@ export interface VideoPlayerProps {
   theatre?: boolean;
   /** Known aspect ratio to avoid layout shift. */
   initialAspectRatio?: number;
+  /** Optional resume position in seconds, applied once before the viewer plays or seeks. */
+  initialTime?: number | null;
+  /** Fires on video `timeupdate` with current position, duration, and playing state. */
+  onPlaybackTimeUpdate?: (currentTime: number, duration: number, playing: boolean) => void;
+  /** Fires when playback pauses with current position and duration. */
+  onPlaybackPause?: (currentTime: number, duration: number) => void;
+  /** Fires when playback reaches the end of the video. */
+  onPlaybackEnded?: (duration: number) => void;
 }
 
 const PLAYBACK_RATES = [1, 1.25, 1.5, 2, 0.5] as const;
@@ -102,6 +110,10 @@ export function VideoPlayer({
   immersive = false,
   theatre = false,
   initialAspectRatio,
+  initialTime,
+  onPlaybackTimeUpdate,
+  onPlaybackPause,
+  onPlaybackEnded,
 }: VideoPlayerProps) {
   const mediaSrc = src ?? (recordingId ? recordingMediaPath(recordingId) : "");
 
@@ -111,6 +123,8 @@ export function VideoPlayer({
   const posterFailedRef = useRef(false);
   const pointerIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pointerDownRef = useRef(false);
+  const appliedInitialTimeRef = useRef(false);
+  const hasUserInteractedRef = useRef(false);
 
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -169,6 +183,8 @@ export function VideoPlayer({
   useEffect(() => {
     aspectRatioLockedRef.current = false;
     posterFailedRef.current = false;
+    appliedInitialTimeRef.current = false;
+    hasUserInteractedRef.current = false;
     setAspectRatio(defaultAspectRatio);
     setShowPoster(Boolean(poster));
     setReady(false);
@@ -210,17 +226,44 @@ export function VideoPlayer({
     }
   }, [canStartPlayback]);
 
+  const applyInitialTime = useCallback(
+    (video: HTMLVideoElement) => {
+      if (appliedInitialTimeRef.current || hasUserInteractedRef.current) return;
+      if (initialTime == null || !Number.isFinite(initialTime) || initialTime <= 0) return;
+      if (video.readyState < HTMLMediaElement.HAVE_METADATA) return;
+
+      const mediaDuration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+      const target = mediaDuration > 0 ? Math.min(initialTime, mediaDuration) : initialTime;
+      video.currentTime = target;
+      setCurrentTime(target);
+      appliedInitialTimeRef.current = true;
+    },
+    [initialTime]
+  );
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (video) applyInitialTime(video);
+  }, [applyInitialTime, duration]);
+
   const handleSeek = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     const video = videoRef.current;
     if (!video) return;
+    hasUserInteractedRef.current = true;
     const next = Number(event.target.value);
     video.currentTime = next;
     setCurrentTime(next);
   }, []);
 
-  const handleTimeUpdate = useCallback((event: React.SyntheticEvent<HTMLVideoElement>) => {
-    setCurrentTime(event.currentTarget.currentTime);
-  }, []);
+  const handleTimeUpdate = useCallback(
+    (event: React.SyntheticEvent<HTMLVideoElement>) => {
+      const video = event.currentTarget;
+      setCurrentTime(video.currentTime);
+      const mediaDuration = Number.isFinite(video.duration) ? video.duration : 0;
+      onPlaybackTimeUpdate?.(video.currentTime, mediaDuration, !video.paused);
+    },
+    [onPlaybackTimeUpdate]
+  );
 
   const handleVolume = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     const video = videoRef.current;
@@ -402,8 +445,24 @@ export function VideoPlayer({
           onClick={() => {
             if (ready || playing) togglePlay();
           }}
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
+          onPlay={() => {
+            hasUserInteractedRef.current = true;
+            setPlaying(true);
+          }}
+          onPause={(e) => {
+            setPlaying(false);
+            const mediaDuration = Number.isFinite(e.currentTarget.duration)
+              ? e.currentTarget.duration
+              : 0;
+            onPlaybackPause?.(e.currentTarget.currentTime, mediaDuration);
+          }}
+          onEnded={(e) => {
+            setPlaying(false);
+            const mediaDuration = Number.isFinite(e.currentTarget.duration)
+              ? e.currentTarget.duration
+              : 0;
+            onPlaybackEnded?.(mediaDuration);
+          }}
           onWaiting={() => setLoading(true)}
           onStalled={() => setLoading(true)}
           onCanPlay={() => {
@@ -416,6 +475,7 @@ export function VideoPlayer({
           onLoadedMetadata={(e) => {
             syncAspectRatioFromVideo(e.currentTarget);
             setDuration(e.currentTarget.duration);
+            applyInitialTime(e.currentTarget);
           }}
           onError={() => {
             setReady(false);

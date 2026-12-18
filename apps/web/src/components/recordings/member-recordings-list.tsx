@@ -11,6 +11,10 @@ import {
   MemberVideoCard,
 } from "@/components/recordings/member-video-card";
 import {
+  selectContinueWatching,
+  useRecordingProgress,
+} from "@/hooks/use-recording-progress";
+import {
   formatRecordingDuration,
   memberRecordingPath,
 } from "@/lib/recordings/format";
@@ -27,6 +31,7 @@ const MIN_TOP_RATED_COUNT = 3;
  */
 export function MemberRecordingsList() {
   const { areaId, areaName, creatorSlug, isOwner } = useCommunity();
+  const { progressList, progressById } = useRecordingProgress(areaId);
   const [recordings, setRecordings] = useState<Recording[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [featuredId, setFeaturedId] = useState<string | null>(null);
@@ -69,6 +74,11 @@ export function MemberRecordingsList() {
     if (!recordings || !previousFeaturedId) return null;
     return recordings.find((item) => item.id === previousFeaturedId) ?? null;
   }, [recordings, previousFeaturedId]);
+
+  const continueWatchingVideos = useMemo(
+    () => (recordings ? selectContinueWatching(recordings, progressList, ROW_LIMIT) : []),
+    [recordings, progressList]
+  );
 
   const newVideos = useMemo(
     () => (recordings ? recordings.slice(0, ROW_LIMIT) : []),
@@ -237,6 +247,37 @@ export function MemberRecordingsList() {
               </div>
             </section>
 
+            {continueWatchingVideos.length > 0 && (
+              <section className="flex flex-col gap-4" aria-labelledby="row-continue-watching">
+                <div className="flex items-baseline justify-between gap-4">
+                  <h2
+                    id="row-continue-watching"
+                    className="text-xl font-semibold tracking-[-0.02em] text-foreground"
+                  >
+                    Continuar assistindo
+                  </h2>
+                  <span className="hidden text-sm text-muted-foreground mouse:inline">
+                    Passe o mouse num vídeo pra ver o destaque
+                  </span>
+                </div>
+
+                <ul className="-mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto px-1 pb-2">
+                  {continueWatchingVideos.map((recording) => (
+                    <li key={recording.id} className="w-[260px] shrink-0 snap-start">
+                      <MemberVideoCard
+                        recording={recording}
+                        creatorSlug={creatorSlug}
+                        isNew={isRecentRecording(recording, nowMs)}
+                        progress={progressById.get(recording.id)}
+                        onMousePreview={handlePreview}
+                        sizes="260px"
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
             <section className="flex flex-col gap-4" aria-labelledby="row-new-videos">
               <div className="flex items-baseline justify-between gap-4">
                 <h2
@@ -245,9 +286,11 @@ export function MemberRecordingsList() {
                 >
                   Vídeos novos
                 </h2>
-                <span className="hidden text-sm text-muted-foreground mouse:inline">
-                  Passe o mouse num vídeo pra ver o destaque
-                </span>
+                {continueWatchingVideos.length === 0 && (
+                  <span className="hidden text-sm text-muted-foreground mouse:inline">
+                    Passe o mouse num vídeo pra ver o destaque
+                  </span>
+                )}
               </div>
 
               <ul className="-mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto px-1 pb-2">
@@ -257,6 +300,7 @@ export function MemberRecordingsList() {
                       recording={recording}
                       creatorSlug={creatorSlug}
                       isNew={isRecentRecording(recording, nowMs)}
+                      progress={progressById.get(recording.id)}
                       onMousePreview={handlePreview}
                       sizes="260px"
                     />
@@ -281,6 +325,7 @@ export function MemberRecordingsList() {
                         recording={recording}
                         creatorSlug={creatorSlug}
                         isNew={isRecentRecording(recording, nowMs)}
+                        progress={progressById.get(recording.id)}
                         onMousePreview={handlePreview}
                         sizes="260px"
                       />
@@ -310,6 +355,7 @@ export function MemberRecordingsList() {
                       recording={recording}
                       creatorSlug={creatorSlug}
                       isNew={isRecentRecording(recording, nowMs)}
+                      progress={progressById.get(recording.id)}
                       sizes="(min-width: 1024px) 320px, (min-width: 640px) 50vw, 100vw"
                     />
                   </li>
