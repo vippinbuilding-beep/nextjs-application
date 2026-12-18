@@ -141,7 +141,7 @@ export function MemberAreaForm({ creatorId, area, onSaved }: MemberAreaFormProps
               }
               className="min-h-32"
               maxLength={MEMBER_AREA_LIMITS.descriptionMax}
-              placeholder="Encontros ao vivo toda semana, gravações e um espaço para trocar ideia."
+              placeholder="Encontros ao vivo toda semana, vídeos e um espaço para trocar ideia."
               disabled={submitting}
             />
             <p className="text-muted-foreground text-right text-xs">

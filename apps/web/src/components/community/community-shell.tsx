@@ -335,7 +335,7 @@ export function CommunityShell({
             />
             <span className="text-muted-foreground truncate text-xs lg:hidden">
               {inRecordings
-                ? "Gravações"
+                ? "Vídeos"
                 : inAgenda
                   ? "Agenda"
                   : inJobs
@@ -506,7 +506,7 @@ function ChannelList({
         )}
       >
         <Film className="size-4 shrink-0" aria-hidden />
-        <span className="min-w-0 flex-1 truncate">Gravações</span>
+        <span className="min-w-0 flex-1 truncate">Vídeos</span>
       </Link>
       {jobsEnabled && (
         <Link

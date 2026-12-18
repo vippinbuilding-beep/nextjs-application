@@ -290,15 +290,15 @@ function JoinPanel({
     return (
       <div className="flex flex-col items-start gap-4">
         <div className="flex flex-col gap-1">
-          <p className="text-lg font-semibold">Gravação disponível</p>
+          <p className="text-lg font-semibold">Vídeo disponível</p>
           <p className="text-muted-foreground">
-            Este encontro já aconteceu, mas você pode assistir à gravação completa.
+            Este encontro já aconteceu, mas você pode assistir ao vídeo completo.
           </p>
         </div>
         <Button asChild size="lg">
           <Link href={memberRecordingPath(creatorSlug, recording.slug)}>
             <Film className="size-4" />
-            Assistir gravação
+            Assistir vídeo
           </Link>
         </Button>
       </div>
@@ -310,7 +310,7 @@ function JoinPanel({
       <div className="flex flex-col gap-1">
         <p className="text-lg font-semibold">Este evento já aconteceu</p>
         <p className="text-muted-foreground">
-          Se tiver gravação, ela aparece aqui quando o criador publicar.
+          Se tiver vídeo, ele aparece aqui quando o criador publicar.
         </p>
       </div>
     );

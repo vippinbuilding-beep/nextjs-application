@@ -7,7 +7,7 @@ export async function GET(_: Request, context: RecordingContext) {
   const { id } = await context.params;
   const recording = await readRecording(id);
   if (!recording) return failure(404);
-  if (await getRecordingAccess(id, user) === "none") return failure(403, "Você não tem acesso a esta gravação.");
+  if (await getRecordingAccess(id, user) === "none") return failure(403, "Você não tem acesso a este vídeo.");
   if (recording.status !== "ready") return failure(404);
   return signedRedirect(recording.storagePath, recordingVideoUrlTtlSeconds(recording.durationSeconds));
 }

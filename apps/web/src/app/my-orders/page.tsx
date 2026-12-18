@@ -41,9 +41,9 @@ export default function MyOrdersPage() {
       <div className="flex flex-col gap-10">
         <CreatorModuleHeader
           title="Minhas compras"
-          description="Produtos físicos e gravações que você comprou."
+          description="Produtos físicos e vídeos que você comprou."
         />
-        <Section title="Gravações">
+        <Section title="Vídeos">
           <Card>
             <CardContent>
               <PurchasedRecordingsList />
@@ -66,11 +66,11 @@ export default function MyOrdersPage() {
       <PageShell width="narrow">
         <PageHeader
           title="Minhas compras"
-          description="Produtos físicos e gravações que você comprou."
+          description="Produtos físicos e vídeos que você comprou."
           actions={<BackButton fallback="/" />}
         />
         <div className="flex flex-col gap-16">
-          <Section title="Gravações">
+          <Section title="Vídeos">
             <PurchasedRecordingsList />
           </Section>
           <Section title="Produtos físicos">

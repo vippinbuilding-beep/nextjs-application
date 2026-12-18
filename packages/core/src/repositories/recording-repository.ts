@@ -30,7 +30,7 @@ export interface RecordingRepository {
   listPublishedByArea(areaId: string): Promise<Recording[]>;
   getById(recordingId: string): Promise<Recording | null>;
   getBySlug(areaId: string, slug: string): Promise<Recording | null>;
-  /** Gravação publicada ligada a um evento (para o "Assistir gravação" da agenda). */
+  /** Gravação publicada ligada a um evento (para o "Assistir vídeo" da agenda). */
   getPublishedByEvent(eventId: string): Promise<Recording | null>;
 
   /** Só o dono da área. Gera o slug a partir do título. Nasce rascunho, `uploading`. */

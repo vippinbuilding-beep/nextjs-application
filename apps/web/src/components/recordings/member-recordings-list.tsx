@@ -17,7 +17,7 @@ import { Button } from "@vippin/ui/button";
 import { Loading } from "@vippin/ui/loading";
 
 /**
- * Member area "Gravações" tab: open grid of published recordings (most recent first).
+ * Member area "Vídeos" tab: open grid of published recordings (most recent first).
  * Follows Espectro 2: large-radius cover, title, duration and star rating below, no card box.
  */
 export function MemberRecordingsList() {
@@ -35,7 +35,7 @@ export function MemberRecordingsList() {
       .catch((err: unknown) => {
         if (!cancelled) {
           setLoadError(
-            err instanceof Error ? err.message : "Não foi possível carregar as gravações."
+            err instanceof Error ? err.message : "Não foi possível carregar os vídeos."
           );
         }
       });
@@ -49,16 +49,16 @@ export function MemberRecordingsList() {
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-12 px-5 py-8 sm:px-8 sm:py-10">
         <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="flex flex-col gap-2">
-            <h1 className="text-3xl font-semibold tracking-[-0.025em] sm:text-4xl">Gravações</h1>
+            <h1 className="text-3xl font-semibold tracking-[-0.025em] sm:text-4xl">Vídeos</h1>
             <p className="text-muted-foreground text-base sm:text-lg">
               Aulas e encontros gravados de {areaName}.
             </p>
           </div>
           {isOwner && (
             <Button asChild className="shrink-0">
-              <Link href="/painel/membros/gravacoes/novo">
+              <Link href="/painel/membros/videos/novo">
                 <Plus className="size-4" />
-                Nova gravação
+                Novo vídeo
               </Link>
             </Button>
           )}
@@ -77,8 +77,8 @@ export function MemberRecordingsList() {
             </span>
             <p className="text-muted-foreground text-lg">
               {isOwner
-                ? "Nenhuma gravação publicada ainda. Suba a primeira no painel."
-                : "Nenhuma gravação publicada por enquanto. Você recebe um aviso quando sair a próxima."}
+                ? "Nenhum vídeo publicado ainda. Suba o primeiro no painel."
+                : "Nenhum vídeo publicado por enquanto. Você recebe um aviso quando sair o próximo."}
             </p>
           </div>
         ) : (

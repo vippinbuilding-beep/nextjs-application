@@ -10,7 +10,7 @@ import { SupabaseRecordingRepository } from "@vippin/supabase/infrastructure/sup
 
 export type RecordingContext = { params: Promise<{ id: string }> };
 
-export function failure(status: number, error = "Gravação não encontrada.") {
+export function failure(status: number, error = "Vídeo não encontrado.") {
   return Response.json({ error }, { status });
 }
 
@@ -29,7 +29,7 @@ export async function requireOwner(context: RecordingContext) {
   if (!userId) return failure(401, "Entre na sua conta.");
   const recording = await readRecording((await context.params).id);
   if (!recording) return failure(404);
-  if (recording.creatorId !== userId) return failure(403, "Apenas o criador pode editar a gravação.");
+  if (recording.creatorId !== userId) return failure(403, "Apenas o criador pode editar o vídeo.");
   return recording;
 }
 

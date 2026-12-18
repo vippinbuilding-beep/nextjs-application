@@ -42,13 +42,13 @@ export function MemberRecordingView({
           <Button asChild variant="ghost" className="-ml-3 w-fit">
             <Link href={memberRecordingsListPath(creatorSlug)}>
               <ArrowLeft className="size-4" />
-              Gravações
+              Vídeos
             </Link>
           </Button>
 
           {isOwner && (
             <Button asChild variant="outline" size="sm">
-              <Link href={`/painel/membros/gravacoes/${recording.id}`}>
+              <Link href={`/painel/membros/videos/${recording.id}`}>
                 <Pencil className="size-4" />
                 Editar
               </Link>
@@ -68,7 +68,7 @@ export function MemberRecordingView({
 
           {recording.description && (
             <section className="flex flex-col gap-3">
-              <h2 className="text-xl font-semibold">Sobre a gravação</h2>
+              <h2 className="text-xl font-semibold">Sobre o vídeo</h2>
               <p className="max-w-[65ch] text-base leading-relaxed whitespace-pre-line break-words sm:text-lg">
                 {recording.description}
               </p>

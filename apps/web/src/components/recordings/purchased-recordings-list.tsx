@@ -29,7 +29,7 @@ export function PurchasedRecordingsList() {
       .catch((err: unknown) => {
         if (!cancelled) {
           setLoadError(
-            err instanceof Error ? err.message : "Não foi possível carregar suas gravações."
+            err instanceof Error ? err.message : "Não foi possível carregar seus vídeos."
           );
         }
       });
@@ -53,7 +53,7 @@ export function PurchasedRecordingsList() {
   if (items.length === 0) {
     return (
       <p className="text-muted-foreground text-base">
-        Você ainda não comprou nenhuma gravação avulsa.
+        Você ainda não comprou nenhum vídeo avulso.
       </p>
     );
   }

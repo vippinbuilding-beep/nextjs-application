@@ -18,7 +18,7 @@ export interface Recording {
   creatorId: string;
   /** Evento de origem. Indefinido = gravação solta. */
   eventId?: string;
-  /** Único na área; vira `/@{criador}/gravacoes/{slug}`. */
+  /** Único na área; vira `/@{criador}/videos/{slug}`. */
   slug: string;
   title: string;
   description?: string;

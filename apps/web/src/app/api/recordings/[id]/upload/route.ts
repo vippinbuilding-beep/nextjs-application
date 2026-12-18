@@ -15,11 +15,11 @@ export async function POST(request: Request, context: RecordingContext) {
   const objectPath = `${row.creatorId}/${row.id}/video.mp4`;
   // Trocar o vídeo de uma gravação pronta volta ela para `uploading` (o RLS
   // do Storage só libera escrita nesse status). Publicada, precisa despublicar.
-  if (!canReplaceRecordingVideo(row)) return failure(400, "Despublique a gravação para trocar o vídeo.");
+  if (!canReplaceRecordingVideo(row)) return failure(400, "Despublique o vídeo para trocar o arquivo.");
   const { data } = await createSupabaseAdminClient().from("recordings")
     .update({ storage_path: objectPath, status: "uploading" }).eq("id", row.id)
     .eq("published", false).select("id").maybeSingle().throwOnError();
-  if (!data) return failure(400, "Despublique a gravação para trocar o vídeo.");
+  if (!data) return failure(400, "Despublique o vídeo para trocar o arquivo.");
   return Response.json({
     bucket: RECORDINGS_BUCKET, objectPath, chunkSizeBytes: RECORDING_LIMITS.tusChunkSizeBytes,
     tusEndpoint: `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/upload/resumable`,

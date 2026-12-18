@@ -131,7 +131,7 @@ export function CreatorMemberAreaPanel() {
       <div className="flex flex-col gap-10">
         <CreatorModuleHeader
           title="Área de membros"
-          description="Uma comunidade só para quem participa, com planos mensais, eventos ao vivo e gravações."
+          description="Uma comunidade só para quem participa, com planos mensais, eventos ao vivo e vídeos."
         />
         <div className="flex max-w-xl flex-col items-start gap-5">
           <span className="bg-secondary text-secondary-foreground flex size-14 items-center justify-center rounded-2xl">
@@ -173,9 +173,9 @@ export function CreatorMemberAreaPanel() {
               </Link>
             </Button>
             <Button asChild variant="outline">
-              <Link href="/painel/membros/gravacoes">
+              <Link href="/painel/membros/videos">
                 <Film className="size-4" />
-                Gravações
+                Vídeos
               </Link>
             </Button>
             {user.slug && (

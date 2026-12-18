@@ -315,7 +315,7 @@ export function RecordingUploader({
               Trocar vídeo
             </Button>
           ) : (
-            <p className="text-muted-foreground text-sm">Para trocar o vídeo, despublique a gravação.</p>
+            <p className="text-muted-foreground text-sm">Para trocar o arquivo, despublique o vídeo.</p>
           )}
         </div>
       )}
@@ -402,7 +402,7 @@ export function RecordingUploader({
               Trocar vídeo
             </Button>
           ) : (
-            <p className="text-muted-foreground text-sm">Para trocar o vídeo, despublique a gravação.</p>
+            <p className="text-muted-foreground text-sm">Para trocar o arquivo, despublique o vídeo.</p>
           )}
         </div>
       )}

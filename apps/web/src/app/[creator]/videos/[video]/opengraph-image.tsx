@@ -5,21 +5,21 @@ import { parseCreatorSlug } from "@/lib/public-page-data";
 import { getRecordingForViewer } from "@/lib/recordings/recordings-server";
 import { formatBRL } from "@vippin/core/domain/money";
 
-export const alt = "Gravação no Vippin";
+export const alt = "Vídeo no Vippin";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
 interface RecordingOpenGraphImageProps {
-  params: Promise<{ creator: string; gravacao: string }>;
+  params: Promise<{ creator: string; video: string }>;
 }
 
 export default async function RecordingOpenGraphImage({
   params,
 }: RecordingOpenGraphImageProps) {
-  const { creator, gravacao } = await params;
+  const { creator, video } = await params;
   const result = await getRecordingForViewer(
     parseCreatorSlug(creator),
-    decodeURIComponent(gravacao)
+    decodeURIComponent(video)
   );
   if (!result) notFound();
 
@@ -101,7 +101,7 @@ export default async function RecordingOpenGraphImage({
               color: "#4b4b4b",
             }}
           >
-            Gravação no Vippin
+            Vídeo no Vippin
           </div>
         </div>
       </div>

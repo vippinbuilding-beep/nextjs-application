@@ -65,7 +65,7 @@ export async function reverseRecordingPurchase(
     .select("id").throwOnError();
   if (!updated?.length) throw new Error("A compra mudou durante o estorno/disputa; tente de novo.");
   if (plan.alertSentTransfer) {
-    console.error("[gravacoes] ALERTA: repasse de gravação já enviado ao criador; cobrar manualmente:", {
+    console.error("[recordings] ALERTA: repasse de gravação já enviado ao criador; cobrar manualmente:", {
       purchaseId, reversal,
     });
   }
