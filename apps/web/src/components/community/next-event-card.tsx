@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { LiveJoinLink } from "@/components/member-events/live-join-link";
 import { formatEventShortDay, formatEventTime } from "@/lib/member-events/format";
 import { nextEventHighlight } from "@/lib/member-events/highlight";
 import {
@@ -65,11 +66,15 @@ export function NextEventCard({
             {formatEventShortDay(event.startsAt)} às {formatEventTime(event.startsAt)}
           </time>
         </div>
-        <Button asChild variant={live ? "default" : "outline"} className="min-h-10">
-          <Link href={memberEventPath(creatorSlug, event.slug)} onClick={onNavigate}>
-            {live ? "Entrar" : "Me lembra"}
-          </Link>
-        </Button>
+        {live ? (
+          <LiveJoinLink event={event} creatorSlug={creatorSlug} onNavigate={onNavigate} />
+        ) : (
+          <Button asChild variant="outline" className="min-h-10">
+            <Link href={memberEventPath(creatorSlug, event.slug)} onClick={onNavigate}>
+              Me lembra
+            </Link>
+          </Button>
+        )}
       </div>
       {later.length > 0 && (
         <div className="mt-6">

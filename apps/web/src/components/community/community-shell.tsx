@@ -16,6 +16,8 @@ import {
   type CommunityContextValue,
 } from "@/components/community/community-context";
 import { NextEventCard } from "@/components/community/next-event-card";
+import { LiveJoinLink } from "@/components/member-events/live-join-link";
+import { nextEventHighlight } from "@/lib/member-events/highlight";
 import { AreaRail, useAreaLinks } from "@/components/community/shell/area-rail";
 import { OnlineMembersCard } from "@/components/community/shell/online-members-card";
 import { NotificationBell } from "@/components/notifications/notification-bell";
@@ -454,6 +456,8 @@ export function CommunityShell({
       onNavigate={closeMenu}
     />
   );
+  const highlight = upcomingEvents ? nextEventHighlight(upcomingEvents, now) : null;
+  const liveNow = highlight?.live ? highlight.event : null;
   const events = upcomingEvents && (
     <NextEventCard
       events={upcomingEvents}
@@ -521,6 +525,16 @@ export function CommunityShell({
           <NotificationBell className="bg-card size-10" />
         </header>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {liveNow && (
+            // Below lg the events card lives in the drawer: a live must not hide there.
+            <div className="bg-card mx-3 flex shrink-0 items-center gap-3 rounded-2xl p-3 lg:hidden">
+              <span className="bg-member-live size-2 shrink-0 rounded-full" aria-hidden />
+              <p className="min-w-0 flex-1 truncate text-sm font-medium">
+                Ao vivo: {liveNow.title}
+              </p>
+              <LiveJoinLink event={liveNow} creatorSlug={creatorSlug} className="shrink-0" />
+            </div>
+          )}
           <nav aria-label="Área de membros" className="shrink-0 overflow-x-auto px-3 py-3 lg:px-16 lg:py-4 xl:px-6">
             <div className="bg-card mx-auto flex w-max gap-1 rounded-full p-1">
               {tabs.map(({ label, href, active }) => (

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { nextEventHighlight, splitTodayEvent } =
+const { liveJoinAction, nextEventHighlight, splitTodayEvent } =
   await import("@/lib/member-events/highlight");
 
 // 9h em São Paulo (UTC-3).
@@ -61,4 +61,20 @@ test("evento aberto (link liberado) é o de hoje mesmo à meia-noite", () => {
   const late = new Date("2026-12-18T03:20:00Z");
   const e = at("2026-12-18T03:30:00Z");
   assert.equal(splitTodayEvent([e], late).today, e);
+});
+
+// Bug: during a live the button said "Entrar" but only opened the event page,
+// one more click to reach the call; on the phone the live was hidden in the
+// drawer. The strip and the card now share this button.
+test("live button goes straight to the call, or says where it goes", () => {
+  assert.deepEqual(liveJoinAction("/@sme/membros/agenda/live", "https://meet.google.com/abc-defg-hij"), {
+    label: "Entrar na chamada",
+    href: "https://meet.google.com/abc-defg-hij",
+    external: true,
+  });
+  assert.deepEqual(liveJoinAction("/@sme/membros/agenda/live", null), {
+    label: "Ver a live",
+    href: "/@sme/membros/agenda/live",
+    external: false,
+  });
 });
