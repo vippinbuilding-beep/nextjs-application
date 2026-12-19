@@ -199,10 +199,12 @@ cinza. Siga estas regras em toda tela nova:
     exemplos; esse servidor extra pede login, então não o commite sem
     combinar com o time.
 
-- **Área de membros** (`app/[creator]/membros/(area)`): segue o tema do site,
-  com `ThemeToggle` ao lado do sino. A casca aplica só `member-area` à raiz e
-  ao `<html>` para incluir os portais do Radix. O `globals.css` define a paleta
-  clara em `.member-area` e a escura em `.dark.member-area, .dark .member-area`.
+- **Área de membros** (`app/[creator]/membros/(area)`): **sempre escura**
+  (o modo claro foi testado em 19/12 e o dono preferiu o escuro). A casca
+  aplica `dark member-area` à raiz e ao `<html>` para incluir os portais do
+  Radix; a página pública da área e o checkout usam `dark noir`. O
+  `globals.css` ainda tem uma paleta clara em `.member-area`, sem uso; a que
+  vale é a de `.dark.member-area, .dark .member-area`.
   Use `bg-sidebar` nas colunas, `bg-card` nos cartões, `member-live` para ao vivo
   e não lidas e `memberGradientClass` para os seis degradês de vídeos sem capa.
   Sobre fotos, mantenha o texto branco com fundo ou degradê escuro nos dois temas.

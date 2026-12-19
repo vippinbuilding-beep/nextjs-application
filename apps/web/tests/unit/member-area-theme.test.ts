@@ -1,12 +1,13 @@
-// Bug: the community shell forced dark mode even when the site used light mode.
+// Pedido do dono (19/12): a área de membros volta a ser sempre escura
+// (o modo claro foi testado e saiu).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { memberAreaClasses } from "@/components/community/shell/member-area-classes";
 
-test("the shell scopes member styles without overriding the site theme", () => {
-  assert.deepEqual(memberAreaClasses(), ["member-area"]);
+test("the shell keeps the member area dark whatever the site theme", () => {
+  assert.deepEqual(memberAreaClasses(), ["dark", "member-area"]);
 });
 
 const css = readFileSync(new URL("../../../../packages/ui/src/styles/globals.css", import.meta.url), "utf8");

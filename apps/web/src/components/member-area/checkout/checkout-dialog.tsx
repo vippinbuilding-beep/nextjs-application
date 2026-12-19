@@ -269,7 +269,7 @@ export function CheckoutDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         ref={contentRef}
-        className="noir noir-glow max-h-[min(90dvh,820px)] max-w-xl gap-0 overflow-y-auto p-0"
+        className="dark noir noir-glow max-h-[min(90dvh,820px)] max-w-xl gap-0 overflow-y-auto p-0"
       >
         {step === "plan" ? (
           <div className="flex flex-col gap-8 p-5 sm:p-8">

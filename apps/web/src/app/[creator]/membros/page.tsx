@@ -296,7 +296,7 @@ export default async function MemberAreaPage({
   return (
     <LayoutBackground
       element="main"
-      className="noir flex min-h-svh flex-col"
+      className="dark noir flex min-h-svh flex-col"
     >
       <PublicNavBar backFallback={`/@${profile.slug}`} sticky={false} />
       <PageShell width="wide" className="gap-8 sm:gap-10">

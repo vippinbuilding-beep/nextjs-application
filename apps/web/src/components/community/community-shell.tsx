@@ -63,7 +63,6 @@ import { Button } from "@vippin/ui/button";
 import { LayoutBackground } from "@vippin/ui/layout-background";
 import { cn } from "@vippin/ui/lib/utils";
 import { effectiveIsOwner, memberPreviewStorageKey, readMemberPreview } from "@/lib/member-area/member-preview";
-import { ThemeToggle } from "@vippin/ui/theme-toggle";
 import { ScreenLoading } from "@vippin/ui/screen-loading";
 import { Popover, PopoverContent, PopoverTrigger } from "@vippin/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@vippin/ui/sheet";
@@ -534,7 +533,6 @@ export function CommunityShell({
               {name.trim() ? `Oi, ${name.trim().split(/\s+/)[0]}` : "Oi!"}
             </span>
           </div>
-          <ThemeToggle />
           <NotificationBell className="bg-card size-10" />
         </header>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
