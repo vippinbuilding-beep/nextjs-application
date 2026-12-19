@@ -66,8 +66,6 @@ interface CommunityShellProps {
   areaName: string;
   /** Area cover, shown as the banner at the top of the sidebar (Discord style). */
   areaCoverPath?: string;
-  creatorAvatarPath?: string;
-  creatorAvatarUrl?: string;
   creatorId: string;
   creatorSlug: string;
   creatorName: string;
@@ -85,8 +83,6 @@ export function CommunityShell({
   areaId,
   areaName,
   areaCoverPath,
-  creatorAvatarPath,
-  creatorAvatarUrl,
   creatorId,
   creatorSlug,
   creatorName,
@@ -484,10 +480,6 @@ export function CommunityShell({
         areaId={areaId}
         areaName={areaName}
         coverPath={areaCoverPath}
-        creatorId={creatorId}
-        creatorName={creatorName}
-        creatorAvatarPath={creatorAvatarPath}
-        creatorAvatarUrl={creatorAvatarUrl}
         creatorSlug={creatorSlug}
         isOwner={isOwner}
       />
@@ -605,42 +597,24 @@ function areaLinks(creatorSlug: string, isOwner: boolean) {
 
 /**
  * Top of the sidebar, like a Discord server header: the area cover as a banner
- * with the creator's photo and the area name over a dark fade. Without a cover,
+ * with the area name over a dark fade. Without a cover,
  * the same row sits on the sidebar background.
  */
 function AreaBanner({
   areaId,
   areaName,
   coverPath,
-  creatorId,
-  creatorName,
-  creatorAvatarPath,
-  creatorAvatarUrl,
   creatorSlug,
   isOwner,
 }: {
   areaId: string;
   areaName: string;
   coverPath?: string;
-  creatorId: string;
-  creatorName: string;
-  creatorAvatarPath?: string;
-  creatorAvatarUrl?: string;
   creatorSlug: string;
   isOwner: boolean;
 }) {
   const header = (
-    <div className="flex items-start gap-2">
-      <UserAvatar
-        userId={creatorId}
-        name={creatorName}
-        avatarPath={creatorAvatarPath}
-        avatarUrl={creatorAvatarUrl}
-        size="xs"
-        className="mt-1 shrink-0"
-      />
-      <AreaMenu areaName={areaName} creatorSlug={creatorSlug} isOwner={isOwner} className="min-w-0 flex-1" />
-    </div>
+    <AreaMenu areaName={areaName} creatorSlug={creatorSlug} isOwner={isOwner} className="w-full" />
   );
   if (!coverPath) return <div className="px-4 pt-4">{header}</div>;
   return (
