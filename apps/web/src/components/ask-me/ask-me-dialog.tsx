@@ -316,7 +316,12 @@ export function AskMeProfileButton({
 
   return (
     <>
-      <Button size="lg" onClick={() => setOpen(true)}>
+      <Button
+        size="lg"
+        variant="outline"
+        className="h-auto min-h-12 max-w-full whitespace-normal shadow-none"
+        onClick={() => setOpen(true)}
+      >
         <MessageCircleQuestion className="size-5" />
         Fazer uma pergunta por {formatBRL(priceCents)}
       </Button>
