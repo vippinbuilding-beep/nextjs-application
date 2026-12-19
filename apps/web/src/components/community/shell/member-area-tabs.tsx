@@ -75,8 +75,8 @@ export function MemberAreaTabs({
   }, [clip, ready]);
 
   return (
-    <div ref={listRef} className={cn(// Owner's call (19/12): soft blur behind the bar, which floats over the Início banner.
-    "bg-card/70 relative mx-auto flex w-max gap-2 rounded-full p-2 backdrop-blur-md", className)}>
+    <div ref={listRef} className={cn(// Owner's call (19/12): soft top-to-bottom gradient, no blur; the bar floats over the Início banner.
+    "from-card to-card/75 relative mx-auto flex w-max gap-2 rounded-full bg-gradient-to-b p-2", className)}>
       {tabs.map(({ label, href, active }) => (
         <Link
           key={href}

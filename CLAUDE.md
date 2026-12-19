@@ -209,8 +209,8 @@ cinza. Siga estas regras em toda tela nova:
   Use `bg-sidebar` nas colunas, `bg-card` nos cartões, `member-live` para ao vivo
   e não lidas e `memberGradientClass` para os seis degradês de vídeos sem capa.
   Sobre fotos, mantenha o texto branco com fundo ou degradê escuro nos dois temas.
-  As abas flutuam sobre o destaque do Início com `backdrop-blur-md` (exceção
-  pedida pelo dono em 19/12; é um elemento pequeno).
+  As abas flutuam sobre o destaque do Início com um degradê leve de `card`
+  (pedido do dono em 19/12), sem desfoque.
 
 - Reuse os primitivos genéricos de `@vippin/ui/*` (`Button`, `Card`, `Input`, `Label`,
   `Textarea`, `Select`...). Componentes compostos específicos do app principal (ex.:
