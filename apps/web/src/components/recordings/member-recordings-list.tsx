@@ -5,7 +5,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useCommunity } from "@/components/community/community-context";
+import { getMemberEventPhase } from "@vippin/core/domain/member-event";
+import { CoverTagBadge } from "@/components/member-area/cover-tag-badge";
 import { MemberEventArt } from "@/components/member-events/member-event-art";
+import { eventCoverTag, newestId, videoCoverTag, type CoverTag } from "@/lib/member-area/cover-tag";
 import { HomeHero } from "@/components/recordings/home-hero";
 import { HomeShelfRow } from "@/components/recordings/home-shelf";
 import {
@@ -56,11 +59,13 @@ function EventShelfCard({
   live,
   creatorSlug,
   now,
+  tag,
 }: {
   event: MemberEvent;
   live: boolean;
   creatorSlug: string;
   now: Date;
+  tag: CoverTag | null;
 }) {
   return (
     <Link
@@ -78,6 +83,7 @@ function EventShelfCard({
             className="rounded-none"
           />
         </span>
+        <CoverTagBadge tag={tag} />
       </span>
 
       <span className="flex flex-col gap-1 px-0.5">
@@ -226,6 +232,8 @@ export function MemberRecordingsList() {
   }
 
   const nowMs = now.getTime();
+  const newestVideoId = newestId(recordings ?? [], (r) => r.publishedAt ?? r.createdAt);
+  const newestEventId = newestId(upcomingEvents ?? [], (e) => e.createdAt);
 
   function renderShelf(shelf: HomeShelf) {
     if (shelf.id === "events") {
@@ -243,6 +251,7 @@ export function MemberRecordingsList() {
                 live={live}
                 creatorSlug={creatorSlug}
                 now={now}
+                tag={eventCoverTag(live ? "live" : getMemberEventPhase(event, now), event.id === newestEventId)}
               />
             </li>
           ))}
@@ -266,6 +275,7 @@ export function MemberRecordingsList() {
               subtitle={videoShelfSubtitle(shelf.id, item)}
               progressPercent={showProgressBar ? item.progressPercent : null}
               sizes="290px"
+              tag={videoCoverTag(item.recording.id === newestVideoId)}
             />
           </li>
         ))}
@@ -332,6 +342,7 @@ export function MemberRecordingsList() {
                       creatorSlug={creatorSlug}
                       subtitle={subtitle}
                       progressPercent={percent && !progress?.completed ? percent : null}
+                      tag={videoCoverTag(recording.id === newestVideoId)}
                       sizes="(min-width: 1024px) 340px, (min-width: 640px) 50vw, 100vw"
                     />
                   </li>

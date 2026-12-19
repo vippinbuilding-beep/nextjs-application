@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 
+import { CoverTagBadge } from "@/components/member-area/cover-tag-badge";
 import { MemberVideoArt } from "@/components/recordings/member-video-art";
+import type { CoverTag } from "@/lib/member-area/cover-tag";
 import { memberRecordingPath } from "@/lib/recordings/format";
 import type { Recording } from "@vippin/core/models/recording";
 import { cn } from "@vippin/ui/lib/utils";
@@ -25,6 +27,8 @@ export interface MemberVideoCardProps {
   progressPercent?: number | null;
   sizes?: string;
   className?: string;
+  /** Streaming-style tag on the cover ("Recente"). */
+  tag?: CoverTag | null;
 }
 
 /**
@@ -38,6 +42,7 @@ export function MemberVideoCard({
   progressPercent,
   sizes = "290px",
   className,
+  tag,
 }: MemberVideoCardProps) {
   const clampedProgress =
     progressPercent != null && Number.isFinite(progressPercent) && progressPercent > 0
@@ -62,6 +67,8 @@ export function MemberVideoCard({
             className="rounded-none"
           />
         </span>
+
+        <CoverTagBadge tag={tag} className={clampedProgress !== null ? "bottom-1" : undefined} />
 
         {clampedProgress !== null && (
           <span
