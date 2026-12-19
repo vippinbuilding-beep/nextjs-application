@@ -3,9 +3,11 @@
 import {
   ChevronDown,
   Hash,
+  Eye,
+  EyeOff,
   Lock,
+  Megaphone,
   Menu,
-  Settings,
 } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
@@ -19,7 +21,11 @@ import { NextEventCard } from "@/components/community/next-event-card";
 import { LiveJoinLink } from "@/components/member-events/live-join-link";
 import { nextEventHighlight } from "@/lib/member-events/highlight";
 import { AreaRail, useAreaLinks } from "@/components/community/shell/area-rail";
+import { AreaBanner } from "@/components/community/shell/area-banner";
+import { MemberPreviewBar } from "@/components/community/shell/member-preview-bar";
+import { MemberAreaTabs } from "@/components/community/shell/member-area-tabs";
 import { OnlineMembersCard } from "@/components/community/shell/online-members-card";
+import { PageTransition } from "@/components/community/shell/page-transition";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { useAuth } from "@/components/providers/auth-provider";
 import { UserAvatar } from "@/components/ui/user-avatar";
@@ -55,6 +61,7 @@ import {
 import { Button } from "@vippin/ui/button";
 import { LayoutBackground } from "@vippin/ui/layout-background";
 import { cn } from "@vippin/ui/lib/utils";
+import { effectiveIsOwner, memberPreviewStorageKey, readMemberPreview } from "@/lib/member-area/member-preview";
 import { ScreenLoading } from "@vippin/ui/screen-loading";
 import { Popover, PopoverContent, PopoverTrigger } from "@vippin/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@vippin/ui/sheet";
@@ -62,6 +69,12 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@vippin/ui/sh
 interface CommunityShellProps {
   areaId: string;
   areaName: string;
+  /** Area cover, shown as the banner at the top of the sidebar (Discord style). */
+  areaCoverPath?: string;
+  /** Banner chosen only for the sidebar; falls back to the cover. */
+  areaBannerPath?: string;
+  /** Community logo for the areas bar. */
+  areaLogoPath?: string;
   creatorId: string;
   creatorSlug: string;
   creatorName: string;
@@ -78,6 +91,9 @@ interface CommunityShellProps {
 export function CommunityShell({
   areaId,
   areaName,
+  areaCoverPath,
+  areaBannerPath,
+  areaLogoPath,
   creatorId,
   creatorSlug,
   creatorName,
@@ -105,7 +121,6 @@ export function CommunityShell({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [upcomingEvents, setUpcomingEvents] = useState<MemberEvent[] | null>(null);
-  const [memberCount, setMemberCount] = useState<number | null>(null);
   const [presenceEntries, setPresenceEntries] = useState<PresenceEntry[]>([]);
   const [presenceActivity, setPresenceActivity] = useState<PresenceActivity | undefined>(undefined);
   const desktop = useMediaQuery("(min-width: 64rem)");
@@ -126,7 +141,24 @@ export function CommunityShell({
     return () => classes.remove(...added);
   }, []);
 
-  const isOwner = userId === creatorId;
+  const isRealOwner = userId === creatorId;
+  const [previewAsMember, setPreviewAsMemberState] = useState(false);
+  useEffect(() => {
+    setPreviewAsMemberState(readMemberPreview(typeof window === "undefined" ? undefined : window.sessionStorage, areaId));
+  }, [areaId]);
+  const setPreviewAsMember = useCallback(
+    (on: boolean) => {
+      setPreviewAsMemberState(on);
+      try {
+        if (on) window.sessionStorage.setItem(memberPreviewStorageKey(areaId), "1");
+        else window.sessionStorage.removeItem(memberPreviewStorageKey(areaId));
+      } catch {
+        // Private mode without storage: the preview lasts until reload.
+      }
+    },
+    [areaId],
+  );
+  const isOwner = effectiveIsOwner(isRealOwner, previewAsMember);
   const activeChannelRef = useRef<string | null>(null);
   const requestedPeople = useRef(new Set<string>());
   const presenceHandleRef = useRef<{
@@ -182,21 +214,6 @@ export function CommunityShell({
     };
   }, [areaId, userId]);
 
-  // Total de membros na coluna esquerda: se falhar, o contador só não aparece.
-  useEffect(() => {
-    if (!userId) return;
-    let cancelled = false;
-    setMemberCount(null);
-    communityRepository
-      .listMembers(areaId, 0, "")
-      .then((page) => {
-        if (!cancelled) setMemberCount(page.total);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [areaId, userId]);
 
   const ensurePeople = useCallback(
     (ids: string[]) => {
@@ -359,6 +376,7 @@ export function CommunityShell({
             rememberPeople,
             setActiveChannelId,
             setPresenceActivity,
+            upcomingEvents,
           }
         : null,
     [
@@ -376,6 +394,7 @@ export function CommunityShell({
       rememberPeople,
       setActiveChannelId,
       setPresenceActivity,
+      upcomingEvents,
     ],
   );
 
@@ -427,7 +446,8 @@ export function CommunityShell({
     return (
       <CommunityContext.Provider value={value}>
         <LayoutBackground element="main" className="dark member-area text-foreground">
-          {children}
+          <PageTransition>{children}</PageTransition>
+          {previewAsMember && isRealOwner && <MemberPreviewBar onExit={() => setPreviewAsMember(false)} />}
         </LayoutBackground>
       </CommunityContext.Provider>
     );
@@ -449,6 +469,7 @@ export function CommunityShell({
         id: areaId,
         name: areaName,
         slug: creatorSlug,
+        logoPath: areaLogoPath,
         unread: Object.values(unread).some((count) => count > 0) ||
           (!hasChannelCounts && links.some((area) => area.id === areaId && area.unread)),
       }}
@@ -469,28 +490,17 @@ export function CommunityShell({
   );
   const sidebar = (
     <>
-      <div className="border-border flex items-center gap-1 border-b px-5 py-4">
-        <div className="min-w-0 flex-1">
-          <AreaMenu areaName={areaName} creatorSlug={creatorSlug} isOwner={isOwner} className="max-w-full" />
-          <p className="text-muted-foreground truncate text-sm">{creatorName}</p>
-          {memberCount !== null && (
-            <Link
-              href={memberDirectoryPath(creatorSlug)}
-              onClick={closeMenu}
-              className="text-muted-foreground hover:text-foreground mt-0.5 inline-block rounded text-xs tabular-nums outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30"
-            >
-              {memberCount === 1 ? "1 membro" : `${memberCount} membros`}
-            </Link>
-          )}
-        </div>
-        {isOwner && (
-          <Button asChild variant="ghost" size="icon" className="size-10" aria-label="Gerenciar canais">
-            <Link href="/painel/membros#canais" onClick={closeMenu}>
-              <Settings className="size-5" />
-            </Link>
-          </Button>
-        )}
-      </div>
+      <AreaBanner areaId={areaId} bannerPath={areaBannerPath} coverPath={areaCoverPath} isOwner={isOwner}>
+        <AreaMenu
+          areaName={areaName}
+          creatorSlug={creatorSlug}
+          isOwner={isOwner}
+          isRealOwner={isRealOwner}
+          previewAsMember={previewAsMember}
+          onTogglePreview={() => setPreviewAsMember(!previewAsMember)}
+          className="w-full"
+        />
+      </AreaBanner>
       {events && <div className="px-4 pt-4 xl:hidden">{events}</div>}
       <ChannelList
         channels={value.channels}
@@ -515,7 +525,7 @@ export function CommunityShell({
             aria-label="Abrir menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
             <Menu className="size-5" />
           </Button>
-          <span className="flex-1 truncate font-semibold lg:hidden">{areaName}</span>
+          <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-tight font-semibold text-balance lg:hidden">{areaName}</span>
           <div className="hidden min-w-0 flex-1 items-center gap-3 xl:flex">
             <UserAvatar userId={user.id} name={name} avatarPath={user.avatarPath} avatarUrl={user.avatarUrl} />
             <span className="truncate text-sm font-semibold">
@@ -536,28 +546,17 @@ export function CommunityShell({
             </div>
           )}
           <nav aria-label="Área de membros" className="shrink-0 overflow-x-auto px-3 py-3 lg:px-16 lg:py-4 xl:px-6">
-            <div className="bg-card mx-auto flex w-max gap-1 rounded-full p-1">
-              {tabs.map(({ label, href, active }) => (
-                <Link
-                  key={href}
-                  href={href}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "flex min-h-10 items-center rounded-full px-4 text-sm font-medium outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30",
-                    active ? "bg-secondary text-secondary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
-                  )}
-                >
-                  {label}
-                </Link>
-              ))}
-            </div>
+            <MemberAreaTabs tabs={tabs} />
           </nav>
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+            <PageTransition>{children}</PageTransition>
+          {previewAsMember && isRealOwner && <MemberPreviewBar onExit={() => setPreviewAsMember(false)} />}
+          </div>
         </div>
         <aside className="bg-sidebar hidden w-[300px] shrink-0 pt-20 xl:flex xl:flex-col">
           <div className="flex flex-col gap-6 overflow-y-auto px-5 pb-5">
             {events}
-            <OnlineMembersCard members={onlineMembers} />
+            <OnlineMembersCard areaId={areaId} members={onlineMembers} />
           </div>
         </aside>
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
@@ -575,7 +574,12 @@ export function CommunityShell({
 
 function areaLinks(creatorSlug: string, isOwner: boolean) {
   return [
-    ...(isOwner ? [{ href: "/painel/membros", label: "Voltar para o painel" }] : []),
+    ...(isOwner
+      ? [
+          { href: "/painel/membros", label: "Voltar para o painel" },
+          { href: "/painel/membros?aba=canais", label: "Gerenciar canais" },
+        ]
+      : []),
     { href: memberAreaPublicPath(creatorSlug), label: "Página da área" },
     ...(isOwner ? [] : [{ href: "/my-memberships", label: "Gerenciar assinatura" }]),
     { href: `/@${creatorSlug}`, label: "Perfil do criador" },
@@ -587,11 +591,17 @@ function AreaMenu({
   areaName,
   creatorSlug,
   isOwner,
+  isRealOwner,
+  previewAsMember,
+  onTogglePreview,
   className,
 }: {
   areaName: string;
   creatorSlug: string;
   isOwner: boolean;
+  isRealOwner: boolean;
+  previewAsMember: boolean;
+  onTogglePreview: () => void;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -599,12 +609,12 @@ function AreaMenu({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         className={cn(
-          "mouse:hover:bg-muted focus-visible:ring-ring/30 -ml-1 flex min-h-10 items-center gap-1 rounded-lg px-1 text-left font-semibold outline-none transition-colors focus-visible:ring-4",
+          "mouse:hover:bg-white/10 focus-visible:ring-ring/30 flex min-h-9 items-start gap-1 rounded-lg px-1 py-1.5 text-left text-[15px] font-semibold outline-none transition-colors focus-visible:ring-4",
           className,
         )}
       >
-        <span className="truncate">{areaName}</span>
-        <ChevronDown className="size-4 shrink-0" aria-hidden />
+        <span className="line-clamp-2 min-w-0 leading-tight text-pretty">{areaName}</span>
+        <ChevronDown className="mt-px size-4 shrink-0" aria-hidden />
       </PopoverTrigger>
       <PopoverContent align="start" className="flex w-56 flex-col gap-0.5">
         {areaLinks(creatorSlug, isOwner).map((link) => (
@@ -617,6 +627,19 @@ function AreaMenu({
             {link.label}
           </Link>
         ))}
+        {isRealOwner && (
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              onTogglePreview();
+            }}
+            className="mouse:hover:bg-muted focus-visible:bg-muted flex min-h-10 items-center gap-2 rounded-xl px-3 py-2 text-left text-sm outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30"
+          >
+            {previewAsMember ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+            {previewAsMember ? "Voltar à visão de criador" : "Ver como membro"}
+          </button>
+        )}
       </PopoverContent>
     </Popover>
   );
@@ -660,7 +683,16 @@ function ChannelList({
                   : "text-muted-foreground hover:bg-accent hover:text-foreground",
             )}
           >
-            <Hash className="size-4 shrink-0" aria-hidden />
+            {channel.postPolicy === "creator_only" ? (
+              <Megaphone className="size-4 shrink-0" aria-label="Canal de avisos" />
+            ) : (
+              <Hash className="size-4 shrink-0" aria-hidden />
+            )}
+            {channel.emoji && (
+              <span className="shrink-0 text-base leading-none" aria-hidden>
+                {channel.emoji}
+              </span>
+            )}
             <span className="min-w-0 flex-1 truncate">{channel.name}</span>
             {isOwner && channel.planIds && (
               <Lock className="size-3.5 shrink-0 opacity-70" aria-label="Só alguns planos" />

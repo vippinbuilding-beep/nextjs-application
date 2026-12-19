@@ -1,41 +1,129 @@
 "use client";
 
-import { Film, Play, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useCommunity } from "@/components/community/community-context";
-import { MemberVideoArt } from "@/components/recordings/member-video-art";
+import { getMemberEventPhase } from "@vippin/core/domain/member-event";
+import { CoverTagBadge } from "@/components/member-area/cover-tag-badge";
+import { MemberEventArt } from "@/components/member-events/member-event-art";
+import { eventCoverTag, newestId, videoCoverTag, type CoverTag } from "@/lib/member-area/cover-tag";
+import { HomeHero } from "@/components/recordings/home-hero";
+import { HomeShelfRow } from "@/components/recordings/home-shelf";
 import {
   isRecentRecording,
   MemberVideoCard,
 } from "@/components/recordings/member-video-card";
 import { useRecordingProgress } from "@/hooks/use-recording-progress";
-import { selectContinueWatching } from "@/lib/recordings/progress";
-import {
-  formatRecordingDuration,
-  memberRecordingPath,
-} from "@/lib/recordings/format";
-import { recordingRepository } from "@vippin/supabase/factories/repository-factory";
+import { buildHomeShowcase } from "@/lib/member-area/home-showcase";
+import type { HomeShelf, HomeVideoItem } from "@/lib/member-area/home-showcase-contract";
+import { formatEventRelativeDateTime } from "@/lib/member-events/format";
+import { formatRatingAverage, formatRecordingDuration } from "@/lib/recordings/format";
+import { safeProgressPercent } from "@/lib/recordings/progress";
+import { memberAgendaPath, memberEventPath } from "@vippin/core/domain/member-event";
+import type { MemberEvent } from "@vippin/core/models/member-event";
 import type { Recording } from "@vippin/core/models/recording";
+import { recordingRepository } from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
+import { cn } from "@vippin/ui/lib/utils";
 
-const ROW_LIMIT = 10;
-const MIN_TOP_RATED_COUNT = 3;
+function videoShelfSubtitle(
+  shelfId: "continue" | "recent" | "top-rated",
+  item: HomeVideoItem
+): string | null {
+  if (shelfId === "continue") {
+    if (item.progressPercent != null && item.progressPercent > 0) {
+      return `${item.progressPercent}% assistido`;
+    }
+    return formatRecordingDuration(item.recording.durationSeconds);
+  }
+  if (shelfId === "top-rated") {
+    if (item.recording.ratingAverage != null && item.recording.ratingCount > 0) {
+      return `${formatRatingAverage(item.recording.ratingAverage)} (${item.recording.ratingCount})`;
+    }
+    return formatRecordingDuration(item.recording.durationSeconds);
+  }
+  if (item.progressPercent != null && item.progressPercent >= 100) {
+    return "Assistido";
+  }
+  if (item.progressPercent != null && item.progressPercent > 0) {
+    return `${item.progressPercent}% assistido`;
+  }
+  if (item.isNew) return "Novo";
+  return formatRecordingDuration(item.recording.durationSeconds);
+}
+
+function EventShelfCard({
+  event,
+  live,
+  creatorSlug,
+  now,
+  tag,
+}: {
+  event: MemberEvent;
+  live: boolean;
+  creatorSlug: string;
+  now: Date;
+  tag: CoverTag | null;
+}) {
+  return (
+    <Link
+      href={memberEventPath(creatorSlug, event.slug)}
+      className="group flex flex-col gap-2.5 rounded-xl outline-none focus-visible:ring-4 focus-visible:ring-ring/30"
+    >
+      <span className="relative block aspect-video w-full overflow-hidden rounded-xl border border-white/10 transition-[border-color] duration-200 mouse:group-hover:border-white/30">
+        <span className="block size-full transition-transform duration-300 ease-spring-soft mouse:group-hover:scale-[1.03]">
+          <MemberEventArt
+            eventId={event.id}
+            coverPath={event.coverPath}
+            fallbackTitle={event.title}
+            aspectClassName="size-full"
+            sizes="290px"
+            className="rounded-none"
+          />
+        </span>
+        <CoverTagBadge tag={tag} />
+      </span>
+
+      <span className="flex flex-col gap-1 px-0.5">
+        <span className="line-clamp-2 text-base font-semibold leading-snug tracking-[-0.015em] text-foreground break-words">
+          {event.title}
+        </span>
+        {live ? (
+          <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+            <span className="bg-member-live size-2 shrink-0 rounded-full" aria-hidden />
+            <span>Ao vivo</span>
+          </span>
+        ) : (
+          <time
+            dateTime={event.startsAt.toISOString()}
+            className="truncate text-sm text-muted-foreground"
+          >
+            {formatEventRelativeDateTime(event.startsAt, now)}
+          </time>
+        )}
+      </span>
+    </Link>
+  );
+}
 
 /**
- * Member area "Início" (/videos): featured hero banner with hover preview,
- * horizontal rows ("Vídeos novos" and "Mais bem avaliados"), and full video grid.
+ * Member area "Início" (/videos): streaming-style showcase with an edge-to-edge
+ * hero carousel, horizontal shelves, and the full "Todos os vídeos" grid below.
  */
+/**
+ * Last list seen per area, kept while the tab is open: coming back to "Início"
+ * shows it at once and refreshes it quietly instead of a skeleton.
+ */
+const recordingsCache = new Map<string, Recording[]>();
+
 export function MemberRecordingsList() {
-  const { areaId, areaName, creatorSlug, isOwner } = useCommunity();
+  const { areaId, areaName, creatorSlug, isOwner, upcomingEvents } = useCommunity();
   const { progressList, progressById } = useRecordingProgress(areaId);
-  const [recordings, setRecordings] = useState<Recording[] | null>(null);
+  const [recordings, setRecordings] = useState<Recording[] | null>(() => recordingsCache.get(areaId) ?? null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [featuredId, setFeaturedId] = useState<string | null>(null);
-  const [previousFeaturedId, setPreviousFeaturedId] = useState<string | null>(null);
-  const [hasSwitchedFeatured, setHasSwitchedFeatured] = useState(false);
-  const [nowMs] = useState(() => Date.now());
+  const [now] = useState(() => new Date());
   const allVideosRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -43,15 +131,13 @@ export function MemberRecordingsList() {
     recordingRepository
       .listPublishedByArea(areaId)
       .then((list) => {
+        recordingsCache.set(areaId, list);
         if (!cancelled) {
           setRecordings(list);
-          setFeaturedId(null);
-          setPreviousFeaturedId(null);
-          setHasSwitchedFeatured(false);
         }
       })
       .catch((err: unknown) => {
-        if (!cancelled) {
+        if (!cancelled && !recordingsCache.has(areaId)) {
           setLoadError(
             err instanceof Error ? err.message : "Não foi possível carregar os vídeos."
           );
@@ -62,305 +148,220 @@ export function MemberRecordingsList() {
     };
   }, [areaId]);
 
-  const featured = useMemo(() => {
-    if (!recordings || recordings.length === 0) return null;
-    if (!featuredId) return recordings[0] ?? null;
-    return recordings.find((item) => item.id === featuredId) ?? recordings[0] ?? null;
-  }, [recordings, featuredId]);
-
-  const previousFeatured = useMemo(() => {
-    if (!recordings || !previousFeaturedId) return null;
-    return recordings.find((item) => item.id === previousFeaturedId) ?? null;
-  }, [recordings, previousFeaturedId]);
-
-  const continueWatchingVideos = useMemo(
-    () => (recordings ? selectContinueWatching(recordings, progressList, ROW_LIMIT) : []),
-    [recordings, progressList]
-  );
-
-  const newVideos = useMemo(
-    () => (recordings ? recordings.slice(0, ROW_LIMIT) : []),
-    [recordings]
-  );
-
-  const topRatedVideos = useMemo(() => {
-    if (!recordings) return [];
-    const rated = recordings.filter(
-      (item) => item.ratingAverage != null && item.ratingCount > 0
-    );
-    if (rated.length < MIN_TOP_RATED_COUNT) return [];
-    return [...rated]
-      .sort((a, b) => {
-        const diff = (b.ratingAverage ?? 0) - (a.ratingAverage ?? 0);
-        if (diff !== 0) return diff;
-        return b.ratingCount - a.ratingCount;
-      })
-      .slice(0, ROW_LIMIT);
-  }, [recordings]);
-
-  const handlePreview = useCallback(
-    (nextId: string) => {
-      const currentId = featured?.id ?? null;
-      if (!currentId || currentId === nextId) return;
-      setPreviousFeaturedId(currentId);
-      setFeaturedId(nextId);
-      setHasSwitchedFeatured(true);
-    },
-    [featured?.id]
+  const showcase = useMemo(
+    () =>
+      buildHomeShowcase({
+        recordings: recordings ?? [],
+        progressList,
+        events: upcomingEvents ?? [],
+        now,
+      }),
+    [recordings, progressList, upcomingEvents, now]
   );
 
   const scrollToAllVideos = useCallback(() => {
     allVideosRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
 
-  const featuredDuration = featured
-    ? formatRecordingDuration(featured.durationSeconds)
-    : null;
+  if (loadError) {
+    return (
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8 lg:px-10" role="alert">
+          <p className="text-sm text-destructive">{loadError}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (recordings === null) {
+    return (
+      <div
+        className="min-h-0 flex-1 overflow-y-auto"
+        aria-busy="true"
+        aria-label="Carregando início"
+      >
+        <div className="min-h-[360px] w-full animate-pulse bg-card sm:min-h-[420px] lg:min-h-[460px]" />
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-5 py-10 sm:px-8 lg:px-10">
+          <div className="flex flex-col gap-4">
+            <div className="h-7 w-48 animate-pulse rounded-lg bg-card" />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="aspect-video animate-pulse rounded-xl bg-card" />
+              <div className="hidden aspect-video animate-pulse rounded-xl bg-card sm:block" />
+              <div className="hidden aspect-video animate-pulse rounded-xl bg-card sm:block" />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const isEmpty =
+    recordings.length === 0 && showcase.hero.length === 0 && showcase.shelves.length === 0;
+
+  if (isEmpty) {
+    return (
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-6xl flex-col items-start gap-5 px-5 py-16 sm:px-8 sm:py-24 lg:px-10">
+          <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground sm:text-3xl">
+            {areaName}
+          </h1>
+          <p className="max-w-[48ch] text-base text-muted-foreground">
+            {isOwner
+              ? "Publique seu primeiro vídeo ou marque uma live para começar."
+              : "Nenhum vídeo ou live por enquanto."}
+          </p>
+          {isOwner && (
+            <div className="flex flex-wrap items-center gap-5 pt-1">
+              <Button asChild>
+                <Link href="/painel/membros/videos/novo">
+                  <Plus className="size-4" />
+                  Novo vídeo
+                </Link>
+              </Button>
+              <Link
+                href={memberAgendaPath(creatorSlug)}
+                className="text-link rounded-md text-sm font-medium outline-none hover:underline focus-visible:ring-4 focus-visible:ring-ring/30"
+              >
+                Ver agenda
+              </Link>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const nowMs = now.getTime();
+  const newestVideoId = newestId(recordings ?? [], (r) => r.publishedAt ?? r.createdAt);
+  const newestEventId = newestId(upcomingEvents ?? [], (e) => e.createdAt);
+
+  function renderShelf(shelf: HomeShelf) {
+    if (shelf.id === "events") {
+      return (
+        <HomeShelfRow
+          key={shelf.id}
+          id={shelf.id}
+          title={shelf.title}
+          seeAllHref={memberAgendaPath(creatorSlug)}
+        >
+          {shelf.items.map(({ event, live }) => (
+            <li key={event.id} className="w-[260px] shrink-0 snap-start sm:w-[290px]">
+              <EventShelfCard
+                event={event}
+                live={live}
+                creatorSlug={creatorSlug}
+                now={now}
+                tag={eventCoverTag(live ? "live" : getMemberEventPhase(event, now), event.id === newestEventId)}
+              />
+            </li>
+          ))}
+        </HomeShelfRow>
+      );
+    }
+
+    const showProgressBar = shelf.id === "continue";
+    const onSeeAll =
+      shelf.id === "recent" && recordings && recordings.length > 0
+        ? scrollToAllVideos
+        : undefined;
+
+    return (
+      <HomeShelfRow key={shelf.id} id={shelf.id} title={shelf.title} onSeeAll={onSeeAll}>
+        {shelf.items.map((item) => (
+          <li key={item.recording.id} className="w-[260px] shrink-0 snap-start sm:w-[290px]">
+            <MemberVideoCard
+              recording={item.recording}
+              creatorSlug={creatorSlug}
+              subtitle={videoShelfSubtitle(shelf.id, item)}
+              progressPercent={showProgressBar ? item.progressPercent : null}
+              sizes="290px"
+              tag={videoCoverTag(item.recording.id === newestVideoId)}
+            />
+          </li>
+        ))}
+      </HomeShelfRow>
+    );
+  }
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        {isOwner && (
-          <div className="flex items-center justify-end">
-            <Button asChild className="shrink-0">
-              <Link href="/painel/membros/videos/novo">
-                <Plus className="size-4" />
-                Novo vídeo
-              </Link>
-            </Button>
-          </div>
+      {showcase.hero.length > 0 && (
+        <HomeHero slides={showcase.hero} creatorSlug={creatorSlug} now={now} />
+      )}
+
+      {/* Apple TV style: the first shelf rises over the bottom of the hero. */}
+      <div
+        className={cn(
+          "relative z-20 mx-auto flex w-full max-w-6xl flex-col gap-12 px-5 pb-10 sm:px-8 sm:pb-12 lg:px-10",
+          showcase.hero.length > 0 ? "-mt-36 sm:-mt-40 lg:-mt-44" : "pt-10 sm:pt-12",
         )}
+      >
+        {showcase.shelves.map(renderShelf)}
 
-        {loadError ? (
-          <div className="rounded-2xl bg-card p-6" role="alert">
-            <p className="text-sm text-destructive">{loadError}</p>
-          </div>
-        ) : recordings === null ? (
-          <div className="flex flex-col gap-10" aria-busy="true" aria-label="Carregando vídeos">
-            <div className="min-h-[280px] animate-pulse rounded-3xl bg-card lg:min-h-[320px]" />
-            <div className="flex flex-col gap-4">
-              <div className="h-6 w-40 animate-pulse rounded-lg bg-card" />
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div className="aspect-video animate-pulse rounded-2xl bg-card" />
-                <div className="hidden aspect-video animate-pulse rounded-2xl bg-card sm:block" />
-                <div className="hidden aspect-video animate-pulse rounded-2xl bg-card sm:block" />
-              </div>
-            </div>
-          </div>
-        ) : recordings.length === 0 || !featured ? (
-          <div className="flex flex-col items-start gap-4 rounded-3xl bg-card p-8 sm:p-10">
-            <span className="flex size-12 items-center justify-center rounded-2xl bg-accent text-foreground">
-              <Film className="size-5" aria-hidden />
-            </span>
-            <div className="flex flex-col gap-2">
-              <h1 className="text-2xl font-semibold tracking-[-0.025em] sm:text-3xl">
-                Vídeos de {areaName}
-              </h1>
-              <p className="max-w-[54ch] text-base text-muted-foreground">
-                {isOwner
-                  ? "Nenhum vídeo publicado ainda. Suba o primeiro no painel."
-                  : "Nenhum vídeo publicado por enquanto. Você recebe um aviso quando sair o próximo."}
-              </p>
-            </div>
-          </div>
-        ) : (
-          <>
-            <section
-              aria-label="Vídeo em destaque"
-              className="relative flex min-h-[280px] items-end overflow-hidden rounded-3xl bg-card lg:min-h-[320px]"
-            >
-              {previousFeatured && hasSwitchedFeatured && (
-                <div className="pointer-events-none absolute inset-0">
-                  <MemberVideoArt
-                    recordingId={previousFeatured.id}
-                    coverPath={previousFeatured.coverPath}
-                    ringSize="lg"
-                    aspectClassName="size-full"
-                    sizes="(min-width: 1024px) 960px, 100vw"
-                    className="rounded-none"
-                  />
-                </div>
-              )}
-
-              <div
-                key={featured.id}
-                className={
-                  hasSwitchedFeatured
-                    ? "pointer-events-none absolute inset-0 animate-in fade-in duration-200 transition-opacity"
-                    : "pointer-events-none absolute inset-0 transition-opacity duration-200"
-                }
-              >
-                <MemberVideoArt
-                  recordingId={featured.id}
-                  coverPath={featured.coverPath}
-                  ringSize="lg"
-                  aspectClassName="size-full"
-                  sizes="(min-width: 1024px) 960px, 100vw"
-                  priority
-                  className="rounded-none"
-                />
-              </div>
-
-              <div
-                aria-hidden
-                className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/85 via-black/60 to-black/15"
-              />
-              <div
-                aria-hidden
-                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent"
-              />
-
-              <div className="relative z-10 flex w-full max-w-xl flex-col gap-3.5 p-6 sm:p-8 lg:p-10">
-                {featuredDuration && (
-                  <p className="text-sm font-medium text-white/80">{featuredDuration}</p>
-                )}
-
-                <h1 className="line-clamp-2 text-3xl font-semibold leading-[1.08] tracking-[-0.03em] text-white break-words sm:text-[2.5rem] lg:text-[3.25rem]">
-                  {featured.title}
-                </h1>
-
-                {featured.description && (
-                  <p className="line-clamp-2 max-w-[54ch] text-sm leading-relaxed text-white/80 sm:text-base">
-                    {featured.description}
-                  </p>
-                )}
-
-                <div className="flex flex-wrap items-center gap-3 pt-2">
-                  <Link
-                    href={memberRecordingPath(creatorSlug, featured.slug)}
-                    className="interactive-press inline-flex min-h-11 items-center gap-2 rounded-full bg-secondary px-6 text-sm font-semibold text-secondary-foreground transition-colors hover:bg-secondary/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/30"
-                  >
-                    <Play className="size-4 fill-current" aria-hidden />
-                    Assistir
-                  </Link>
-
-                  <button
-                    type="button"
-                    onClick={scrollToAllVideos}
-                    className="interactive-press inline-flex min-h-11 cursor-pointer items-center rounded-full border border-white/20 bg-white/15 px-5 text-sm font-medium text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/30"
-                  >
-                    Todos os vídeos
-                  </button>
-                </div>
-              </div>
-            </section>
-
-            {continueWatchingVideos.length > 0 && (
-              <section className="flex flex-col gap-4" aria-labelledby="row-continue-watching">
-                <div className="flex items-baseline justify-between gap-4">
-                  <h2
-                    id="row-continue-watching"
-                    className="text-xl font-semibold tracking-[-0.02em] text-foreground"
-                  >
-                    Continuar assistindo
-                  </h2>
-                  <span className="hidden text-sm text-muted-foreground mouse:inline">
-                    Passe o mouse num vídeo pra ver o destaque
-                  </span>
-                </div>
-
-                <ul className="-mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto px-1 pb-2">
-                  {continueWatchingVideos.map((recording) => (
-                    <li key={recording.id} className="w-[260px] shrink-0 snap-start">
-                      <MemberVideoCard
-                        recording={recording}
-                        creatorSlug={creatorSlug}
-                        isNew={isRecentRecording(recording, nowMs)}
-                        progress={progressById.get(recording.id)}
-                        onMousePreview={handlePreview}
-                        sizes="260px"
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            <section className="flex flex-col gap-4" aria-labelledby="row-new-videos">
-              <div className="flex items-baseline justify-between gap-4">
-                <h2
-                  id="row-new-videos"
-                  className="text-xl font-semibold tracking-[-0.02em] text-foreground"
-                >
-                  Vídeos novos
-                </h2>
-                {continueWatchingVideos.length === 0 && (
-                  <span className="hidden text-sm text-muted-foreground mouse:inline">
-                    Passe o mouse num vídeo pra ver o destaque
-                  </span>
-                )}
-              </div>
-
-              <ul className="-mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto px-1 pb-2">
-                {newVideos.map((recording) => (
-                  <li key={recording.id} className="w-[260px] shrink-0 snap-start">
-                    <MemberVideoCard
-                      recording={recording}
-                      creatorSlug={creatorSlug}
-                      isNew={isRecentRecording(recording, nowMs)}
-                      progress={progressById.get(recording.id)}
-                      onMousePreview={handlePreview}
-                      sizes="260px"
-                    />
-                  </li>
-                ))}
-              </ul>
-            </section>
-
-            {topRatedVideos.length >= MIN_TOP_RATED_COUNT && (
-              <section className="flex flex-col gap-4" aria-labelledby="row-top-rated">
-                <h2
-                  id="row-top-rated"
-                  className="text-xl font-semibold tracking-[-0.02em] text-foreground"
-                >
-                  Mais bem avaliados
-                </h2>
-
-                <ul className="-mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto px-1 pb-2">
-                  {topRatedVideos.map((recording) => (
-                    <li key={recording.id} className="w-[260px] shrink-0 snap-start">
-                      <MemberVideoCard
-                        recording={recording}
-                        creatorSlug={creatorSlug}
-                        isNew={isRecentRecording(recording, nowMs)}
-                        progress={progressById.get(recording.id)}
-                        onMousePreview={handlePreview}
-                        sizes="260px"
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            <section
-              ref={allVideosRef}
-              id="todos-os-videos"
-              className="flex scroll-mt-6 flex-col gap-5"
-              aria-labelledby="section-all-videos"
-            >
+        {recordings.length > 0 ? (
+          <section
+            ref={allVideosRef}
+            id="todos-os-videos"
+            className="flex scroll-mt-6 flex-col gap-5"
+            aria-labelledby="section-all-videos"
+          >
+            <div className="flex items-center justify-between gap-4">
               <h2
                 id="section-all-videos"
-                className="text-xl font-semibold tracking-[-0.02em] text-foreground"
+                className="text-xl font-semibold tracking-[-0.02em] text-foreground sm:text-2xl"
               >
                 Todos os vídeos
               </h2>
 
-              <ul className="grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
-                {recordings.map((recording) => (
+              {isOwner && (
+                <Button asChild variant="outline" size="sm" className="shrink-0 shadow-none">
+                  <Link href="/painel/membros/videos/novo">
+                    <Plus className="size-4" />
+                    Novo vídeo
+                  </Link>
+                </Button>
+              )}
+            </div>
+
+            <ul className="grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+              {recordings.map((recording) => {
+                const progress = progressById.get(recording.id);
+                const percent = safeProgressPercent(progress, recording.durationSeconds);
+                const subtitle = progress?.completed
+                  ? "Assistido"
+                  : percent != null && percent > 0
+                    ? `${percent}% assistido`
+                    : isRecentRecording(recording, nowMs)
+                      ? "Novo"
+                      : formatRecordingDuration(recording.durationSeconds);
+
+                return (
                   <li key={recording.id}>
                     <MemberVideoCard
                       recording={recording}
                       creatorSlug={creatorSlug}
-                      isNew={isRecentRecording(recording, nowMs)}
-                      progress={progressById.get(recording.id)}
-                      sizes="(min-width: 1024px) 320px, (min-width: 640px) 50vw, 100vw"
+                      subtitle={subtitle}
+                      progressPercent={percent && !progress?.completed ? percent : null}
+                      tag={videoCoverTag(recording.id === newestVideoId)}
+                      sizes="(min-width: 1024px) 340px, (min-width: 640px) 50vw, 100vw"
                     />
                   </li>
-                ))}
-              </ul>
+                );
+              })}
+            </ul>
+          </section>
+        ) : (
+          isOwner && (
+            <section className="flex flex-col items-start gap-3">
+              <p className="text-base text-muted-foreground">Nenhum vídeo publicado ainda.</p>
+              <Button asChild variant="outline" size="sm" className="shadow-none">
+                <Link href="/painel/membros/videos/novo">
+                  <Plus className="size-4" />
+                  Novo vídeo
+                </Link>
+              </Button>
             </section>
-          </>
+          )
         )}
       </div>
     </div>

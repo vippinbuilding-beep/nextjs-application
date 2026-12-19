@@ -18,52 +18,53 @@
 @custom-variant mouse (@media (hover: hover) and (pointer: fine));
 
 /*
- * Identidade "Espectro 2": interface neutra e espaçosa, um acento só (a
- * aurora: lilás → rosa → pêssego) e o amarelo #FFE502 só na ação principal.
+ * Identidade "Espectro 2": interface neutra, espaçosa e monocromática (preto,
+ * branco e cinzas) e o amarelo #FFE502 só na ação principal. Sem roxo e rosa
+ * (pedido do dono em 19/12/2026): a "aurora" virou cinza.
  */
 :root {
   color-scheme: light;
   --radius: 1rem;
-  --background: #f6f6f9;
-  --foreground: #16161d;
+  --background: #f6f6f6;
+  --foreground: #161616;
   --card: #ffffff;
-  --card-foreground: #16161d;
+  --card-foreground: #161616;
   --popover: #ffffff;
-  --popover-foreground: #16161d;
+  --popover-foreground: #161616;
   --primary: #ffe502;
-  --primary-foreground: #16161d;
-  --secondary: #16161d;
+  --primary-foreground: #161616;
+  --secondary: #161616;
   --secondary-foreground: #ffffff;
-  --muted: #efeff4;
-  --muted-foreground: #5b5b66;
-  --accent: #efeff4;
-  --accent-foreground: #16161d;
+  --muted: #efefef;
+  --muted-foreground: #5c5c5c;
+  --accent: #efefef;
+  --accent-foreground: #161616;
   --destructive: #c81e1e;
   --destructive-foreground: #ffffff;
   --success: #15803d;
-  --link: #6d28d9;
-  --border: #e2e2ea;
-  --input: #8b8b98;
-  --ring: #7c3aed;
-  --grid: rgb(22 22 29 / 0.035);
-  --shadow-color: 22 22 29;
-  --chart-1: #8b5cf6;
-  --chart-2: #ec4899;
-  --chart-3: #fb923c;
-  --chart-4: #c4b5fd;
-  --chart-5: #f9a8d4;
-  --sidebar: #f6f6f9;
-  --sidebar-foreground: #16161d;
-  --sidebar-primary: #efeff4;
-  --sidebar-primary-foreground: #16161d;
-  --sidebar-accent: #efeff4;
-  --sidebar-accent-foreground: #16161d;
-  --sidebar-border: #e8e8ef;
-  --sidebar-ring: #7c3aed;
-  --aurora: linear-gradient(120deg, #8b5cf6, #ec4899, #fb923c);
-  --glow-1: rgb(139 92 246 / 0.2);
-  --glow-2: rgb(236 72 153 / 0.14);
-  --glow-3: rgb(251 146 60 / 0.12);
+  --link: #161616;
+  --border: #e4e4e4;
+  --input: #8c8c8c;
+  --ring: #161616;
+  --grid: rgb(22 22 22 / 0.035);
+  --shadow-color: 22 22 22;
+  --chart-1: #161616;
+  --chart-2: #5c5c5c;
+  --chart-3: #8c8c8c;
+  --chart-4: #b4b4b4;
+  --chart-5: #d4d4d4;
+  --sidebar: #f6f6f6;
+  --sidebar-foreground: #161616;
+  --sidebar-primary: #efefef;
+  --sidebar-primary-foreground: #161616;
+  --sidebar-accent: #efefef;
+  --sidebar-accent-foreground: #161616;
+  --sidebar-border: #e8e8e8;
+  --sidebar-ring: #161616;
+  --aurora: linear-gradient(#d4d4d4, #d4d4d4);
+  --glow-1: rgb(22 22 22 / 0.05);
+  --glow-2: rgb(22 22 22 / 0.03);
+  --glow-3: rgb(22 22 22 / 0.02);
 
   /*
    * Movimento: springs (física de mola) em CSS. O formato da curva é fixo e a
@@ -88,50 +89,51 @@
 
 .dark {
   color-scheme: dark;
-  --background: #0b0b10;
-  --foreground: #f2f2f7;
-  --card: #15151c;
-  --card-foreground: #f2f2f7;
-  --popover: #1a1a22;
-  --popover-foreground: #f2f2f7;
+  --background: #0a0a0a;
+  --foreground: #f5f5f5;
+  --card: #141414;
+  --card-foreground: #f5f5f5;
+  --popover: #1a1a1a;
+  --popover-foreground: #f5f5f5;
   --primary: #ffe502;
-  --primary-foreground: #16161d;
-  --secondary: #f2f2f7;
-  --secondary-foreground: #16161d;
-  --muted: #1e1e27;
-  --muted-foreground: #a3a3af;
-  --accent: #23232d;
-  --accent-foreground: #f2f2f7;
+  --primary-foreground: #161616;
+  --secondary: #f5f5f5;
+  --secondary-foreground: #161616;
+  --muted: #1e1e1e;
+  --muted-foreground: #a3a3a3;
+  --accent: #232323;
+  --accent-foreground: #f5f5f5;
   --destructive: #f87171;
-  --destructive-foreground: #16161d;
+  --destructive-foreground: #161616;
   --success: #4cd964;
-  --link: #b49cff;
-  --border: #24242e;
-  --input: #6c6c7a;
-  --ring: #a78bfa;
+  --link: #f5f5f5;
+  --border: #262626;
+  --input: #737373;
+  --ring: #f5f5f5;
   --grid: rgb(255 255 255 / 0.03);
   --shadow-color: 0 0 0;
-  --chart-1: #a78bfa;
-  --chart-2: #f472b6;
-  --chart-3: #fdba74;
-  --chart-4: #7c6bb0;
-  --chart-5: #b45b8a;
-  --sidebar: #0b0b10;
-  --sidebar-foreground: #f2f2f7;
-  --sidebar-primary: #1e1e27;
-  --sidebar-primary-foreground: #f2f2f7;
-  --sidebar-accent: #1e1e27;
-  --sidebar-accent-foreground: #f2f2f7;
-  --sidebar-border: #24242e;
-  --sidebar-ring: #a78bfa;
-  --glow-1: rgb(139 92 246 / 0.3);
-  --glow-2: rgb(236 72 153 / 0.2);
-  --glow-3: rgb(251 146 60 / 0.12);
+  --chart-1: #f5f5f5;
+  --chart-2: #b4b4b4;
+  --chart-3: #8c8c8c;
+  --chart-4: #5c5c5c;
+  --chart-5: #3a3a3a;
+  --sidebar: #0a0a0a;
+  --sidebar-foreground: #f5f5f5;
+  --sidebar-primary: #1e1e1e;
+  --sidebar-primary-foreground: #f5f5f5;
+  --sidebar-accent: #1e1e1e;
+  --sidebar-accent-foreground: #f5f5f5;
+  --sidebar-border: #262626;
+  --sidebar-ring: #f5f5f5;
+  --aurora: linear-gradient(#3a3a3a, #3a3a3a);
+  --glow-1: rgb(255 255 255 / 0.05);
+  --glow-2: rgb(255 255 255 / 0.03);
+  --glow-3: rgb(255 255 255 / 0.02);
 }
 
 /*
  * Área de membros (redesign 18/12): exceção ao Espectro 2. Sempre escura,
- * com o amarelo na ação principal e seis gradientes como arte dos vídeos.
+ * com o amarelo na ação principal e seis tons de grafite como arte dos vídeos.
  * Vale só dentro de `.member-area` (a casca põe `dark member-area` na raiz e
  * no <html> enquanto a área está aberta, para os portais do Radix).
  */
@@ -158,12 +160,12 @@
   --sidebar-accent-foreground: #f4f4f5;
   --sidebar-border: #26262b;
   --member-live: #ff453a;
-  --member-gradient-1: linear-gradient(135deg, #ff742d, #ff3ea5 55%, #c456d9);
-  --member-gradient-2: linear-gradient(135deg, #3b91fa, #24c6cb);
-  --member-gradient-3: linear-gradient(135deg, #abf053, #42d9a5);
-  --member-gradient-4: linear-gradient(135deg, #fe5492, #ff7626);
-  --member-gradient-5: linear-gradient(135deg, #9a54e2, #f750ab);
-  --member-gradient-6: linear-gradient(135deg, #2fd4b4, #98ec62);
+  --member-gradient-1: linear-gradient(135deg, #2c2c31, #161618);
+  --member-gradient-2: linear-gradient(135deg, #34343a, #1b1b1e);
+  --member-gradient-3: linear-gradient(135deg, #27272b, #121214);
+  --member-gradient-4: linear-gradient(135deg, #3a3a40, #1f1f23);
+  --member-gradient-5: linear-gradient(135deg, #303035, #18181b);
+  --member-gradient-6: linear-gradient(135deg, #242428, #101012);
 }
 
 @utility bg-member-gradient-1 {
@@ -254,6 +256,15 @@
   body {
     @apply bg-background text-foreground font-sans;
     line-height: 1.55;
+  }
+
+  /* Sem sangria (palavra solta na última linha): títulos equilibram as linhas
+     e textos corridos evitam última linha curta. Classes text-* sobrepõem. */
+  h1, h2, h3, h4, h5, h6, [data-slot="dialog-title"] {
+    text-wrap: balance;
+  }
+  p, li, dd, figcaption, blockquote, label, [data-slot="dialog-description"] {
+    text-wrap: pretty;
   }
 }
 
@@ -474,4 +485,20 @@
     transition-delay: 0s !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Troca de página dentro da área de membros: aparece suave, subindo 6 px.
+   Só opacidade e transform; o movimento reduzido desliga como o resto. */
+@keyframes member-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.member-page-enter {
+  animation: member-page-enter 260ms var(--spring-soft) both;
 }

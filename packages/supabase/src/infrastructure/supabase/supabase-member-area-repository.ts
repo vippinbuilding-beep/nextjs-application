@@ -35,6 +35,10 @@ type MemberAreaRow = {
   rules: string | null;
   cover_path: string | null;
   cover_mime: string | null;
+  banner_path?: string | null;
+  banner_mime?: string | null;
+  logo_path?: string | null;
+  logo_mime?: string | null;
   status: string;
   created_at: string | null;
   updated_at: string | null;
@@ -146,7 +150,35 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
     return { cancelPending: body?.cancelPending === true, inBackground: body?.inBackground === true };
   }
 
-  async uploadCover(areaId: string, file: File): Promise<MemberArea> {
+  uploadCover(areaId: string, file: File): Promise<MemberArea> {
+    return this.uploadImage(areaId, file, "cover");
+  }
+
+  uploadBanner(areaId: string, file: File): Promise<MemberArea> {
+    return this.uploadImage(areaId, file, "banner");
+  }
+
+  uploadLogo(areaId: string, file: File): Promise<MemberArea> {
+    return this.uploadImage(areaId, file, "logo");
+  }
+
+  async removeLogo(areaId: string): Promise<void> {
+    const { error } = await supabase
+      .from(AREAS)
+      .update({ logo_path: null, logo_mime: null })
+      .eq("id", areaId);
+    if (error) throw mapWriteError(error);
+  }
+
+  async removeBanner(areaId: string): Promise<void> {
+    const { error } = await supabase
+      .from(AREAS)
+      .update({ banner_path: null, banner_mime: null })
+      .eq("id", areaId);
+    if (error) throw mapWriteError(error);
+  }
+
+  private async uploadImage(areaId: string, file: File, kind: "cover" | "banner" | "logo"): Promise<MemberArea> {
     const response = await fetch(`/api/member-areas/${areaId}/upload-url`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -154,10 +186,18 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
         fileName: file.name,
         contentType: file.type || undefined,
         size: file.size,
+        kind,
       }),
     });
     if (!response.ok) {
-      throw await readApiError(response, "Falha ao preparar o envio da capa.");
+      throw await readApiError(
+        response,
+        kind === "banner"
+          ? "Falha ao preparar o envio do banner."
+          : kind === "logo"
+            ? "Falha ao preparar o envio da logo."
+            : "Falha ao preparar o envio da capa.",
+      );
     }
 
     const { path, token } = (await response.json()) as { path: string; token: string };
@@ -170,7 +210,7 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
 
     const { data, error } = await supabase
       .from(AREAS)
-      .update({ cover_path: path, cover_mime: mime })
+      .update({ [`${kind}_path`]: path, [`${kind}_mime`]: mime })
       .eq("id", areaId)
       .select("*")
       .single();
@@ -319,7 +359,7 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
     const { data, error } = await supabase
       .from(MEMBERSHIPS)
       .select(
-        "*, member_plans ( name ), member_areas ( id, name, description, cover_path, creator_id, status )"
+        "*, member_plans ( name ), member_areas ( id, name, description, cover_path, logo_path, creator_id, status )"
       )
       .eq("user_id", userId)
       .in("status", [...MEMBERSHIP_ACCESS_STATUSES])
@@ -333,6 +373,7 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
         name: string;
         description: string | null;
         cover_path: string | null;
+        logo_path?: string | null;
         creator_id: string;
         status: string;
       } | null;
@@ -391,6 +432,7 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
           name: area.name,
           description: area.description ?? undefined,
           coverPath: area.cover_path ?? undefined,
+          logoPath: area.logo_path ?? undefined,
           creatorId: area.creator_id,
           creatorName:
             (creator?.creator_name as string | null) ??
@@ -435,6 +477,10 @@ export function toMemberArea(row: MemberAreaRow): MemberArea {
     rules: row.rules ?? undefined,
     coverPath: row.cover_path ?? undefined,
     coverMime: row.cover_mime ?? undefined,
+    bannerPath: row.banner_path ?? undefined,
+    bannerMime: row.banner_mime ?? undefined,
+    logoPath: row.logo_path ?? undefined,
+    logoMime: row.logo_mime ?? undefined,
     status: row.status as MemberAreaStatus,
     createdAt: row.created_at ? new Date(row.created_at) : new Date(),
     updatedAt: row.updated_at ? new Date(row.updated_at) : new Date(),

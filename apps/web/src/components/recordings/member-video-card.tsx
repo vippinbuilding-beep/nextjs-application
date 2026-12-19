@@ -1,16 +1,12 @@
 "use client";
 
-import { Star } from "lucide-react";
 import Link from "next/link";
 
+import { CoverTagBadge } from "@/components/member-area/cover-tag-badge";
 import { MemberVideoArt } from "@/components/recordings/member-video-art";
-import { safeProgressPercent } from "@/lib/recordings/progress";
-import {
-  formatRatingAverage,
-  formatRecordingDuration,
-  memberRecordingPath,
-} from "@/lib/recordings/format";
-import type { Recording, RecordingProgress } from "@vippin/core/models/recording";
+import type { CoverTag } from "@/lib/member-area/cover-tag";
+import { memberRecordingPath } from "@/lib/recordings/format";
+import type { Recording } from "@vippin/core/models/recording";
 import { cn } from "@vippin/ui/lib/utils";
 
 const RECENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -25,85 +21,78 @@ export function isRecentRecording(recording: Recording, nowMs: number): boolean 
 export interface MemberVideoCardProps {
   recording: Recording;
   creatorSlug: string;
-  isNew?: boolean;
-  progress?: RecordingProgress;
-  /** Called on mouse hover only (ignored on touch devices). */
-  onMousePreview?: (recordingId: string) => void;
+  /** Single muted line shown below the title (e.g. "Novo", "45% assistido", "24 min"). */
+  subtitle?: string | null;
+  /** Optional watch progress (0–100) rendered as a thin bar at the bottom of the cover. */
+  progressPercent?: number | null;
   sizes?: string;
   className?: string;
+  /** Streaming-style tag on the cover ("Recente"). */
+  tag?: CoverTag | null;
 }
 
 /**
- * Video card used in horizontal rows and the "Todos os vídeos" grid.
- * Displays 16:9 artwork with overlaid title, optional "Novo" tag, and metadata below.
+ * Streaming-style 16:9 video card for horizontal shelves and the "Todos os vídeos" grid.
+ * Hover zoom (`scale-[1.03]`) and brightening border are gated to mouse pointers only.
  */
 export function MemberVideoCard({
   recording,
   creatorSlug,
-  isNew = false,
-  progress,
-  onMousePreview,
-  sizes = "260px",
+  subtitle,
+  progressPercent,
+  sizes = "290px",
   className,
+  tag,
 }: MemberVideoCardProps) {
-  const duration = formatRecordingDuration(recording.durationSeconds);
-  const hasRating = recording.ratingAverage != null && recording.ratingCount > 0;
-  const percent = safeProgressPercent(progress, recording.durationSeconds);
-  const progressLabel = progress?.completed
-    ? "Visto"
-    : percent != null && percent > 0
-      ? `${percent}%`
+  const clampedProgress =
+    progressPercent != null && Number.isFinite(progressPercent) && progressPercent > 0
+      ? Math.min(100, Math.max(0, progressPercent))
       : null;
 
   return (
     <Link
       href={memberRecordingPath(creatorSlug, recording.slug)}
-      onPointerEnter={(event) => {
-        if (event.pointerType === "mouse") {
-          onMousePreview?.(recording.id);
-        }
-      }}
       className={cn(
-        "group flex flex-col gap-2.5 rounded-2xl outline-none focus-visible:ring-4 focus-visible:ring-ring/30",
+        "group flex flex-col gap-2.5 rounded-xl outline-none focus-visible:ring-4 focus-visible:ring-ring/30",
         className
       )}
     >
-      <MemberVideoArt
-        recordingId={recording.id}
-        coverPath={recording.coverPath}
-        title={recording.title}
-        badge={isNew ? "Novo" : undefined}
-        progressPercent={percent}
-        sizes={sizes}
-        className="interactive-lift"
-      />
+      <span className="relative block aspect-video w-full overflow-hidden rounded-xl border border-white/10 transition-[border-color] duration-200 mouse:group-hover:border-white/30">
+        <span className="block size-full transition-transform duration-300 ease-spring-soft mouse:group-hover:scale-[1.03]">
+          <MemberVideoArt
+            recordingId={recording.id}
+            coverPath={recording.coverPath}
+            aspectClassName="size-full"
+            sizes={sizes}
+            className="rounded-none"
+          />
+        </span>
 
-      {(duration || hasRating || progressLabel) && (
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-0.5 text-sm text-muted-foreground">
-          <span className="flex items-center gap-3">
-            {duration && <span>{duration}</span>}
-            {progressLabel && (
-              <span
-                className={cn(
-                  "tabular-nums",
-                  progress?.completed ? "text-muted-foreground" : "font-medium text-primary"
-                )}
-              >
-                {progressLabel}
-              </span>
-            )}
+        <CoverTagBadge tag={tag} className={clampedProgress !== null ? "bottom-1" : undefined} />
+
+        {clampedProgress !== null && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-1 bg-white/25"
+          >
+            <span
+              className="block h-full origin-left bg-white transition-transform duration-300 ease-spring-soft"
+              style={{ transform: `scaleX(${clampedProgress / 100})` }}
+            />
           </span>
-          {hasRating && recording.ratingAverage != null && (
-            <span className="inline-flex items-center gap-1 tabular-nums">
-              <Star className="size-3.5 fill-primary text-primary" aria-hidden />
-              <span className="font-medium text-foreground">
-                {formatRatingAverage(recording.ratingAverage)}
-              </span>
-              <span>({recording.ratingCount})</span>
-            </span>
-          )}
-        </div>
-      )}
+        )}
+      </span>
+
+      <span className="flex flex-col gap-1 px-0.5">
+        <span className="line-clamp-2 text-base font-semibold leading-snug tracking-[-0.015em] text-foreground break-words">
+          {recording.title}
+        </span>
+        {subtitle && (
+          <span className="truncate text-sm text-muted-foreground tabular-nums">
+            {subtitle}
+          </span>
+        )}
+      </span>
     </Link>
   );
 }

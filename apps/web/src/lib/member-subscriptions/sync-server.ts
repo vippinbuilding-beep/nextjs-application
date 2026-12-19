@@ -1,6 +1,6 @@
 import "server-only";
 
-import { communityPath } from "@vippin/core/domain/community";
+import { memberAreaHomePath } from "@vippin/core/domain/member-area";
 import { formatBRL } from "@vippin/core/domain/money";
 import {
   REFUND_WINDOW_DAYS,
@@ -642,7 +642,7 @@ export async function syncMemberSubscription(
 
   if (activated || (chargeRecorded && event?.type === "renewed")) {
     const info = await areaInfo(row.area_id);
-    const href = info.slug ? communityPath(info.slug) : "/my-memberships";
+    const href = info.slug ? memberAreaHomePath(info.slug) : "/my-memberships";
     if (activated) {
       await createNotification({
         userId: row.user_id,

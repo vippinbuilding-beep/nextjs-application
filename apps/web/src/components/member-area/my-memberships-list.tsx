@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MemberAreaCover } from "@/components/member-area/member-area-cover";
 import { formatUnread } from "@/lib/community/format";
 import { formatEventShortDay, formatEventTime } from "@/lib/member-events/format";
-import { communityPath } from "@vippin/core/domain/community";
+import { memberAreaHomePath } from "@vippin/core/domain/member-area";
 import { BILLING_INTERVAL_LABELS, gracePeriodEnd, membershipPaymentText } from "@vippin/core/domain/member-subscription";
 import { formatBRL } from "@vippin/core/domain/money";
 import type {
@@ -97,7 +97,7 @@ export function MyMembershipsList({ userId }: MyMembershipsListProps) {
       {items.map((item) => {
         const summary = summaries.get(item.area.id);
         const href = item.area.creatorSlug
-          ? communityPath(item.area.creatorSlug)
+          ? memberAreaHomePath(item.area.creatorSlug)
           : null;
         const content = (
           <>

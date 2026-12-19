@@ -139,3 +139,23 @@ export function muteUntilFromHours(hours: number | null, now: Date = new Date())
   }
   return new Date(now.getTime() + hours * 60 * 60 * 1000);
 }
+
+/** Emojis offered in the channel editor (any other emoji can be pasted). */
+export const CHANNEL_EMOJI_SUGGESTIONS = [
+  "📢", "💬", "👋", "📌", "📜", "💡", "🎬", "🎥", "✂️", "🎨", "🔥", "⭐", "🏆", "💼", "📚", "❓",
+] as const;
+
+const EMOJI_PATTERN = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
+
+/**
+ * Channel emoji shown before its name (Discord style). Keeps only the first
+ * emoji of the input; letters, digits or anything that is not an emoji → "".
+ */
+export function normalizeChannelEmoji(input: string): string {
+  const text = input.trim();
+  if (!text) return "";
+  const segmenter = new Intl.Segmenter("pt-BR", { granularity: "grapheme" });
+  const first = segmenter.segment(text)[Symbol.iterator]().next().value?.segment ?? "";
+  if (!EMOJI_PATTERN.test(first) || /[\p{L}\p{N}\s]/u.test(first.replace(/[⃣️]/g, ""))) return "";
+  return first;
+}

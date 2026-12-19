@@ -277,7 +277,7 @@ export function CheckoutDialog({
               <DialogTitle className="text-2xl leading-tight tracking-tight sm:text-3xl">
                 {areaName}
               </DialogTitle>
-              <DialogDescription className="text-base leading-relaxed text-pretty">
+              <DialogDescription className="text-base leading-relaxed text-balance">
                 {resubscribeNotice ?? "Escolha o plano e a forma de pagamento."}
               </DialogDescription>
             </DialogHeader>

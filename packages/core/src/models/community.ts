@@ -6,6 +6,8 @@ export interface CommunityChannel {
   areaId: string;
   /** Nome estilo slug, exibido como `#nome`. */
   name: string;
+  /** Emoji shown before the name (Discord style); visual only. */
+  emoji?: string;
   description?: string;
   postPolicy: CommunityPostPolicy;
   /** Planos com acesso. Indefinido = todos os planos. */
@@ -56,6 +58,8 @@ export interface CommunityPerson {
   avatarPath?: string;
   avatarUrl?: string;
   isOwner: boolean;
+  /** Role in the area, like a Discord role: the plan name ("Criador" for the owner). */
+  role?: string;
 }
 
 /**

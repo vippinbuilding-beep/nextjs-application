@@ -441,7 +441,7 @@ function ChannelFeed({ channel }: { channel: CommunityChannel }) {
                   <span className="bg-secondary text-secondary-foreground flex size-12 items-center justify-center rounded-2xl">
                     <ChannelIcon className="size-5" aria-hidden />
                   </span>
-                  <h2 className="text-xl font-semibold">Começo de #{channel.name}</h2>
+                  <h2 className="text-xl font-semibold">Começo de #{channel.emoji ? `${channel.emoji} ` : ""}{channel.name}</h2>
                   <p className="text-muted-foreground max-w-[60ch]">
                     {channel.description ??
                       (channel.postPolicy === "creator_only"

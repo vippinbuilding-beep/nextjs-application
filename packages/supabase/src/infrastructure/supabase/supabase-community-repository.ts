@@ -33,6 +33,7 @@ export type CommunityChannelRow = {
   id: string;
   area_id: string;
   name: string;
+  emoji?: string | null;
   description: string | null;
   post_policy: string;
   plan_ids: string[] | null;
@@ -109,6 +110,7 @@ export function toCommunityChannel(row: CommunityChannelRow): CommunityChannel {
     id: row.id,
     areaId: row.area_id,
     name: row.name,
+    emoji: row.emoji ?? undefined,
     description: row.description ?? undefined,
     postPolicy: row.post_policy as CommunityPostPolicy,
     planIds: row.plan_ids && row.plan_ids.length > 0 ? row.plan_ids : undefined,
@@ -141,6 +143,7 @@ function channelRow(data: CommunityChannelInput) {
   const description = data.description?.trim();
   return {
     name: data.name.trim().toLowerCase(),
+    emoji: data.emoji?.trim() ? data.emoji.trim() : null,
     description: description ? description : null,
     post_policy: data.postPolicy,
     plan_ids: data.planIds && data.planIds.length > 0 ? data.planIds : null,

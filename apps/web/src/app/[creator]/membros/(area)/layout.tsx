@@ -44,6 +44,9 @@ export default async function MemberAreaLayout({ children, params }: MemberAreaL
     <CommunityShell
       areaId={area.id}
       areaName={area.name}
+      areaCoverPath={area.cover_path ?? undefined}
+      areaBannerPath={area.banner_path ?? undefined}
+      areaLogoPath={area.logo_path ?? undefined}
       creatorId={profile.id}
       creatorSlug={profile.slug}
       creatorName={profile.creator_name ?? profile.slug}

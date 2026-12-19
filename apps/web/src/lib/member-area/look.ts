@@ -36,3 +36,60 @@ export function isMemberFocusRoute(pathname: string, creatorSlug: string): boole
   const rest = pathname.slice(prefix.length).replace(/\/$/, "");
   return rest.length > 0 && !rest.includes("/");
 }
+
+/**
+ * Up to two initials for an area without a logo, from the first words that
+ * have letters or digits ("SME - Seleção" → "SS", never "S-").
+ */
+export function areaInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word));
+  return words
+    .slice(0, 2)
+    .map((word) => word.match(/[\p{L}\p{N}]/u)?.[0] ?? "")
+    .join("")
+    .toUpperCase();
+}
+
+export interface MemberListGroup<T> {
+  /** Stable React key ("owner", "plan:VIP", "none", "offline"). */
+  key: string;
+  title: string;
+  online: boolean;
+  people: T[];
+}
+
+/**
+ * Discord-style member list: online people grouped by role (the creator first,
+ * then plans in alphabetical order, then members without a plan), and everyone
+ * offline in one last group.
+ */
+export function groupMemberList<T extends { id: string; isOwner: boolean; role?: string; name: string }>(
+  people: readonly T[],
+  onlineIds: ReadonlySet<string>,
+): MemberListGroup<T>[] {
+  const byRole = new Map<string, T[]>();
+  const offline: T[] = [];
+  for (const person of people) {
+    if (!onlineIds.has(person.id)) {
+      offline.push(person);
+      continue;
+    }
+    const plan = person.role?.trim();
+    const key = person.isOwner ? "owner" : plan ? `plan:${plan}` : "none";
+    byRole.set(key, [...(byRole.get(key) ?? []), person]);
+  }
+  // A plan named like a fixed group ("Offline", "Criador", "Membros") reads "Plano X".
+  const reserved = new Set(["criador", "membros", "offline"]);
+  const titleOf = (key: string) => {
+    if (key === "owner") return "Criador";
+    if (key === "none") return "Membros";
+    const plan = key.slice("plan:".length);
+    return reserved.has(plan.toLocaleLowerCase("pt-BR")) ? `Plano ${plan}` : plan;
+  };
+  const rank = (key: string) => (key === "owner" ? 0 : key === "none" ? 2 : 1);
+  const groups: MemberListGroup<T>[] = [...byRole.entries()]
+    .sort(([a], [b]) => rank(a) - rank(b) || titleOf(a).localeCompare(titleOf(b), "pt-BR"))
+    .map(([key, list]) => ({ key, title: titleOf(key), online: true, people: list }));
+  if (offline.length) groups.push({ key: "offline", title: "Offline", online: false, people: offline });
+  return groups;
+}

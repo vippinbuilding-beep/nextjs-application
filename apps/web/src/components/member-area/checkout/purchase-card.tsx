@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { MemberAreaCover } from "@/components/member-area/member-area-cover";
-import { communityPath } from "@vippin/core/domain/community";
+import { memberAreaHomePath } from "@vippin/core/domain/member-area";
 import { formatBRL } from "@vippin/core/domain/money";
 import { Button } from "@vippin/ui/button";
 import { Card } from "@vippin/ui/card";
@@ -77,8 +77,8 @@ export function PurchaseCard({
         {showMemberShortcuts ? (
           <div className="flex flex-col gap-2.5">
             <Button asChild size="lg" className="w-full">
-              <Link href={communityPath(creatorSlug)}>
-                Entrar na comunidade
+              <Link href={memberAreaHomePath(creatorSlug)}>
+                Entrar na área
               </Link>
             </Button>
           </div>
@@ -96,8 +96,8 @@ export function PurchaseCard({
                 </Button>
               )}
               <Button asChild size="lg" variant="outline" className="w-full">
-                <Link href={communityPath(creatorSlug)}>
-                  Entrar na comunidade
+                <Link href={memberAreaHomePath(creatorSlug)}>
+                  Entrar na área
                 </Link>
               </Button>
             </div>

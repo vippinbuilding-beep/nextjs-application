@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import { useAuth } from "@/components/providers/auth-provider";
 import { buildLoginUrl } from "@/lib/auth/login-url";
-import { communityPath } from "@vippin/core/domain/community";
+import { memberAreaHomePath } from "@vippin/core/domain/member-area";
 import { Button } from "@vippin/ui/button";
 import { PageHeader } from "@vippin/ui/page-shell";
 
@@ -103,7 +103,7 @@ export function SubscriptionReturn({ subscriptionId, creatorSlug }: Subscription
         description="Seu acesso à área de membros está liberado. A renovação é automática; você pode cancelar quando quiser em Minhas áreas de membros."
         actions={
           <Button asChild size="lg">
-            <Link href={communityPath(creatorSlug)}>Entrar na comunidade</Link>
+            <Link href={memberAreaHomePath(creatorSlug)}>Entrar na área</Link>
           </Button>
         }
       />

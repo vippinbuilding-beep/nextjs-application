@@ -12,10 +12,12 @@ interface UploadUrlBody {
   fileName?: unknown;
   contentType?: unknown;
   size?: unknown;
+  /** "cover" (default) or "banner". */
+  kind?: unknown;
 }
 
 /**
- * Presigned upload URL for the member area cover. Validates that the caller
+ * Presigned upload URL for the member area cover or banner (`kind`). Validates that the caller
  * owns the area and the image limits; the browser then uploads straight to
  * Storage with the single-use token.
  */
@@ -43,6 +45,7 @@ export async function POST(
   const fileName = typeof body.fileName === "string" ? body.fileName : "";
   const contentType = typeof body.contentType === "string" ? body.contentType : "";
   const size = typeof body.size === "number" ? body.size : 0;
+  const kind = body.kind === "banner" || body.kind === "logo" ? body.kind : "cover";
 
   if (!fileName) {
     return Response.json({ error: "Nome de arquivo ausente." }, { status: 400 });
@@ -63,7 +66,7 @@ export async function POST(
     return Response.json({ error: "Área não encontrada." }, { status: 403 });
   }
 
-  const path = `${user.id}/${id}/cover-${Date.now()}-${sanitizeFileName(fileName)}`;
+  const path = `${user.id}/${id}/${kind}-${Date.now()}-${sanitizeFileName(fileName)}`;
 
   const admin = createSupabaseAdminClient();
   const { data: signed, error } = await admin.storage

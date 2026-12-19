@@ -45,6 +45,12 @@ export interface MemberAreaRepository {
   /** Sobe a capa (upload presigned) e grava o caminho na área. */
   uploadCover(areaId: string, file: File): Promise<MemberArea>;
   removeCover(areaId: string): Promise<void>;
+  /** Banner of the area sidebar (Discord style), separate from the cover. */
+  uploadBanner(areaId: string, file: File): Promise<MemberArea>;
+  removeBanner(areaId: string): Promise<void>;
+  /** Community logo for the areas bar. */
+  uploadLogo(areaId: string, file: File): Promise<MemberArea>;
+  removeLogo(areaId: string): Promise<void>;
 
   /** Planos da área. O dono recebe também os arquivados. */
   listPlans(areaId: string): Promise<MemberPlan[]>;

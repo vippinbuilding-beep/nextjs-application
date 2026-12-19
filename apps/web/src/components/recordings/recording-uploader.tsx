@@ -1,6 +1,7 @@
 "use client";
 
-import { CheckCircle2, ChevronDown, Pause, Play, RefreshCw, Upload } from "lucide-react";
+import { CheckCircle2, ChevronDown, HardDrive, Pause, Play, RefreshCw, Upload } from "lucide-react";
+import { downloadDriveVideo, drivePickerConfig, pickDriveVideo } from "@/lib/google-drive/picker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as tus from "tus-js-client";
 
@@ -88,6 +89,8 @@ export function RecordingUploader({
   const uploadRef = useRef<tus.Upload | null>(null);
   const [uploadState, setUploadState] = useState<UploadState>({ phase: "idle" });
   const [guideOpen, setGuideOpen] = useState(false);
+  const driveConfig = drivePickerConfig();
+  const [driveDownload, setDriveDownload] = useState<{ name: string; percent: number } | null>(null);
 
   useEffect(() => {
     return () => {
@@ -234,6 +237,23 @@ export function RecordingUploader({
     [recordingId, onCompleted]
   );
 
+  async function handleDrivePick() {
+    if (!driveConfig || driveDownload) return;
+    try {
+      const picked = await pickDriveVideo(driveConfig);
+      if (!picked) return;
+      setDriveDownload({ name: picked.file.name, percent: 0 });
+      const file = await downloadDriveVideo(picked, (percent) =>
+        setDriveDownload({ name: picked.file.name, percent }),
+      );
+      setDriveDownload(null);
+      void startUpload(file);
+    } catch (err) {
+      setDriveDownload(null);
+      toast.error(err instanceof Error ? err.message : "Não foi possível trazer o vídeo do Drive.");
+    }
+  }
+
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -334,6 +354,27 @@ export function RecordingUploader({
             <span className="text-muted-foreground text-sm">Até 2 GB</span>
           </div>
         </button>
+      )}
+
+      {driveConfig && uploadState.phase === "idle" && (status !== "ready" || canReplace) && (
+        driveDownload ? (
+          <div className="flex flex-col gap-2" role="status">
+            <p className="truncate text-sm font-medium">
+              Trazendo do Google Drive: {driveDownload.name}
+            </p>
+            <div className="bg-muted h-2 w-full overflow-hidden rounded-full">
+              <div
+                className="bg-foreground h-full w-full origin-left rounded-full transition-transform duration-150 ease-out"
+                style={{ transform: `scaleX(${driveDownload.percent / 100})` }}
+              />
+            </div>
+          </div>
+        ) : (
+          <Button type="button" variant="outline" className="w-fit self-center" onClick={() => void handleDrivePick()}>
+            <HardDrive className="size-4" aria-hidden />
+            Escolher do Google Drive
+          </Button>
+        )
       )}
 
       {(uploadState.phase === "preparing" ||

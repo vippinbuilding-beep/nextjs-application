@@ -70,7 +70,7 @@ export default async function RecordingOpenGraphImage({
               padding: "12px 28px",
               fontSize: 28,
               fontWeight: 600,
-              color: "#16161d",
+              color: "#161616",
             }}
           >
             {priceLabel}
@@ -88,7 +88,7 @@ export default async function RecordingOpenGraphImage({
             style={{
               fontSize: 64,
               fontWeight: 600,
-              color: "#16161d",
+              color: "#161616",
               lineHeight: 1.1,
             }}
           >

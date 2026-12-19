@@ -35,7 +35,7 @@ export function LoginRolePicker({ next, className }: LoginRolePickerProps) {
               <span
                 className={cn(
                   "flex size-9 shrink-0 items-center justify-center rounded-xl sm:size-10",
-                  role === "creator" ? "bg-aurora text-white" : "bg-muted text-foreground"
+                  role === "creator" ? "bg-secondary text-secondary-foreground" : "bg-muted text-foreground"
                 )}
               >
                 <Icon className="size-4 sm:size-5" />
