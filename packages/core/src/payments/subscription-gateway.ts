@@ -31,7 +31,8 @@ export interface CreateSubscriptionCustomerInput {
   name: string;
   taxId: string;
   cellphone: string;
-  address: {
+  /** Only with Pix (the card page asks for the address itself). */
+  address?: {
     zipCode: string;
     street: string;
     number: string;

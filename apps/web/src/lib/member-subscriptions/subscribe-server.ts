@@ -296,15 +296,19 @@ export async function startSubscription(input: {
     name: billing.name,
     taxId: billing.document,
     cellphone: billing.phone,
-    address: {
-      zipCode: billing.postalCode,
-      street: billing.street,
-      number: billing.number,
-      complement: billing.complement,
-      neighborhood: billing.district,
-      city: billing.city,
-      state: billing.state,
-    },
+    ...(billing.postalCode
+      ? {
+          address: {
+            zipCode: billing.postalCode,
+            street: billing.street ?? "",
+            number: billing.number ?? "",
+            complement: billing.complement,
+            neighborhood: billing.district ?? "",
+            city: billing.city ?? "",
+            state: billing.state ?? "",
+          },
+        }
+      : {}),
   }).catch(() => {
     // Provider errors can echo billing details.
     throw new MemberAreaApiError("Não foi possível preparar o pagamento. Tente de novo.", 502);

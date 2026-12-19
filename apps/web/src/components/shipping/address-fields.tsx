@@ -53,6 +53,8 @@ interface AddressFieldsProps {
   className?: string;
   labelClassName?: string;
   inputClassName?: string;
+  /** Hide CEP and address (only name, document and phone). Default: shown. */
+  showAddress?: boolean;
 }
 
 /**
@@ -70,6 +72,7 @@ export function AddressFields({
   className,
   labelClassName,
   inputClassName,
+  showAddress = true,
 }: AddressFieldsProps) {
   const [lookingUp, setLookingUp] = useState(false);
 
@@ -155,6 +158,8 @@ export function AddressFields({
         </div>
       </div>
 
+      {showAddress && (
+        <>
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
         <div className="flex flex-col gap-2">
           <Label htmlFor={id("cep")} className={labelClassName}>
@@ -268,6 +273,8 @@ export function AddressFields({
           </datalist>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

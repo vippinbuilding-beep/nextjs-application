@@ -169,7 +169,7 @@ export class AbacatePaySubscriptionGateway implements SubscriptionGateway {
 
   async createCustomer(input: CreateSubscriptionCustomerInput): Promise<{ id: string }> {
     const data = await this.client.request<{ id: string }>("POST", "/customers/create", {
-      body: { ...input, zipCode: input.address.zipCode },
+      body: input.address ? { ...input, zipCode: input.address.zipCode } : input,
     });
     if (typeof data?.id !== "string" || !data.id.trim()) throw new Error("Missing customer ID");
     return { id: data.id };

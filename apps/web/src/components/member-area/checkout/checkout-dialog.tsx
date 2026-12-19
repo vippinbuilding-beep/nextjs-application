@@ -19,6 +19,7 @@ import {
 import { buildLoginUrl } from "@/lib/auth/login-url";
 import {
   buildSubscribeRequest,
+  checkoutNeedsAddress,
   checkoutStepAfterSubmit,
   formatCheckoutSummary,
   resolveCheckoutPrimaryAction,
@@ -523,8 +524,9 @@ export function CheckoutDialog({
                 Seus dados
               </DialogTitle>
               <DialogDescription className="text-base leading-relaxed text-pretty">
-                Preencha uma vez aqui e o pagamento abre direto, sem pedir de
-                novo.
+                {checkoutNeedsAddress(effectiveMethod)
+                  ? "Preencha uma vez aqui e o QR do Pix abre direto, sem pedir de novo."
+                  : "Depois você digita o cartão e o endereço na página segura da AbacatePay."}
               </DialogDescription>
             </DialogHeader>
 
@@ -536,6 +538,7 @@ export function CheckoutDialog({
                 if (error) setError(null);
               }}
               disabled={pending}
+              showAddress={checkoutNeedsAddress(effectiveMethod)}
               className="gap-4"
               labelClassName="text-foreground text-base leading-snug font-medium"
               inputClassName={NOIR_INPUT_CLASS}

@@ -41,9 +41,10 @@ export async function POST(
     if (!user.email?.trim()) {
       throw new MemberAreaApiError("Sua conta precisa de um e-mail para assinar.", 400);
     }
+    const method = subscriptionMethod(body.method);
     let billing;
     try {
-      billing = parseSubscriptionBilling(body.billing);
+      billing = parseSubscriptionBilling(body.billing, method);
     } catch (error) {
       throw new MemberAreaApiError(error instanceof Error ? error.message : "Dados inválidos.", 400);
     }
@@ -54,7 +55,7 @@ export async function POST(
       userId: user.id,
       planId,
       interval: body.interval,
-      method: subscriptionMethod(body.method),
+      method,
       // Site configurado quando houver (não depende do Host da requisição).
       origin: process.env.NEXT_PUBLIC_SITE_URL ? getSiteUrl() : request.nextUrl.origin,
     });

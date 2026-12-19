@@ -12,10 +12,22 @@ export type CheckoutStep = "plan" | "billing";
 
 export type CheckoutPaymentMethod = "card" | "pix";
 
+export type SubscribeBilling =
+  | AddressPayload
+  | Pick<AddressPayload, "name" | "document" | "phone">;
+
 export interface SubscribeRequestBody {
   interval: BillingInterval;
   method: CheckoutPaymentMethod;
-  billing: AddressPayload;
+  billing: SubscribeBilling;
+}
+
+/**
+ * The address is collected only for Pix: with it the provider's page skips
+ * straight to the QR. On card that page asks for the address anyway (3DS).
+ */
+export function checkoutNeedsAddress(method: CheckoutPaymentMethod): boolean {
+  return method === "pix";
 }
 
 export type BuildSubscribeRequestResult =
@@ -64,16 +76,21 @@ export function buildSubscribeRequest(
   method: CheckoutPaymentMethod,
   value: AddressFormValue,
 ): BuildSubscribeRequestResult {
-  const error = validateAddressForm(value);
+  const error = validateAddressForm(value, {
+    address: checkoutNeedsAddress(method),
+  });
   if (error) {
     return { ok: false, error };
   }
+  const payload = toAddressPayload(value);
   return {
     ok: true,
     body: {
       interval,
       method,
-      billing: toAddressPayload(value),
+      billing: checkoutNeedsAddress(method)
+        ? payload
+        : { name: payload.name, document: payload.document, phone: payload.phone },
     },
   };
 }

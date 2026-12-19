@@ -69,10 +69,14 @@ export function formatPhone(value: string): string {
 }
 
 /** Client-side validation (UX only — the server validates again). */
-export function validateAddressForm(value: AddressFormValue): string | null {
+export function validateAddressForm(
+  value: AddressFormValue,
+  options: { address?: boolean } = {},
+): string | null {
   if (value.name.trim().length < 3) return "Informe o nome completo.";
   if (!isValidCpfOrCnpj(value.document)) return "CPF ou CNPJ inválido.";
   if (!isValidBrPhone(value.phone)) return "Telefone inválido (DDD + número).";
+  if (options.address === false) return null;
   if (!isValidCep(value.postalCode)) return "CEP inválido.";
   if (value.street.trim().length < 2) return "Informe a rua.";
   if (!value.number.trim()) return "Informe o número (ou S/N).";

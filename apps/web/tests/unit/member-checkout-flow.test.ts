@@ -71,13 +71,13 @@ test("checkoutStepAfterSubmit advances logged-in users and preview creators to b
 });
 
 test("buildSubscribeRequest normalizes billing fields and never includes email", () => {
-  const result = buildSubscribeRequest("month", "card", VALID_ADDRESS);
+  const result = buildSubscribeRequest("month", "pix", VALID_ADDRESS);
   assert.equal(result.ok, true);
   if (!result.ok) return;
 
   assert.deepEqual(result.body, {
     interval: "month",
-    method: "card",
+    method: "pix",
     billing: {
       name: "João Silva",
       document: "39053344705",
@@ -128,7 +128,7 @@ test("buildSubscribeRequest rejects invalid billing fields with the expected pt-
   ];
 
   for (const [patch, expectedError] of cases) {
-    const result = buildSubscribeRequest("month", "card", {
+    const result = buildSubscribeRequest("month", "pix", {
       ...VALID_ADDRESS,
       ...patch,
     });
@@ -225,4 +225,14 @@ test("resolveCheckoutPrimaryAction returns the right CTA for each step and viewe
     }),
     { kind: "submit", label: "Abrindo pagamento...", disabled: true },
   );
+});
+
+test("buildSubscribeRequest no cartão manda só nome, documento e telefone", () => {
+  // Bug: no cartão a AbacatePay pede o endereço de novo; não pedimos duas vezes.
+  const result = buildSubscribeRequest("month", "card", { ...EMPTY_ADDRESS, name: "João Silva", document: "390.533.447-05", phone: "(11) 99999-9999" });
+  assert.deepEqual(result, {
+    ok: true,
+    body: { interval: "month", method: "card", billing: { name: "João Silva", document: "39053344705", phone: "11999999999" } },
+  });
+  assert.deepEqual(buildSubscribeRequest("month", "pix", { ...EMPTY_ADDRESS, name: "João Silva", document: "390.533.447-05", phone: "(11) 99999-9999" }), { ok: false, error: "CEP inválido." });
 });

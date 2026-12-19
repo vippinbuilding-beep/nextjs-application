@@ -126,10 +126,7 @@ export function canReuseCheckout(
   );
 }
 
-export interface SubscriptionBilling {
-  name: string;
-  document: string;
-  phone: string;
+export interface SubscriptionBillingAddress {
   postalCode: string;
   street: string;
   number: string;
@@ -139,9 +136,19 @@ export interface SubscriptionBilling {
   state: string;
 }
 
-export function parseSubscriptionBilling(input: unknown): SubscriptionBilling {
+/**
+ * Buyer data sent to the provider. The address only goes with Pix: on card
+ * the hosted page asks for it anyway (3DS), so we don't ask twice.
+ */
+export type SubscriptionBilling = {
+  name: string;
+  document: string;
+  phone: string;
+} & Partial<SubscriptionBillingAddress>;
+
+export function parseSubscriptionBilling(input: unknown, method: "card" | "pix"): SubscriptionBilling {
   const fields = input && typeof input === "object" ? input as Record<string, unknown> : {};
-  function read(key: keyof SubscriptionBilling): string {
+  function read(key: keyof SubscriptionBilling & string): string {
     const value = fields[key];
     return typeof value === "string" ? value.trim() : "";
   }
@@ -164,6 +171,7 @@ export function parseSubscriptionBilling(input: unknown): SubscriptionBilling {
   if (onlyDigits(phone) !== phone || !isValidBrPhone(phone)) {
     throw new Error("Telefone inválido (DDD + número).");
   }
+  if (method === "card") return { name, document, phone };
   if (onlyDigits(postalCode) !== postalCode || !isValidCep(postalCode)) throw new Error("CEP inválido.");
   if (street.length < 2 || street.length > 120) throw new Error("Informe a rua.");
   if (!number || number.length > 20) throw new Error("Informe o número (ou S/N).");
