@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, ExternalLink, Eye, Film, MessagesSquare, Users } from "lucide-react";
+import { CalendarDays, Eye, Film, MessagesSquare, Users } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -17,7 +17,6 @@ import { buyerPreviewHref } from "@/lib/member-area/viewer-mode";
 import { hasPayoutDetails } from "@/lib/profile/payout-details";
 import { toast } from "@/lib/toast";
 import { communityPath } from "@vippin/core/domain/community";
-import { memberAreaPublicPath } from "@vippin/core/domain/member-area";
 import type { MemberArea, MemberPlan } from "@vippin/core/models/member-area";
 import { memberAreaRepository } from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
@@ -184,14 +183,6 @@ export function CreatorMemberAreaPanel() {
                 <Link href={communityPath(user.slug)}>
                   <MessagesSquare className="size-4" />
                   Abrir comunidade
-                </Link>
-              </Button>
-            )}
-            {isPublished && user.slug && (
-              <Button asChild variant="outline">
-                <Link href={memberAreaPublicPath(user.slug)}>
-                  <ExternalLink className="size-4" />
-                  Ver página
                 </Link>
               </Button>
             )}
