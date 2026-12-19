@@ -49,3 +49,36 @@ export function areaInitials(name: string): string {
     .join("")
     .toUpperCase();
 }
+
+export interface MemberListGroup<T> {
+  title: string;
+  online: boolean;
+  people: T[];
+}
+
+/**
+ * Discord-style member list: online people grouped by role (the creator first,
+ * then plans in alphabetical order, then members without a plan), and everyone
+ * offline in one last group.
+ */
+export function groupMemberList<T extends { id: string; isOwner: boolean; role?: string; name: string }>(
+  people: readonly T[],
+  onlineIds: ReadonlySet<string>,
+): MemberListGroup<T>[] {
+  const byRole = new Map<string, T[]>();
+  const offline: T[] = [];
+  for (const person of people) {
+    if (!onlineIds.has(person.id)) {
+      offline.push(person);
+      continue;
+    }
+    const role = person.isOwner ? "Criador" : person.role?.trim() || "Membros";
+    byRole.set(role, [...(byRole.get(role) ?? []), person]);
+  }
+  const rank = (role: string) => (role === "Criador" ? 0 : role === "Membros" ? 2 : 1);
+  const groups: MemberListGroup<T>[] = [...byRole.entries()]
+    .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b, "pt-BR"))
+    .map(([title, list]) => ({ title, online: true, people: list }));
+  if (offline.length) groups.push({ title: "Offline", online: false, people: offline });
+  return groups;
+}

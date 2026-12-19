@@ -61,3 +61,27 @@ test("area initials skip symbols", async () => {
   assert.equal(areaInitials("  ✨ arte "), "A");
   assert.equal(areaInitials("—"), "");
 });
+
+// Pedido do dono (19/12/2026): lista de membros estilo Discord, com cargos e offline apagado.
+test("member list groups online people by role and the rest as offline", async () => {
+  const { groupMemberList } = await import("@/lib/member-area/look");
+  const people = [
+    { id: "o", name: "SME", isOwner: true, role: "Criador" },
+    { id: "a", name: "Ana", isOwner: false, role: "VIP" },
+    { id: "b", name: "Bia", isOwner: false, role: "Básico" },
+    { id: "c", name: "Caio", isOwner: false },
+    { id: "d", name: "Duda", isOwner: false, role: "VIP" },
+  ];
+  const groups = groupMemberList(people, new Set(["o", "a", "b", "c"]));
+  assert.deepEqual(
+    groups.map((g) => [g.title, g.online, g.people.map((p) => p.id)]),
+    [
+      ["Criador", true, ["o"]],
+      ["Básico", true, ["b"]],
+      ["VIP", true, ["a"]],
+      ["Membros", true, ["c"]],
+      ["Offline", false, ["d"]],
+    ],
+  );
+  assert.deepEqual(groupMemberList(people, new Set()).map((g) => g.title), ["Offline"]);
+});

@@ -179,7 +179,7 @@ export async function listCommunityMembers(
 
   let membersRequest = admin
     .from("memberships")
-    .select(`user_id, profiles!memberships_user_id_fkey!inner(${PERSON_COLUMNS})`, {
+    .select(`user_id, member_plans ( name ), profiles!memberships_user_id_fkey!inner(${PERSON_COLUMNS})`, {
       count: "exact",
     })
     .eq("area_id", viewer.areaId)
@@ -205,13 +205,19 @@ export async function listCommunityMembers(
   if (members.error) throw new MemberAreaApiError(members.error.message, 500);
   if (owner.error) throw new MemberAreaApiError(owner.error.message, 500);
 
-  const rows = [
-    ...((owner.data ?? []) as PersonRow[]),
-    ...((members.data ?? []) as unknown as { profiles: PersonRow }[]).map((row) => row.profiles),
-  ];
+  const ownerPeople = ((owner.data ?? []) as PersonRow[]).map((row) => ({
+    ...toPerson(row, viewer.creatorId),
+    role: "Criador",
+  }));
+  const memberPeople = (
+    (members.data ?? []) as unknown as { profiles: PersonRow; member_plans: { name: string } | null }[]
+  ).map((row) => ({
+    ...toPerson(row.profiles, viewer.creatorId),
+    role: row.member_plans?.name ?? undefined,
+  }));
   const total = members.count ?? 0;
   return {
-    people: rows.map((row) => toPerson(row, viewer.creatorId)),
+    people: [...ownerPeople, ...memberPeople],
     total,
     hasMore: offset + MEMBER_DIRECTORY_PAGE_SIZE < total,
   };

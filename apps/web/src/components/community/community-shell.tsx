@@ -556,7 +556,7 @@ export function CommunityShell({
         <aside className="bg-sidebar hidden w-[300px] shrink-0 pt-20 xl:flex xl:flex-col">
           <div className="flex flex-col gap-6 overflow-y-auto px-5 pb-5">
             {events}
-            <OnlineMembersCard members={onlineMembers} />
+            <OnlineMembersCard areaId={areaId} members={onlineMembers} />
           </div>
         </aside>
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>

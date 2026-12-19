@@ -58,6 +58,8 @@ export interface CommunityPerson {
   avatarPath?: string;
   avatarUrl?: string;
   isOwner: boolean;
+  /** Role in the area, like a Discord role: the plan name ("Criador" for the owner). */
+  role?: string;
 }
 
 /**
