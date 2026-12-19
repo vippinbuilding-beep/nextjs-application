@@ -5,7 +5,6 @@ import {
   Hash,
   Lock,
   Menu,
-  Settings,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -110,7 +109,6 @@ export function CommunityShell({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [upcomingEvents, setUpcomingEvents] = useState<MemberEvent[] | null>(null);
-  const [memberCount, setMemberCount] = useState<number | null>(null);
   const [presenceEntries, setPresenceEntries] = useState<PresenceEntry[]>([]);
   const [presenceActivity, setPresenceActivity] = useState<PresenceActivity | undefined>(undefined);
   const desktop = useMediaQuery("(min-width: 64rem)");
@@ -187,21 +185,6 @@ export function CommunityShell({
     };
   }, [areaId, userId]);
 
-  // Total de membros na coluna esquerda: se falhar, o contador só não aparece.
-  useEffect(() => {
-    if (!userId) return;
-    let cancelled = false;
-    setMemberCount(null);
-    communityRepository
-      .listMembers(areaId, 0, "")
-      .then((page) => {
-        if (!cancelled) setMemberCount(page.total);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [areaId, userId]);
 
   const ensurePeople = useCallback(
     (ids: string[]) => {
@@ -483,27 +466,6 @@ export function CommunityShell({
         creatorSlug={creatorSlug}
         isOwner={isOwner}
       />
-      <div className="border-border flex items-center gap-1 border-b px-5 pt-2 pb-4">
-        <div className="min-w-0 flex-1">
-          <p className="text-muted-foreground truncate text-sm">{creatorName}</p>
-          {memberCount !== null && (
-            <Link
-              href={memberDirectoryPath(creatorSlug)}
-              onClick={closeMenu}
-              className="text-muted-foreground hover:text-foreground mt-0.5 inline-block rounded text-xs tabular-nums outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30"
-            >
-              {memberCount === 1 ? "1 membro" : `${memberCount} membros`}
-            </Link>
-          )}
-        </div>
-        {isOwner && (
-          <Button asChild variant="ghost" size="icon" className="size-10" aria-label="Gerenciar canais">
-            <Link href="/painel/membros#canais" onClick={closeMenu}>
-              <Settings className="size-5" />
-            </Link>
-          </Button>
-        )}
-      </div>
       {events && <div className="px-4 pt-4 xl:hidden">{events}</div>}
       <ChannelList
         channels={value.channels}
@@ -588,7 +550,12 @@ export function CommunityShell({
 
 function areaLinks(creatorSlug: string, isOwner: boolean) {
   return [
-    ...(isOwner ? [{ href: "/painel/membros", label: "Voltar para o painel" }] : []),
+    ...(isOwner
+      ? [
+          { href: "/painel/membros", label: "Voltar para o painel" },
+          { href: "/painel/membros#canais", label: "Gerenciar canais" },
+        ]
+      : []),
     { href: memberAreaPublicPath(creatorSlug), label: "Página da área" },
     ...(isOwner ? [] : [{ href: "/my-memberships", label: "Gerenciar assinatura" }]),
     { href: `/@${creatorSlug}`, label: "Perfil do criador" },
