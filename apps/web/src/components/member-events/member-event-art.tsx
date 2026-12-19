@@ -7,6 +7,8 @@ import { cn } from "@vippin/ui/lib/utils";
 export interface MemberEventArtProps {
   eventId: string;
   coverPath?: string | null;
+  /** Local object URL preview before the cover is uploaded. */
+  previewUrl?: string | null;
   /** Title shown inside the gray gradient artwork when the event has no cover. */
   fallbackTitle?: string;
   /** Overrides the default 16:9 aspect ratio (e.g. when filling a hero container). */
@@ -25,6 +27,7 @@ export interface MemberEventArtProps {
 export function MemberEventArt({
   eventId,
   coverPath,
+  previewUrl,
   fallbackTitle,
   aspectClassName = "aspect-video",
   sizes = "(min-width: 1024px) 640px, 100vw",
@@ -32,7 +35,7 @@ export function MemberEventArt({
   className,
   imageClassName,
 }: MemberEventArtProps) {
-  const src = coverPath ? getMemberEventCoverUrl(eventId, coverPath) : null;
+  const src = previewUrl ?? (coverPath ? getMemberEventCoverUrl(eventId, coverPath) : null);
 
   return (
     <span

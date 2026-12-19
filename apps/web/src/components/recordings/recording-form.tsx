@@ -1,16 +1,20 @@
 "use client";
 
+import { CalendarDays, Tag, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-import { RecordingCover } from "@/components/recordings/recording-cover";
+import { MemberVideoArt } from "@/components/recordings/member-video-art";
+import { getRecordingCoverUrl } from "@/components/recordings/recording-cover";
 import { RecordingSaleFields } from "@/components/recordings/recording-sale-fields";
-import { ImageUploadField } from "@/components/ui/file-upload-field";
-import { uploadRecordingCover } from "@/lib/recordings/format";
+import { CoverDropzone } from "@/components/ui/cover-dropzone";
+import { SaveButton, type SaveButtonStatus } from "@/components/ui/save-button";
+import { TitleField } from "@/components/ui/title-field";
+import { focusInvalidField } from "@/lib/forms/event-shortcuts";
+import { formatRecordingDuration, uploadRecordingCover } from "@/lib/recordings/format";
 import { saveRecording } from "@/lib/recordings/save-recording";
-import { recordingRepository } from "@vippin/supabase/factories/repository-factory";
 import { toast } from "@/lib/toast";
-import { centsToReaisInput, parseReaisToCents } from "@vippin/core/domain/money";
+import { centsToReaisInput, formatBRL, parseReaisToCents } from "@vippin/core/domain/money";
 import {
   RECORDING_COVER_ACCEPT,
   RECORDING_LIMITS,
@@ -21,11 +25,9 @@ import {
 } from "@vippin/core/domain/recording";
 import type { MemberEvent } from "@vippin/core/models/member-event";
 import type { Recording } from "@vippin/core/models/recording";
-import { Button } from "@vippin/ui/button";
-import { Card } from "@vippin/ui/card";
-import { Input } from "@vippin/ui/input";
+import { recordingRepository } from "@vippin/supabase/factories/repository-factory";
 import { Label } from "@vippin/ui/label";
-import { FormSection } from "@vippin/ui/page-shell";
+import { cn } from "@vippin/ui/lib/utils";
 import {
   Select,
   SelectContent,
@@ -37,6 +39,10 @@ import { Textarea } from "@vippin/ui/textarea";
 
 const NO_EVENT_VALUE = "__none__";
 const COVER_MAX_BYTES = 5 * 1024 * 1024;
+const SAVED_NAVIGATE_MS = 420;
+const SAVED_RESET_MS = 1200;
+
+type RecordingErrorField = "title" | "description" | "price" | "cover";
 
 interface RecordingFormProps {
   areaId: string;
@@ -71,15 +77,31 @@ export function RecordingForm({
   const [eventId, setEventId] = useState<string>(recording?.eventId ?? NO_EVENT_VALUE);
   const [forSale, setForSale] = useState(recording?.forSale ?? false);
   const [priceText, setPriceText] = useState(
-    recording?.priceCents ? centsToReaisInput(recording.priceCents) : ""
+    recording?.priceCents ? centsToReaisInput(recording.priceCents) : "",
   );
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  // Criada numa tentativa em que um passo seguinte (venda, capa) falhou: o
-  // próximo envio atualiza esta em vez de criar outra.
+  const [fieldError, setFieldError] = useState<{
+    field: RecordingErrorField;
+    message: string;
+  } | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [saveStatus, setSaveStatus] = useState<SaveButtonStatus>("idle");
+  // Created on a prior attempt where a subsequent step (sale, cover) failed:
+  // the next submit updates this row instead of creating a duplicate.
   const [created, setCreated] = useState<Recording | null>(null);
+
+  const titleRef = useRef<HTMLTextAreaElement>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  const priceInputRef = useRef<HTMLInputElement>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!coverFile) {
@@ -91,25 +113,63 @@ export function RecordingForm({
     return () => URL.revokeObjectURL(url);
   }, [coverFile]);
 
+  const busy = saveStatus !== "idle";
+  const existingCoverUrl = recording?.coverPath
+    ? getRecordingCoverUrl(recording.id, recording.coverPath)
+    : null;
+  const dropzonePreviewUrl = coverPreview ?? existingCoverUrl;
+
+  const linkedEventTitle = useMemo(() => {
+    if (eventId === NO_EVENT_VALUE) return null;
+    return events.find((event) => event.id === eventId)?.title ?? null;
+  }, [eventId, events]);
+
+  const parsedPriceCents = useMemo(() => parseReaisToCents(priceText), [priceText]);
+
+  function clearFieldError(field: RecordingErrorField) {
+    setFieldError((current) => (current?.field === field ? null : current));
+  }
+
+  function showValidationError(field: RecordingErrorField, message: string) {
+    setFieldError({ field, message });
+    setSubmitError(null);
+    const targets: Record<RecordingErrorField, HTMLElement | null> = {
+      title: titleRef.current,
+      description: descriptionRef.current,
+      price: priceInputRef.current,
+      cover: null,
+    };
+    focusInvalidField(targets[field]);
+  }
+
   async function handleSubmit(formEvent: React.FormEvent) {
     formEvent.preventDefault();
+    if (busy) return;
 
-    // Sem os dados para receber os campos de venda não aparecem: aí salvar
-    // não mexe na venda nem valida preço.
-    const priceCents = hasPayoutDetails && forSale ? parseReaisToCents(priceText) : null;
-
-    const problem =
-      validateRecordingTitle(title) ??
-      validateRecordingDescription(description) ??
-      (hasPayoutDetails ? validateRecordingPrice(forSale, priceCents) : null);
-
-    if (problem) {
-      setError(problem);
+    const titleProblem = validateRecordingTitle(title);
+    if (titleProblem) {
+      showValidationError("title", titleProblem);
       return;
     }
 
-    setError(null);
-    setSubmitting(true);
+    const descriptionProblem = validateRecordingDescription(description);
+    if (descriptionProblem) {
+      showValidationError("description", descriptionProblem);
+      return;
+    }
+
+    // Without payout details the sale fields are hidden: saving neither
+    // touches sale state nor validates price.
+    const priceCents = hasPayoutDetails && forSale ? parseReaisToCents(priceText) : null;
+    const priceProblem = hasPayoutDetails ? validateRecordingPrice(forSale, priceCents) : null;
+    if (priceProblem) {
+      showValidationError("price", priceProblem);
+      return;
+    }
+
+    setFieldError(null);
+    setSubmitError(null);
+    setSaveStatus("saving");
 
     const existing = recording ?? created;
     const fields = {
@@ -136,71 +196,135 @@ export function RecordingForm({
         },
       );
       setCoverFile(null);
+      setSaveStatus("saved");
 
       if (recording) {
         toast.success("Alterações salvas.");
         onSaved?.(saved);
-        setSubmitting(false);
+        await new Promise((resolve) => setTimeout(resolve, SAVED_RESET_MS));
+        if (mountedRef.current) setSaveStatus("idle");
       } else {
+        await new Promise((resolve) => setTimeout(resolve, SAVED_NAVIGATE_MS));
+        if (!mountedRef.current) return;
         toast.success("Vídeo criado. Agora envie o arquivo.");
         router.push(`/painel/membros/videos/${saved.id}`);
       }
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Não foi possível salvar o vídeo.";
-      setError(message);
+      const message = err instanceof Error ? err.message : "Não foi possível salvar o vídeo.";
+      setSubmitError(message);
       toast.error(message);
-      setSubmitting(false);
+      setSaveStatus("idle");
     }
   }
 
   return (
-    <form onSubmit={(formEvent) => void handleSubmit(formEvent)} className="flex flex-col gap-6">
-      <Card className="px-6 py-6 sm:px-10 sm:py-8">
-        <FormSection
-          title="Sobre o vídeo"
-          description="Você pode editar título e descrição quando quiser."
-        >
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="recording-title">Título</Label>
-            <Input
-              id="recording-title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value.slice(0, RECORDING_LIMITS.titleMaxLength))}
-              maxLength={RECORDING_LIMITS.titleMaxLength}
-              placeholder="Ex.: Aula 01 — Como estruturar seu portfólio"
-              required
-              disabled={submitting}
-            />
-          </div>
+    <form
+      noValidate
+      onSubmit={(formEvent) => void handleSubmit(formEvent)}
+      className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-12 xl:grid-cols-[minmax(0,1fr)_22rem]"
+    >
+      <div className="flex min-w-0 flex-col gap-10">
+        <TitleField
+          id="recording-title"
+          label="Título do vídeo"
+          value={title}
+          onChange={(next) => {
+            setTitle(next);
+            clearFieldError("title");
+          }}
+          placeholder="Dê um nome ao vídeo"
+          maxLength={RECORDING_LIMITS.titleMaxLength}
+          disabled={busy}
+          error={fieldError?.field === "title" ? fieldError.message : null}
+          inputRef={titleRef}
+        />
 
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="recording-description">Descrição (opcional)</Label>
-            <Textarea
-              id="recording-description"
-              value={description}
-              onChange={(e) =>
-                setDescription(e.target.value.slice(0, RECORDING_LIMITS.descriptionMaxLength))
-              }
-              className="min-h-32"
-              maxLength={RECORDING_LIMITS.descriptionMaxLength}
-              placeholder="Resumo do conteúdo, capítulos, materiais citados."
-              disabled={submitting}
-            />
-            <p className="text-muted-foreground text-right text-xs tabular-nums">
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="recording-description" className="text-sm font-medium">
+            Descrição (opcional)
+          </Label>
+          <Textarea
+            ref={descriptionRef}
+            id="recording-description"
+            value={description}
+            onChange={(e) => {
+              setDescription(e.target.value.slice(0, RECORDING_LIMITS.descriptionMaxLength));
+              clearFieldError("description");
+            }}
+            className="min-h-32 text-base md:text-[15px]"
+            maxLength={RECORDING_LIMITS.descriptionMaxLength}
+            placeholder="Resumo do conteúdo, capítulos, materiais citados."
+            aria-invalid={fieldError?.field === "description" || undefined}
+            disabled={busy}
+          />
+          <div className="flex items-center justify-between gap-4">
+            {fieldError?.field === "description" ? (
+              <p role="alert" className="text-destructive text-[13px] font-medium">
+                {fieldError.message}
+              </p>
+            ) : (
+              <span />
+            )}
+            <p className="text-muted-foreground text-right text-[13px] tabular-nums">
               {description.length}/{RECORDING_LIMITS.descriptionMaxLength}
             </p>
           </div>
+        </div>
 
-          {events.length > 0 && (
+        <section
+          aria-labelledby="recording-cover-heading"
+          className="border-border/70 flex flex-col gap-3.5 border-t pt-7"
+        >
+          <div className="flex flex-col gap-1">
+            <h2 id="recording-cover-heading" className="text-base font-semibold">
+              Capa
+            </h2>
+            <p className="text-muted-foreground text-balance text-sm">
+              Aparece na aba de vídeos e na página pública.
+            </p>
+          </div>
+
+          <CoverDropzone
+            id="recording-cover"
+            accept={RECORDING_COVER_ACCEPT}
+            file={coverFile}
+            onFileChange={setCoverFile}
+            previewUrl={dropzonePreviewUrl}
+            existingLabel={recording?.coverPath ? "Capa atual" : null}
+            validate={validateCoverFile}
+            onValidationError={(message) =>
+              setFieldError(message ? { field: "cover", message } : null)
+            }
+            hint="PNG, JPG ou WEBP até 5 MB, na horizontal (16:9)."
+            disabled={busy}
+          />
+          {fieldError?.field === "cover" && (
+            <p role="alert" className="text-destructive text-[13px] font-medium">
+              {fieldError.message}
+            </p>
+          )}
+        </section>
+
+        {events.length > 0 && (
+          <section
+            aria-labelledby="recording-event-heading"
+            className="border-border/70 flex flex-col gap-3 border-t pt-7"
+          >
+            <div className="flex flex-col gap-1">
+              <h2 id="recording-event-heading" className="text-base font-semibold">
+                Evento de origem (opcional)
+              </h2>
+              <p className="text-muted-foreground text-balance text-sm">
+                Se ligado a um evento, aparece um atalho “Assistir vídeo” na agenda.
+              </p>
+            </div>
+
             <div className="flex flex-col gap-2">
-              <Label htmlFor="recording-event">Evento de origem (opcional)</Label>
-              <Select
-                value={eventId}
-                onValueChange={setEventId}
-                disabled={submitting}
-              >
-                <SelectTrigger id="recording-event" className="sm:max-w-md">
+              <Label htmlFor="recording-event" className="sr-only">
+                Evento de origem
+              </Label>
+              <Select value={eventId} onValueChange={setEventId} disabled={busy}>
+                <SelectTrigger id="recording-event" className="h-11 sm:max-w-md">
                   <SelectValue placeholder="Vídeo solto (sem evento)" />
                 </SelectTrigger>
                 <SelectContent>
@@ -212,68 +336,158 @@ export function RecordingForm({
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-muted-foreground text-sm">
-                Se ligada a um evento, aparece um atalho “Assistir vídeo” na agenda.
-              </p>
             </div>
-          )}
-        </FormSection>
+          </section>
+        )}
 
-        <FormSection
-          title="Capa"
-          description="Aparece na aba de vídeos e na página pública."
+        <section
+          aria-labelledby="recording-sale-heading"
+          className="border-border/70 flex flex-col gap-3.5 border-t pt-7"
         >
-          {(coverPreview || recording?.coverPath) && (
-            <RecordingCover
-              recordingId={recording?.id ?? "novo"}
-              coverPath={recording?.coverPath}
-              previewUrl={coverPreview}
-              className="max-w-md"
-            />
-          )}
-          <ImageUploadField
-            id="recording-cover"
-            accept={RECORDING_COVER_ACCEPT}
-            file={coverFile}
-            onFileChange={setCoverFile}
-            validate={validateCoverFile}
-            onValidationError={setError}
-            existingFileName={recording?.coverPath && !coverFile ? "Capa atual" : null}
-            hint="PNG, JPG ou WEBP até 5 MB, na horizontal (16:9)."
-            disabled={submitting}
-          />
-        </FormSection>
+          <div className="flex flex-col gap-1">
+            <h2 id="recording-sale-heading" className="text-base font-semibold">
+              Venda avulsa
+            </h2>
+            <p className="text-muted-foreground text-balance text-sm">
+              Permita que quem ainda não é membro compre só este vídeo por Pix.
+            </p>
+          </div>
 
-        <FormSection
-          title="Venda avulsa"
-          description="Permita que quem ainda não é membro compre só este vídeo por Pix."
-        >
           <RecordingSaleFields
             hasPayoutDetails={hasPayoutDetails}
             forSale={forSale}
-            onForSaleChange={setForSale}
+            onForSaleChange={(next) => {
+              setForSale(next);
+              if (!next) clearFieldError("price");
+            }}
             priceText={priceText}
-            onPriceTextChange={setPriceText}
-            disabled={submitting}
+            onPriceTextChange={(next) => {
+              setPriceText(next);
+              clearFieldError("price");
+            }}
+            disabled={busy}
+            priceError={fieldError?.field === "price" ? fieldError.message : null}
+            priceInputRef={priceInputRef}
           />
-        </FormSection>
-      </Card>
+        </section>
 
-      {error && (
-        <p className="text-destructive text-sm" role="alert">
-          {error}
-        </p>
-      )}
+        {submitError && (
+          <p className="text-destructive text-sm font-medium" role="alert">
+            {submitError}
+          </p>
+        )}
 
-      <div className="flex justify-end">
-        <Button type="submit" size="lg" disabled={submitting}>
-          {submitting
-            ? "Salvando..."
-            : recording
-              ? "Salvar alterações"
-              : "Criar e enviar vídeo"}
-        </Button>
+        <div className="border-border/70 flex items-center justify-end gap-3 border-t pt-6">
+          <SaveButton
+            status={saveStatus}
+            size="lg"
+            idleLabel={recording ? "Salvar alterações" : "Criar e enviar vídeo"}
+          />
+        </div>
       </div>
+
+      <aside
+        aria-label="Prévia para membros"
+        className="order-first flex flex-col gap-3 lg:sticky lg:top-8 lg:order-last"
+      >
+        <p className="text-muted-foreground text-[13px] font-medium">
+          Como o membro vai ver
+        </p>
+
+        <VideoLivePreviewCard
+          recordingId={recording?.id ?? areaId}
+          coverPath={recording?.coverPath}
+          previewUrl={coverPreview}
+          title={title}
+          durationSeconds={recording?.durationSeconds}
+          linkedEventTitle={linkedEventTitle}
+          forSale={hasPayoutDetails && forSale}
+          priceCents={parsedPriceCents}
+        />
+      </aside>
     </form>
+  );
+}
+
+/**
+ * Live preview mirroring `MemberVideoCard` + `MemberVideoArt` in the member area's
+ * dark look so the creator sees the card update as they fill out details.
+ */
+function VideoLivePreviewCard({
+  recordingId,
+  coverPath,
+  previewUrl,
+  title,
+  durationSeconds,
+  linkedEventTitle,
+  forSale,
+  priceCents,
+}: {
+  recordingId: string;
+  coverPath?: string | null;
+  previewUrl: string | null;
+  title: string;
+  durationSeconds?: number;
+  linkedEventTitle: string | null;
+  forSale: boolean;
+  priceCents: number;
+}) {
+  const trimmedTitle = title.trim();
+  const displayTitle = trimmedTitle || "Dê um nome ao vídeo";
+  const subtitle = formatRecordingDuration(durationSeconds) ?? "Novo";
+
+  return (
+    <div className="dark member-area bg-background text-foreground shadow-surface flex flex-col gap-3.5 rounded-2xl p-4 sm:p-5">
+      <div className="flex flex-col gap-2.5">
+        <span className="relative block aspect-video w-full overflow-hidden rounded-xl border border-white/10">
+          <MemberVideoArt
+            recordingId={recordingId}
+            coverPath={coverPath}
+            previewUrl={previewUrl}
+            aspectClassName="size-full"
+            sizes="360px"
+            className="rounded-none"
+          />
+        </span>
+
+        <div className="flex flex-col gap-1 px-0.5">
+          <p
+            className={cn(
+              "line-clamp-2 text-base font-semibold leading-snug tracking-[-0.015em] break-words",
+              trimmedTitle ? "text-foreground" : "text-muted-foreground",
+            )}
+          >
+            {displayTitle}
+          </p>
+          <p className="text-muted-foreground truncate text-sm tabular-nums">{subtitle}</p>
+        </div>
+      </div>
+
+      <div className="border-border/80 flex flex-col gap-1.5 border-t pt-3 text-[13px] text-muted-foreground">
+        {linkedEventTitle && (
+          <span className="flex items-center gap-2">
+            <CalendarDays className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{linkedEventTitle}</span>
+          </span>
+        )}
+        <span className="flex items-center gap-2">
+          {forSale ? (
+            <>
+              <Tag className="size-3.5 shrink-0" aria-hidden />
+              <span className="tabular-nums">
+                {priceCents > 0
+                  ? `Avulso por ${formatBRL(priceCents)}`
+                  : "Venda avulsa ativada"}
+              </span>
+            </>
+          ) : (
+            <>
+              <Users className="size-3.5 shrink-0" aria-hidden />
+              <span>Exclusivo para membros</span>
+            </>
+          )}
+        </span>
+      </div>
+    </div>
   );
 }

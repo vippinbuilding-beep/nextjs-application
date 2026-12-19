@@ -240,26 +240,28 @@ export function MemberAgendaView() {
 
         {isOwner && (
           <Dialog open={scheduleOpen} onOpenChange={setScheduleOpen}>
-            <DialogContent className="max-h-[92vh] max-w-4xl gap-6 sm:p-8">
-              <DialogHeader>
-                <DialogTitle className="text-2xl">Novo evento</DialogTitle>
-                <DialogDescription>
+            <DialogContent className="flex max-h-[90vh] max-w-2xl flex-col gap-0 overflow-hidden rounded-2xl p-0">
+              <DialogHeader className="border-border/70 shrink-0 border-b px-6 py-5 pr-12">
+                <DialogTitle className="text-xl">Novo evento</DialogTitle>
+                <DialogDescription className="text-balance">
                   Defina data, hora e acesso. Seus membros recebem um aviso assim que salvar.
                 </DialogDescription>
               </DialogHeader>
               {plans === null ? (
-                <div className="flex items-center justify-center py-10">
+                <div className="flex items-center justify-center py-12">
                   <Loading className="text-muted-foreground size-6" />
                 </div>
               ) : (
                 <MemberEventForm
                   key={scheduleInstance}
+                  variant="dialog"
                   areaId={areaId}
                   plans={plans}
                   event={null}
                   meetUrl={null}
                   defaultStartsAt={scheduleDefaultStartsAt}
                   onSaved={handleEventSaved}
+                  onCancel={() => setScheduleOpen(false)}
                 />
               )}
             </DialogContent>

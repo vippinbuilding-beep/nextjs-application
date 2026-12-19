@@ -17,6 +17,11 @@ export interface DateFieldProps {
   placeholder?: string;
   required?: boolean;
   disabled?: boolean;
+  /** Optional controlled open state (e.g. opened from a quick shortcut pill). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  invalid?: boolean;
+  triggerRef?: React.Ref<HTMLButtonElement>;
   className?: string;
 }
 
@@ -31,9 +36,18 @@ export function DateField({
   placeholder = "Selecione uma data",
   required,
   disabled,
+  open: controlledOpen,
+  onOpenChange,
+  invalid,
+  triggerRef,
   className,
 }: DateFieldProps) {
-  const [open, setOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const setOpen = (next: boolean) => {
+    if (controlledOpen === undefined) setUncontrolledOpen(next);
+    onOpenChange?.(next);
+  };
   const selected = parseDateInput(value);
   const formatted = formatDateInput(value);
 
@@ -41,12 +55,14 @@ export function DateField({
     <Popover open={open} onOpenChange={(next) => !disabled && setOpen(next)}>
       <PopoverTrigger asChild>
         <button
+          ref={triggerRef}
           id={id}
           type="button"
           disabled={disabled}
+          data-invalid={invalid ? "" : undefined}
           data-placeholder={!formatted ? "" : undefined}
           className={cn(
-            "border border-input flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-xl bg-card px-3.5 py-1 text-base font-medium whitespace-nowrap shadow-elevated-sm transition-transform duration-150 ease-spring outline-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive data-placeholder:text-muted-foreground md:text-sm",
+            "border border-input flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-xl bg-card px-3.5 py-1 text-base font-medium whitespace-nowrap shadow-elevated-sm transition-transform duration-150 ease-spring outline-none disabled:cursor-not-allowed disabled:opacity-50 data-invalid:border-destructive data-placeholder:text-muted-foreground md:text-sm",
             "focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/20 active:scale-[.97]",
             className
           )}
