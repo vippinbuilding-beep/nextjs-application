@@ -91,6 +91,11 @@ const SOCIAL_LABELS: Record<string, string> = {
   tiktok: "TikTok",
 };
 
+/** `http(s)` links only (social profiles shown as links). */
+function isWebUrl(value: string | undefined): value is string {
+  return typeof value === "string" && /^https?:\/\//i.test(value.trim());
+}
+
 export default async function CreatorPage({ params }: CreatorPageProps) {
   const { creator } = await params;
 
@@ -147,7 +152,9 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
 
   const socials = Object.entries(
     (profile.socials as Record<string, string> | null) ?? {}
-  ).filter(([key, value]) => value && SOCIAL_ICONS[key]);
+  // Only web links: the database accepts any text here, so a hand-made value
+  // like `javascript:` or `data:` never becomes a link on the page.
+  ).filter(([key, value]) => SOCIAL_ICONS[key] && isWebUrl(value));
 
   const preferredDefaultTab =
     profile.profile_default_tab && isCreatorProfileTab(profile.profile_default_tab)
