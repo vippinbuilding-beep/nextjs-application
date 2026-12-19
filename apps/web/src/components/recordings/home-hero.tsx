@@ -39,10 +39,10 @@ function HeroLiveAction({ event, creatorSlug }: { event: MemberEvent; creatorSlu
     <Button asChild size="lg">
       {meetUrl ? (
         <a href={meetUrl} target="_blank" rel="noopener noreferrer">
-          Entrar na live
+          Assistir agora
         </a>
       ) : (
-        <Link href={eventHref}>Entrar na live</Link>
+        <Link href={eventHref}>Assistir agora</Link>
       )}
     </Button>
   );
@@ -183,7 +183,7 @@ export function HomeHero({ slides, creatorSlug, now }: HomeHeroProps) {
               ) : (
                 <Button asChild size="lg">
                   <Link href={memberEventPath(creatorSlug, activeSlide.event.slug)}>
-                    Ver live
+                    Em breve
                   </Link>
                 </Button>
               )
@@ -191,7 +191,7 @@ export function HomeHero({ slides, creatorSlug, now }: HomeHeroProps) {
               <Button asChild size="lg">
                 <Link href={memberRecordingPath(creatorSlug, activeSlide.recording.slug)}>
                   <Play className="size-4 fill-current" aria-hidden />
-                  {videoProgress !== null ? "Continuar" : "Assistir"}
+                  {videoProgress !== null ? "Continuar" : "Assistir agora"}
                 </Link>
               </Button>
             )}
