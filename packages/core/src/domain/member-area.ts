@@ -145,3 +145,36 @@ export function parseMemberIdentifier(input: string): MemberIdentifier | null {
   }
   return null;
 }
+
+const BUTTON_COLOR_PATTERN = /^#[0-9a-f]{6}$/;
+
+/** Button color the creator picked: only `#rrggbb`, in lowercase; anything else is null. */
+export function normalizeButtonColor(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const color = value.trim().toLowerCase();
+  return BUTTON_COLOR_PATTERN.test(color) ? color : null;
+}
+
+/** WCAG relative luminance of a `#rrggbb` color. */
+function luminance(hex: string): number {
+  const channel = (start: number) => {
+    const value = parseInt(hex.slice(start, start + 2), 16) / 255;
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+}
+
+/**
+ * CSS variables that paint the area's buttons with the creator's color; the
+ * text goes dark or white, whichever reads better. No color = default yellow.
+ */
+export function buttonColorStyle(
+  value: string | null | undefined
+): { "--primary": string; "--primary-foreground": string } | undefined {
+  const color = normalizeButtonColor(value);
+  if (!color) return undefined;
+  const background = luminance(color);
+  const onDark = 1.05 / (background + 0.05);
+  const onLight = (background + 0.05) / (luminance("#161616") + 0.05);
+  return { "--primary": color, "--primary-foreground": onDark > onLight ? "#ffffff" : "#161616" };
+}

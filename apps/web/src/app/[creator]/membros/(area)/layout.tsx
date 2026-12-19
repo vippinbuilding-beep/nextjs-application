@@ -5,6 +5,7 @@ import { CommunityShell } from "@/components/community/community-shell";
 import { JOBS_BOARD_PAGE } from "@vippin/core/domain/job-board";
 import {
   getCreatorMemberArea,
+  getMemberAreaButtonColor,
   getMemberAreaPages,
   getPublicProfile,
   parseCreatorSlug,
@@ -38,7 +39,10 @@ export default async function MemberAreaLayout({ children, params }: MemberAreaL
 
   const area = await getCreatorMemberArea(profile.id);
   if (!area) notFound();
-  const pages = await getMemberAreaPages(area.id);
+  const [pages, buttonColor] = await Promise.all([
+    getMemberAreaPages(area.id),
+    getMemberAreaButtonColor(area.id),
+  ]);
 
   return (
     <CommunityShell
@@ -47,6 +51,7 @@ export default async function MemberAreaLayout({ children, params }: MemberAreaL
       areaCoverPath={area.cover_path ?? undefined}
       areaBannerPath={area.banner_path ?? undefined}
       areaLogoPath={area.logo_path ?? undefined}
+      buttonColor={buttonColor}
       creatorId={profile.id}
       creatorSlug={profile.slug}
       creatorName={profile.creator_name ?? profile.slug}

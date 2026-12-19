@@ -44,6 +44,7 @@ export function MemberVideoCard({
   className,
   tag,
 }: MemberVideoCardProps) {
+  const hasCover = Boolean(recording.coverPath);
   const clampedProgress =
     progressPercent != null && Number.isFinite(progressPercent) && progressPercent > 0
       ? Math.min(100, Math.max(0, progressPercent))
@@ -57,7 +58,7 @@ export function MemberVideoCard({
         className
       )}
     >
-      <span className="relative block aspect-video w-full overflow-hidden rounded-xl border border-white/10 transition-[border-color] duration-200 mouse:group-hover:border-white/30">
+      <span className="relative block aspect-video w-full overflow-hidden rounded-xl border border-border transition-[border-color] duration-200 mouse:group-hover:border-foreground/30">
         <span className="block size-full transition-transform duration-300 ease-spring-soft mouse:group-hover:scale-[1.03]">
           <MemberVideoArt
             recordingId={recording.id}
@@ -73,10 +74,16 @@ export function MemberVideoCard({
         {clampedProgress !== null && (
           <span
             aria-hidden
-            className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-1 bg-white/25"
+            className={cn(
+              "pointer-events-none absolute inset-x-0 bottom-0 z-10 h-1",
+              hasCover ? "bg-black/40" : "bg-foreground/15"
+            )}
           >
             <span
-              className="block h-full origin-left bg-white transition-transform duration-300 ease-spring-soft"
+              className={cn(
+                "block h-full origin-left transition-transform duration-300 ease-spring-soft",
+                hasCover ? "bg-white" : "bg-foreground"
+              )}
               style={{ transform: `scaleX(${clampedProgress / 100})` }}
             />
           </span>

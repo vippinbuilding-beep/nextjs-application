@@ -66,7 +66,7 @@ export function PurchaseCard({
         <div className="flex flex-col gap-1">
           <h2 className="text-2xl font-semibold tracking-tight">{areaName}</h2>
           {summary && (
-            <p className="mt-2 line-clamp-3 text-base leading-relaxed">
+            <p className="mt-2 text-base leading-relaxed whitespace-pre-line break-words">
               {summary}
             </p>
           )}

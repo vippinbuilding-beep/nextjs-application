@@ -13,7 +13,7 @@ const DynamicVideoPlayer = dynamic(
     ssr: false,
     loading: () => (
       <div
-        className="bg-secondary aspect-video w-full animate-pulse rounded-2xl"
+        className="bg-muted aspect-video w-full animate-pulse rounded-2xl"
         aria-label="Carregando player de vídeo"
       />
     ),

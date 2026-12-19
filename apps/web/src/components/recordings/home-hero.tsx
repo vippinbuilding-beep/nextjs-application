@@ -39,10 +39,10 @@ function HeroLiveAction({ event, creatorSlug }: { event: MemberEvent; creatorSlu
     <Button asChild size="lg">
       {meetUrl ? (
         <a href={meetUrl} target="_blank" rel="noopener noreferrer">
-          Entrar na live
+          Assistir agora
         </a>
       ) : (
-        <Link href={eventHref}>Entrar na live</Link>
+        <Link href={eventHref}>Assistir agora</Link>
       )}
     </Button>
   );
@@ -89,7 +89,7 @@ export function HomeHero({ slides, creatorSlug, now }: HomeHeroProps) {
   return (
     <section
       aria-label="Destaques"
-      className="relative flex min-h-[460px] w-full items-end overflow-hidden bg-background sm:min-h-[540px] lg:min-h-[600px]"
+      className="relative -mt-(--member-tabs-h) flex min-h-[460px] w-full items-end overflow-hidden bg-background sm:min-h-[540px] lg:min-h-[600px]"
     >
       {slides.map((slide, index) => {
         const isActive = index === activeIndex;
@@ -132,7 +132,7 @@ export function HomeHero({ slides, creatorSlug, now }: HomeHeroProps) {
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-background via-black/50 to-transparent"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-background from-[12%] via-black/50 via-[40%] to-transparent"
       />
 
       <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-col gap-6 px-5 pt-24 pb-44 sm:flex-row sm:items-end sm:justify-between sm:px-8 sm:pb-48 lg:px-10 lg:pb-52">
@@ -183,7 +183,7 @@ export function HomeHero({ slides, creatorSlug, now }: HomeHeroProps) {
               ) : (
                 <Button asChild size="lg">
                   <Link href={memberEventPath(creatorSlug, activeSlide.event.slug)}>
-                    Ver live
+                    Em breve
                   </Link>
                 </Button>
               )
@@ -191,7 +191,7 @@ export function HomeHero({ slides, creatorSlug, now }: HomeHeroProps) {
               <Button asChild size="lg">
                 <Link href={memberRecordingPath(creatorSlug, activeSlide.recording.slug)}>
                   <Play className="size-4 fill-current" aria-hidden />
-                  {videoProgress !== null ? "Continuar" : "Assistir"}
+                  {videoProgress !== null ? "Continuar" : "Assistir agora"}
                 </Link>
               </Button>
             )}
@@ -200,7 +200,11 @@ export function HomeHero({ slides, creatorSlug, now }: HomeHeroProps) {
 
         {hasMultiple && (
           <div className="flex items-center justify-between gap-4 sm:justify-end">
-            <div className="flex items-center gap-1.5" role="group" aria-label="Escolher destaque">
+            <div
+              className="flex items-center gap-1 rounded-full border border-white/15 bg-black/55 px-2 py-1"
+              role="group"
+              aria-label="Escolher destaque"
+            >
               {slides.map((slide, index) => {
                 const isActive = index === activeIndex;
                 return (

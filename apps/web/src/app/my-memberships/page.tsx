@@ -33,7 +33,7 @@ export default function MyMembershipsPage() {
     return <ScreenLoading />;
   }
 
-  // Criadores veem dentro do painel (CreatorDashboardGate).
+  // Creators see it inside the dashboard shell (CreatorDashboardGate).
   if (isCreator(user)) {
     return (
       <div className="flex flex-col gap-10">

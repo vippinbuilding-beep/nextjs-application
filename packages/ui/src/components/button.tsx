@@ -12,7 +12,8 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-[inset_0_0_0_1px_rgb(10_10_11/0.08),0_8px_18px_-10px_rgb(201_154_0/0.7)]",
+          // Glow follows --primary (the member area may use the creator's button color).
+          "bg-primary text-primary-foreground shadow-[inset_0_0_0_1px_rgb(10_10_11/0.08),0_8px_18px_-10px_color-mix(in_srgb,var(--primary)_70%,black)]",
         destructive: "bg-destructive text-destructive-foreground",
         outline:
           "border border-input bg-card text-foreground shadow-elevated-sm hover:bg-accent hover:text-accent-foreground",

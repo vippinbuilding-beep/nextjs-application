@@ -1,9 +1,33 @@
 /*
- * TESTE (18/12): tema "noir" só na página de membros e no modal de checkout.
- * Fundo preto, superfícies e destaques em cinza, sem cor nem gradiente. Para
+ * Tema "noir" da página de membros e do modal de checkout: claro por padrão e
+ * escuro com o tema do site. Sem cor nem gradiente, destaques em cinza. Para
  * remover: apagar este arquivo, o import em page.tsx e as classes `noir*`.
  */
 .noir {
+  color-scheme: light;
+  --background: #fafafa;
+  --foreground: #0a0a0b;
+  --card: #ffffff;
+  --card-foreground: #0a0a0b;
+  --popover: #ffffff;
+  --popover-foreground: #0a0a0b;
+  --secondary: #0a0a0b;
+  --secondary-foreground: #fafafa;
+  --muted: #f4f4f5;
+  --muted-foreground: #52525b;
+  --accent: #ececef;
+  --accent-foreground: #0a0a0b;
+  --border: #e4e4e7;
+  --input: #a1a1aa;
+  --ring: #71717a;
+  --shadow-color: 0 0 0;
+  color: var(--foreground);
+}
+
+/* Escuro: segue o tema do site (classe `dark` no <html>). */
+.dark .noir,
+.dark.noir {
+  color-scheme: dark;
   --background: #050506;
   --foreground: #f5f5f7;
   --card: #141416;
@@ -32,6 +56,11 @@
 
 /* Opção escolhida no modal: cinza mais claro com borda clara. */
 .noir .noir-option:has(input:checked) {
+  border-color: #71717a;
+  background: #f4f4f5;
+}
+.dark .noir .noir-option:has(input:checked),
+.dark.noir .noir-option:has(input:checked) {
   border-color: #8a8a94;
   background: #222226;
 }
