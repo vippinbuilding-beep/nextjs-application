@@ -477,3 +477,19 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Troca de página dentro da área de membros: aparece suave, subindo 6 px.
+   Só opacidade e transform; o movimento reduzido desliga como o resto. */
+@keyframes member-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.member-page-enter {
+  animation: member-page-enter 420ms var(--spring-soft) both;
+}

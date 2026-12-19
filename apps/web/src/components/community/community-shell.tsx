@@ -19,7 +19,9 @@ import { LiveJoinLink } from "@/components/member-events/live-join-link";
 import { nextEventHighlight } from "@/lib/member-events/highlight";
 import { AreaRail, useAreaLinks } from "@/components/community/shell/area-rail";
 import { AreaBanner } from "@/components/community/shell/area-banner";
+import { MemberAreaTabs } from "@/components/community/shell/member-area-tabs";
 import { OnlineMembersCard } from "@/components/community/shell/online-members-card";
+import { PageTransition } from "@/components/community/shell/page-transition";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { useAuth } from "@/components/providers/auth-provider";
 import { UserAvatar } from "@/components/ui/user-avatar";
@@ -419,7 +421,7 @@ export function CommunityShell({
     return (
       <CommunityContext.Provider value={value}>
         <LayoutBackground element="main" className="dark member-area text-foreground">
-          {children}
+          <PageTransition>{children}</PageTransition>
         </LayoutBackground>
       </CommunityContext.Provider>
     );
@@ -509,23 +511,11 @@ export function CommunityShell({
             </div>
           )}
           <nav aria-label="Área de membros" className="shrink-0 overflow-x-auto px-3 py-3 lg:px-16 lg:py-4 xl:px-6">
-            <div className="bg-card mx-auto flex w-max gap-1 rounded-full p-1">
-              {tabs.map(({ label, href, active }) => (
-                <Link
-                  key={href}
-                  href={href}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "flex min-h-10 items-center rounded-full px-4 text-sm font-medium outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30",
-                    active ? "bg-secondary text-secondary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
-                  )}
-                >
-                  {label}
-                </Link>
-              ))}
-            </div>
+            <MemberAreaTabs tabs={tabs} />
           </nav>
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+            <PageTransition>{children}</PageTransition>
+          </div>
         </div>
         <aside className="bg-sidebar hidden w-[300px] shrink-0 pt-20 xl:flex xl:flex-col">
           <div className="flex flex-col gap-6 overflow-y-auto px-5 pb-5">
