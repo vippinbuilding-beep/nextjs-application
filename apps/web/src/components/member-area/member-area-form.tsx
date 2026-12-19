@@ -37,7 +37,6 @@ const BUTTON_COLORS: { label: string; value: string | null }[] = [
   { label: "Azul", value: "#3b82f6" },
   { label: "Vermelho", value: "#ef4444" },
   { label: "Laranja", value: "#f97316" },
-  { label: "Branco", value: "#ffffff" },
 ];
 
 function validateCoverFile(file: File): string | null {
