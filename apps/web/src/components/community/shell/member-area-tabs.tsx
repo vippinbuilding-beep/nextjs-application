@@ -75,7 +75,8 @@ export function MemberAreaTabs({
   }, [clip, ready]);
 
   return (
-    <div ref={listRef} className={cn("bg-card relative mx-auto flex w-max gap-1 rounded-full p-1", className)}>
+    <div ref={listRef} className={cn(// Owner's call (19/12): soft top-to-bottom gradient, no blur; the bar floats over the Início banner.
+    "from-card to-card/75 relative mx-auto flex w-max gap-2 rounded-full bg-gradient-to-b p-2", className)}>
       {tabs.map(({ label, href, active }) => (
         <Link
           key={href}
@@ -84,7 +85,7 @@ export function MemberAreaTabs({
           onClick={(event) => handleClick(event, href)}
           aria-current={active ? "page" : undefined}
           className={cn(
-            "text-muted-foreground flex min-h-10 items-center rounded-full px-4 text-sm font-medium outline-none transition-colors duration-300 focus-visible:ring-4 focus-visible:ring-ring/30",
+            "text-muted-foreground flex min-h-10 items-center rounded-full px-5 text-sm font-medium underline-offset-4 outline-none transition-colors duration-300 focus-visible:text-foreground focus-visible:underline",
             !active && "mouse:hover:text-foreground",
           )}
         >
@@ -95,13 +96,14 @@ export function MemberAreaTabs({
         <div
           aria-hidden
           className={cn(
-            "bg-secondary text-secondary-foreground pointer-events-none absolute inset-0 flex gap-1 rounded-full p-1",
+            // Keyboard focus without a grey ring: underline, also on the active tab drawn by this layer.
+            "bg-secondary text-secondary-foreground pointer-events-none absolute inset-0 flex gap-2 rounded-full p-2 underline-offset-4 [a[aria-current=page]:focus-visible~&]:underline",
             ready && "ease-spring-soft transition-[clip-path] duration-500",
           )}
           style={{ clipPath: clip }}
         >
           {tabs.map(({ label, href }) => (
-            <span key={href} className="flex min-h-10 items-center rounded-full px-4 text-sm font-medium">
+            <span key={href} className="flex min-h-10 items-center rounded-full px-5 text-sm font-medium">
               {label}
             </span>
           ))}

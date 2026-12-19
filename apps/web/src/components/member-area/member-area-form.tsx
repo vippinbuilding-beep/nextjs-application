@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 
 import { MemberAreaCover } from "@/components/member-area/member-area-cover";
 import { MemberAreaGalleryEditor } from "@/components/member-area/member-area-gallery-editor";
@@ -10,6 +10,8 @@ import { toast } from "@/lib/toast";
 import {
   MEMBER_AREA_COVER_ACCEPT,
   MEMBER_AREA_LIMITS,
+  buttonColorStyle,
+  normalizeButtonColor,
   validateMemberAreaName,
 } from "@vippin/core/domain/member-area";
 import type { MemberArea } from "@vippin/core/models/member-area";
@@ -18,14 +20,25 @@ import { Button } from "@vippin/ui/button";
 import { Card } from "@vippin/ui/card";
 import { Input } from "@vippin/ui/input";
 import { Label } from "@vippin/ui/label";
+import { cn } from "@vippin/ui/lib/utils";
 import { FormSection } from "@vippin/ui/page-shell";
 import { Textarea } from "@vippin/ui/textarea";
+import { CROP_COVER, CROP_SQUARE, useImageCrop } from "@/components/ui/image-crop-dialog";
 
 interface MemberAreaFormProps {
   creatorId: string;
   area: MemberArea | null;
   onSaved: (area: MemberArea) => void;
 }
+
+/** Ready-made colors for the buttons; null = Vippin's default yellow. */
+const BUTTON_COLORS: { label: string; value: string | null }[] = [
+  { label: "Amarelo (padrão)", value: null },
+  { label: "Verde", value: "#22c55e" },
+  { label: "Azul", value: "#3b82f6" },
+  { label: "Vermelho", value: "#ef4444" },
+  { label: "Laranja", value: "#f97316" },
+];
 
 function validateCoverFile(file: File): string | null {
   if (!file.type.startsWith("image/")) {
@@ -38,9 +51,12 @@ function validateCoverFile(file: File): string | null {
 }
 
 export function MemberAreaForm({ creatorId, area, onSaved }: MemberAreaFormProps) {
+  const { withCrop, cropDialog } = useImageCrop();
   const [name, setName] = useState(area?.name ?? "");
   const [description, setDescription] = useState(area?.description ?? "");
   const [rules, setRules] = useState(area?.rules ?? "");
+  const [buttonColor, setButtonColor] = useState<string | null>(area?.buttonColor ?? null);
+  const isCustomColor = buttonColor !== null && !BUTTON_COLORS.some((option) => option.value === buttonColor);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
@@ -84,6 +100,9 @@ export function MemberAreaForm({ creatorId, area, onSaved }: MemberAreaFormProps
         name,
         description,
         rules,
+        // Only sent when it changes, so the rest of the form keeps saving even
+        // before the `button_color` column exists in the database.
+        ...(buttonColor !== (area?.buttonColor ?? null) && { buttonColor }),
       });
       if (coverFile) {
         saved = await memberAreaRepository.uploadCover(saved.id, coverFile);
@@ -120,11 +139,12 @@ export function MemberAreaForm({ creatorId, area, onSaved }: MemberAreaFormProps
               className="max-w-md"
             />
           )}
+          {cropDialog}
           <ImageUploadField
             id="member-area-cover"
             accept={MEMBER_AREA_COVER_ACCEPT}
             file={coverFile}
-            onFileChange={setCoverFile}
+            onFileChange={withCrop(CROP_COVER, setCoverFile)}
             validate={validateCoverFile}
             onValidationError={setError}
             existingFileName={area?.coverPath && !coverFile ? "Capa atual" : null}
@@ -151,13 +171,61 @@ export function MemberAreaForm({ creatorId, area, onSaved }: MemberAreaFormProps
             id="member-area-logo"
             accept={MEMBER_AREA_COVER_ACCEPT}
             file={logoFile}
-            onFileChange={setLogoFile}
+            onFileChange={withCrop(CROP_SQUARE, setLogoFile)}
             validate={validateCoverFile}
             onValidationError={setError}
             existingFileName={area?.logoPath && !logoFile ? "Logo atual" : null}
             hint="Imagem quadrada, PNG, JPG ou WEBP até 5 MB."
             disabled={submitting}
           />
+        </FormSection>
+
+        <FormSection
+          title="Cor dos botões"
+          description="Pinta os botões principais da sua área de membros, como Assistir agora."
+        >
+          <div className="flex flex-wrap items-center gap-3" role="radiogroup" aria-label="Cor dos botões">
+            {BUTTON_COLORS.map((option) => {
+              const selected = buttonColor === option.value;
+              return (
+                <button
+                  key={option.label}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  aria-label={option.label}
+                  title={option.label}
+                  onClick={() => setButtonColor(option.value)}
+                  disabled={submitting}
+                  className={cn(
+                    "size-9 rounded-full outline-none focus-visible:ring-4 focus-visible:ring-ring/30",
+                    selected && "ring-foreground ring-offset-background ring-2 ring-offset-2",
+                  )}
+                  style={{ backgroundColor: option.value ?? "#ffe502" }}
+                />
+              );
+            })}
+            <label className="text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-2 text-sm transition-colors">
+              <input
+                type="color"
+                value={buttonColor ?? "#ffe502"}
+                onChange={(e) => setButtonColor(normalizeButtonColor(e.target.value))}
+                disabled={submitting}
+                aria-label="Escolher outra cor"
+                className={cn(
+                  "size-9 cursor-pointer appearance-none rounded-full border-0 bg-transparent p-0 outline-none focus-visible:ring-4 focus-visible:ring-ring/30",
+                  "[&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0 [&::-moz-color-swatch]:rounded-full [&::-moz-color-swatch]:border-0",
+                  isCustomColor && "ring-foreground ring-offset-background ring-2 ring-offset-2",
+                )}
+              />
+              Outra cor
+            </label>
+          </div>
+          <div style={buttonColorStyle(buttonColor) as CSSProperties | undefined}>
+            <span className="bg-primary text-primary-foreground inline-flex h-10 items-center rounded-full px-5 text-sm font-semibold">
+              Assistir agora
+            </span>
+          </div>
         </FormSection>
 
         <FormSection

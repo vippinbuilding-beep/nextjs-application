@@ -9,7 +9,6 @@ import { CheckoutDialogLoader } from "@/components/member-area/checkout/checkout
 import { PurchaseCard } from "@/components/member-area/checkout/purchase-card";
 import { MemberAreaCover } from "@/components/member-area/member-area-cover";
 import { AreaFacts } from "@/components/member-area/presentation/area-facts";
-import { EventsSection } from "@/components/member-area/presentation/events-section";
 import { MediaGallery } from "@/components/member-area/presentation/media-gallery";
 import { ReviewsSection } from "@/components/member-area/presentation/reviews-section";
 import { SubscribeCta } from "@/components/member-area/presentation/subscribe-cta";
@@ -33,7 +32,6 @@ import { createMemberAreaMetadata } from "@/lib/metadata";
 import {
   getActiveMemberPlans,
   getCreatorMemberArea,
-  getMemberAreaPreview,
   getPublicProfile,
   getRequestSupabase,
   getRequestUser,
@@ -159,9 +157,8 @@ export default async function MemberAreaPage({
     resolvedSearchParams[BUYER_PREVIEW_PARAM],
   );
   const isBuyerPreview = viewerMode === "buyer_preview";
-  const [plans, preview, membershipResult] = await Promise.all([
+  const [plans, membershipResult] = await Promise.all([
     getActiveMemberPlans(area.id),
-    getMemberAreaPreview(area.id),
     authUser && !isOwner
       ? supabase
           .from("memberships")
@@ -296,7 +293,7 @@ export default async function MemberAreaPage({
   return (
     <LayoutBackground
       element="main"
-      className="dark noir flex min-h-svh flex-col"
+      className="noir flex min-h-svh flex-col"
     >
       <PublicNavBar backFallback={`/@${profile.slug}`} sticky={false} />
       <PageShell width="wide" className="gap-8 sm:gap-10">
@@ -438,7 +435,7 @@ export default async function MemberAreaPage({
 
             <ReviewsSection reviews={reviews} />
 
-            {preview && <EventsSection events={preview.events} />}
+            {/* "Próximos eventos" saiu por enquanto (pedido do dono, 19/12): EventsSection segue pronto. */}
           </div>
 
           <aside className="hidden lg:block" aria-label="Resumo da área">

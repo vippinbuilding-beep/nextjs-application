@@ -14,4 +14,6 @@ export interface LayoutBackgroundProps {
     grid?: boolean;
     /** Opacidade da grade (0 a 1), quando `grid`. Padrão: 1. */
     dotsOpacity?: number;
+    /** Estilo inline (ex.: variáveis de cor da área de membros). */
+    style?: React.CSSProperties;
 }

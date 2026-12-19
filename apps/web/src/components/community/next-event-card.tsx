@@ -61,7 +61,7 @@ export function NextEventCard({
         </p>
 
         <div className="group relative flex flex-col gap-3">
-          <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-white/10 transition-[border-color] duration-200 mouse:group-hover:border-white/25">
+          <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-border transition-[border-color] duration-200 mouse:group-hover:border-muted-foreground">
             <div className="size-full transition-transform duration-300 ease-spring-soft mouse:group-hover:scale-[1.03]">
               <MemberEventArt
                 eventId={event.id}
@@ -73,21 +73,19 @@ export function NextEventCard({
               />
             </div>
 
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/85 via-black/35 to-transparent"
-            />
-
-            <div className="pointer-events-none absolute bottom-2.5 left-3 z-10 flex items-center gap-1.5 text-xs font-medium text-white">
-              {live ? (
-                <>
+            {/* Only a live event gets a badge on the cover; the date is already below the title. */}
+            {live && (
+              <>
+                <div
+                  aria-hidden
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/85 via-black/35 to-transparent"
+                />
+                <div className="pointer-events-none absolute bottom-2.5 left-3 z-10 flex items-center gap-1.5 text-xs font-medium text-white">
                   <span className="bg-member-live size-2 rounded-full" aria-hidden />
                   <span>Ao vivo</span>
-                </>
-              ) : (
-                <span>{formatEventShortDay(event.startsAt)}</span>
-              )}
-            </div>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="flex flex-col gap-1">
@@ -130,7 +128,7 @@ export function NextEventCard({
                   onClick={onNavigate}
                   className="group -mx-2 flex items-center gap-3 rounded-xl p-2 outline-none transition-colors hover:bg-accent focus-visible:ring-4 focus-visible:ring-ring/30"
                 >
-                  <div className="w-20 shrink-0 overflow-hidden rounded-lg border border-white/10 transition-[border-color] duration-200 mouse:group-hover:border-white/25">
+                  <div className="w-20 shrink-0 overflow-hidden rounded-lg border border-border transition-[border-color] duration-200 mouse:group-hover:border-muted-foreground">
                     <MemberEventArt
                       eventId={item.id}
                       coverPath={item.coverPath}

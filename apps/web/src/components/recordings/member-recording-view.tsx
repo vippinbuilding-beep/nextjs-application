@@ -45,7 +45,7 @@ export function MemberRecordingView({
   creatorSlug,
   engagementSlot,
 }: MemberRecordingViewProps) {
-  const { areaName, creatorId, creatorName, people, ensurePeople, setPresenceActivity } =
+  const { areaName, creatorId, creatorName, people, ensurePeople } =
     useCommunity();
   const { progressById, upsertLocalProgress } = useRecordingProgress(recording.areaId);
   const [playlist, setPlaylist] = useState<Recording[] | null>(null);
@@ -128,11 +128,6 @@ export function MemberRecordingView({
       flush();
     };
   }, [persistProgress]);
-
-  useEffect(() => {
-    setPresenceActivity({ kind: "video", videoId: recording.id });
-    return () => setPresenceActivity(undefined);
-  }, [recording.id, setPresenceActivity]);
 
   useEffect(() => {
     ensurePeople([creatorId]);
@@ -284,7 +279,7 @@ export function MemberRecordingView({
                     recording.ratingAverage != null && recording.ratingCount > 0 ? (
                       <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Star
-                          className="size-4 fill-primary text-primary"
+                          className="size-4 fill-foreground text-foreground"
                           aria-hidden
                         />
                         <span className="font-semibold text-foreground tabular-nums">

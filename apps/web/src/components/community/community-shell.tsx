@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import {
   CommunityContext,
@@ -23,6 +23,7 @@ import { nextEventHighlight } from "@/lib/member-events/highlight";
 import { AreaRail, useAreaLinks } from "@/components/community/shell/area-rail";
 import { AreaBanner } from "@/components/community/shell/area-banner";
 import { MemberPreviewBar } from "@/components/community/shell/member-preview-bar";
+import { memberAreaClasses } from "@/components/community/shell/member-area-classes";
 import { MemberAreaTabs } from "@/components/community/shell/member-area-tabs";
 import { OnlineMembersCard } from "@/components/community/shell/online-members-card";
 import { PageTransition } from "@/components/community/shell/page-transition";
@@ -35,8 +36,6 @@ import { useNow } from "@/hooks/use-now";
 import { formatUnread } from "@/lib/community/format";
 import { subscribeToAreaPresence } from "@/lib/community/presence";
 import {
-  channelActivity,
-  missingPresenceVideoIds,
   resolvePresence,
   type PresenceActivity,
   type PresenceEntry,
@@ -45,7 +44,7 @@ import { subscribeToCommunityPosts } from "@/lib/community/realtime";
 import { isMemberFocusRoute } from "@/lib/member-area/look";
 import { communityPath, memberDirectoryPath } from "@vippin/core/domain/community";
 import { memberJobsPath } from "@vippin/core/domain/job-board";
-import { memberAreaPublicPath } from "@vippin/core/domain/member-area";
+import { buttonColorStyle, memberAreaPublicPath } from "@vippin/core/domain/member-area";
 import { memberAgendaPath } from "@vippin/core/domain/member-event";
 import { memberRecordingsListPath } from "@/lib/recordings/format";
 import type {
@@ -56,7 +55,6 @@ import type { MemberEvent } from "@vippin/core/models/member-event";
 import {
   communityRepository,
   memberEventRepository,
-  recordingRepository,
 } from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
 import { LayoutBackground } from "@vippin/ui/layout-background";
@@ -65,6 +63,9 @@ import { effectiveIsOwner, memberPreviewStorageKey, readMemberPreview } from "@/
 import { ScreenLoading } from "@vippin/ui/screen-loading";
 import { Popover, PopoverContent, PopoverTrigger } from "@vippin/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@vippin/ui/sheet";
+
+/** Activity is no longer sent, so no video title is ever looked up. */
+const NO_VIDEO_TITLES: ReadonlyMap<string, string> = new Map();
 
 interface CommunityShellProps {
   areaId: string;
@@ -75,6 +76,8 @@ interface CommunityShellProps {
   areaBannerPath?: string;
   /** Community logo for the areas bar. */
   areaLogoPath?: string;
+  /** Color of the area's buttons, chosen by the creator (`#rrggbb`). */
+  buttonColor?: string;
   creatorId: string;
   creatorSlug: string;
   creatorName: string;
@@ -94,6 +97,7 @@ export function CommunityShell({
   areaCoverPath,
   areaBannerPath,
   areaLogoPath,
+  buttonColor,
   creatorId,
   creatorSlug,
   creatorName,
@@ -101,6 +105,7 @@ export function CommunityShell({
   children,
 }: CommunityShellProps) {
   const router = useRouter();
+  const buttonStyle = useMemo(() => buttonColorStyle(buttonColor) as CSSProperties | undefined, [buttonColor]);
   const redirectToLogin = useLoginRedirect();
   const { user, loading } = useAuth();
   const params = useParams<{ channel?: string }>();
@@ -122,7 +127,6 @@ export function CommunityShell({
   const [menuOpen, setMenuOpen] = useState(false);
   const [upcomingEvents, setUpcomingEvents] = useState<MemberEvent[] | null>(null);
   const [presenceEntries, setPresenceEntries] = useState<PresenceEntry[]>([]);
-  const [presenceActivity, setPresenceActivity] = useState<PresenceActivity | undefined>(undefined);
   const desktop = useMediaQuery("(min-width: 64rem)");
   useEffect(() => {
     if (desktop) setMenuOpen(false);
@@ -136,10 +140,22 @@ export function CommunityShell({
 
   useEffect(() => {
     const classes = document.documentElement.classList;
-    const added = ["dark", "member-area"].filter((name) => !classes.contains(name));
+    const added = memberAreaClasses().filter((name) => !classes.contains(name));
     classes.add(...added);
     return () => classes.remove(...added);
   }, []);
+
+  // Dialogs and popovers render in portals under <html>, outside the shell:
+  // give them the creator's button color too.
+  useEffect(() => {
+    if (!buttonStyle) return;
+    const root = document.documentElement.style;
+    const entries = Object.entries(buttonStyle) as [string, string][];
+    for (const [name, value] of entries) root.setProperty(name, value);
+    return () => {
+      for (const [name] of entries) root.removeProperty(name);
+    };
+  }, [buttonStyle]);
 
   const isRealOwner = userId === creatorId;
   const [previewAsMember, setPreviewAsMemberState] = useState(false);
@@ -283,18 +299,6 @@ export function CommunityShell({
   const hasAreaAccess =
     channels !== null && (channels.length > 0 || (isOwner && outsideChannels));
 
-  const routeActivity = useMemo<PresenceActivity | undefined>(() => {
-    if (presenceActivity) return presenceActivity;
-    if (inRecordings) return { kind: "home" };
-    if (inAgenda) return { kind: "agenda" };
-    if (inPeople) return { kind: "people" };
-    if (inJobs) return { kind: "jobs" };
-    if (activeChannel) return channelActivity(activeChannel);
-    return undefined;
-  }, [presenceActivity, inRecordings, inAgenda, inPeople, inJobs, activeChannel]);
-
-  const routeActivityRef = useRef<PresenceActivity | undefined>(routeActivity);
-  routeActivityRef.current = routeActivity;
 
   // "Online agora" (confirmed by the database): stays active even on focus routes (video page), only hidden visually.
   useEffect(() => {
@@ -302,7 +306,9 @@ export function CommunityShell({
     try {
       const handle = subscribeToAreaPresence(
         areaId,
-        routeActivityRef.current,
+        // No activity is sent: the member list shows only who is online, and
+        // where each person is would be readable by every member.
+        undefined,
         setPresenceEntries
       );
       presenceHandleRef.current = handle;
@@ -323,23 +329,6 @@ export function CommunityShell({
     if (presenceEntries.length) ensurePeople(presenceEntries.map((entry) => entry.userId));
   }, [presenceEntries, ensurePeople]);
 
-  // Titles of published videos only: an unknown or draft id reads "vendo um vídeo".
-  // Loaded once, so made-up ids cannot make every viewer fetch again.
-  const [videoTitles, setVideoTitles] = useState<Map<string, string>>(() => new Map());
-  const videoTitlesRequested = useRef(false);
-  useEffect(() => {
-    if (videoTitlesRequested.current) return;
-    if (missingPresenceVideoIds(presenceEntries, videoTitles).length === 0) return;
-    videoTitlesRequested.current = true;
-    void recordingRepository
-      .listPublishedByArea(areaId)
-      .then((videos) => {
-        setVideoTitles(new Map(videos.map((video) => [video.id, video.title])));
-      })
-      .catch(() => {
-        videoTitlesRequested.current = false;
-      });
-  }, [areaId, presenceEntries, videoTitles]);
 
   const onlineMembers = useMemo(
     () =>
@@ -347,16 +336,10 @@ export function CommunityShell({
         presenceEntries,
         people,
         new Set((channels ?? []).map((channel) => channel.name)),
-        videoTitles
+        NO_VIDEO_TITLES
       ),
-    [presenceEntries, people, channels, videoTitles]
+    [presenceEntries, people, channels]
   );
-
-  useEffect(() => {
-    try {
-      presenceHandleRef.current?.updateActivity(routeActivity);
-    } catch {}
-  }, [routeActivity]);
 
   const value = useMemo<CommunityContextValue | null>(
     () =>
@@ -375,7 +358,6 @@ export function CommunityShell({
             ensurePeople,
             rememberPeople,
             setActiveChannelId,
-            setPresenceActivity,
             upcomingEvents,
           }
         : null,
@@ -393,14 +375,13 @@ export function CommunityShell({
       ensurePeople,
       rememberPeople,
       setActiveChannelId,
-      setPresenceActivity,
       upcomingEvents,
     ],
   );
 
   if (loadError) {
     return (
-      <LayoutBackground element="main" className="dark member-area text-foreground flex min-h-svh items-center justify-center p-6">
+      <LayoutBackground element="main" style={buttonStyle} className={cn(memberAreaClasses(), "text-foreground flex min-h-svh items-center justify-center p-6")}>
         <p className="text-destructive" role="alert">
           {loadError}
         </p>
@@ -410,7 +391,7 @@ export function CommunityShell({
 
   if (loading || !user || !value) {
     return (
-      <div className="dark member-area text-foreground">
+      <div className={cn(memberAreaClasses(), "text-foreground")}>
         <ScreenLoading />
       </div>
     );
@@ -419,7 +400,7 @@ export function CommunityShell({
   // Sem canal visível = não participa (o dono ainda abre a agenda, gravações e vagas).
   if (value.channels.length === 0 && !(isOwner && outsideChannels)) {
     return (
-      <LayoutBackground element="main" className="dark member-area text-foreground flex min-h-svh items-center justify-center p-6">
+      <LayoutBackground element="main" style={buttonStyle} className={cn(memberAreaClasses(), "text-foreground flex min-h-svh items-center justify-center p-6")}>
         <div className="flex max-w-md flex-col items-start gap-5">
           <span className="bg-secondary text-secondary-foreground flex size-14 items-center justify-center rounded-2xl">
             <Lock className="size-6" aria-hidden />
@@ -445,7 +426,7 @@ export function CommunityShell({
   if (focus) {
     return (
       <CommunityContext.Provider value={value}>
-        <LayoutBackground element="main" className="dark member-area text-foreground">
+        <LayoutBackground element="main" style={buttonStyle} className={cn(memberAreaClasses(), "text-foreground")}>
           <PageTransition>{children}</PageTransition>
           {previewAsMember && isRealOwner && <MemberPreviewBar onExit={() => setPreviewAsMember(false)} />}
         </LayoutBackground>
@@ -515,7 +496,7 @@ export function CommunityShell({
 
   return (
     <CommunityContext.Provider value={value}>
-      <LayoutBackground element="main" className="dark member-area text-foreground flex h-svh flex-col overflow-hidden lg:flex-row">
+      <LayoutBackground element="main" style={buttonStyle} className={cn(memberAreaClasses(), "text-foreground flex h-svh flex-col overflow-hidden lg:flex-row")}>
         <div className="hidden lg:flex">{rail}</div>
         <aside className="bg-sidebar hidden w-60 shrink-0 overflow-y-auto lg:block">
           {sidebar}
@@ -529,7 +510,7 @@ export function CommunityShell({
           <div className="hidden min-w-0 flex-1 items-center gap-3 xl:flex">
             <UserAvatar userId={user.id} name={name} avatarPath={user.avatarPath} avatarUrl={user.avatarUrl} />
             <span className="truncate text-sm font-semibold">
-              {name.trim() ? `Oi, ${name.trim().split(/\s+/)[0]}` : "Oi!"}
+              {name.trim() ? `Olá, ${name.trim().split(/\s+/)[0]}` : "Olá!"}
             </span>
           </div>
           <NotificationBell className="bg-card size-10" />
@@ -545,10 +526,15 @@ export function CommunityShell({
               <LiveJoinLink event={liveNow} creatorSlug={creatorSlug} className="shrink-0" />
             </div>
           )}
-          <nav aria-label="Área de membros" className="shrink-0 overflow-x-auto px-3 py-3 lg:px-16 lg:py-4 xl:px-6">
-            <MemberAreaTabs tabs={tabs} />
-          </nav>
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          {/* Tabs float over the content (sticky inside the scroll area), so the
+              Início banner can start at the very top, behind them. */}
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto [--member-tabs-h:5rem] lg:[--member-tabs-h:5.5rem]">
+            <nav
+              aria-label="Área de membros"
+              className="sticky top-0 z-20 flex h-(--member-tabs-h) shrink-0 items-center overflow-x-auto px-3 lg:max-xl:mr-36 xl:px-6"
+            >
+              <MemberAreaTabs tabs={tabs} />
+            </nav>
             <PageTransition>{children}</PageTransition>
           {previewAsMember && isRealOwner && <MemberPreviewBar onExit={() => setPreviewAsMember(false)} />}
           </div>
@@ -609,36 +595,38 @@ function AreaMenu({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         className={cn(
-          "mouse:hover:bg-white/10 focus-visible:ring-ring/30 flex min-h-9 items-start gap-1 rounded-lg px-1 py-1.5 text-left text-[15px] font-semibold outline-none transition-colors focus-visible:ring-4",
+          "mouse:hover:bg-accent focus-visible:ring-ring/30 flex min-h-9 items-start gap-1 rounded-lg px-1 py-1.5 text-left text-[15px] font-semibold outline-none transition-colors focus-visible:ring-4",
           className,
         )}
       >
         <span className="line-clamp-2 min-w-0 leading-tight text-pretty">{areaName}</span>
         <ChevronDown className="mt-px size-4 shrink-0" aria-hidden />
       </PopoverTrigger>
-      <PopoverContent align="start" className="flex w-56 flex-col gap-0.5">
+      <PopoverContent align="start" sideOffset={8} className="flex w-64 flex-col gap-1 p-2.5">
         {areaLinks(creatorSlug, isOwner).map((link) => (
           <Link
             key={link.href}
             href={link.href}
             onClick={() => setOpen(false)}
-            className="mouse:hover:bg-muted focus-visible:bg-muted flex min-h-10 items-center focus-visible:ring-4 focus-visible:ring-ring/30 rounded-xl px-3 py-2 text-sm outline-none transition-colors"
+            className="mouse:hover:bg-muted focus-visible:bg-muted flex min-h-11 items-center focus-visible:ring-4 focus-visible:ring-ring/30 rounded-xl px-3.5 py-2.5 text-sm outline-none transition-colors"
           >
             {link.label}
           </Link>
         ))}
         {isRealOwner && (
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false);
-              onTogglePreview();
-            }}
-            className="mouse:hover:bg-muted focus-visible:bg-muted flex min-h-10 items-center gap-2 rounded-xl px-3 py-2 text-left text-sm outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30"
-          >
-            {previewAsMember ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
-            {previewAsMember ? "Voltar à visão de criador" : "Ver como membro"}
-          </button>
+          <div className="border-border mt-1.5 border-t pt-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onTogglePreview();
+              }}
+              className="mouse:hover:bg-muted focus-visible:bg-muted flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-sm outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30"
+            >
+              {previewAsMember ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+              {previewAsMember ? "Voltar à visão de criador" : "Ver como membro"}
+            </button>
+          </div>
         )}
       </PopoverContent>
     </Popover>

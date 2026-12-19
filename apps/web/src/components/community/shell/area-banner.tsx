@@ -9,6 +9,7 @@ import { toast } from "@/lib/toast";
 import { MEMBER_AREA_COVER_ACCEPT, MEMBER_AREA_LIMITS } from "@vippin/core/domain/member-area";
 import { memberAreaRepository } from "@vippin/supabase/factories/repository-factory";
 import { cn } from "@vippin/ui/lib/utils";
+import { CROP_COVER, useImageCrop } from "@/components/ui/image-crop-dialog";
 
 interface AreaBannerProps {
   areaId: string;
@@ -26,6 +27,7 @@ interface AreaBannerProps {
  * swaps only this image with the button on the banner.
  */
 export function AreaBanner({ areaId, bannerPath: initialBanner, coverPath, isOwner, children }: AreaBannerProps) {
+  const { withCrop, cropDialog } = useImageCrop();
   const [bannerPath, setBannerPath] = useState(initialBanner);
   const [uploading, setUploading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -58,6 +60,7 @@ export function AreaBanner({ areaId, bannerPath: initialBanner, coverPath, isOwn
 
   const changeButton = isOwner && (
     <>
+      {cropDialog}
       <input
         ref={inputRef}
         type="file"
@@ -67,7 +70,7 @@ export function AreaBanner({ areaId, bannerPath: initialBanner, coverPath, isOwn
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = "";
-          if (file) void upload(file);
+          if (file) withCrop(CROP_COVER, (cropped) => cropped && void upload(cropped))(file);
         }}
       />
       <button

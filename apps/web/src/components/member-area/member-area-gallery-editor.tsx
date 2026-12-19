@@ -29,6 +29,7 @@ import { FormSection } from "@vippin/ui/page-shell";
 import { Input } from "@vippin/ui/input";
 import { Label } from "@vippin/ui/label";
 import { Loading } from "@vippin/ui/loading";
+import { CROP_COVER, useImageCrop } from "@/components/ui/image-crop-dialog";
 
 interface MemberAreaGalleryEditorProps {
   areaId: string;
@@ -109,6 +110,7 @@ async function readFriendlyError(
  * remove, reordena (subir/descer) e edita texto alternativo.
  */
 export function MemberAreaGalleryEditor({ areaId }: MemberAreaGalleryEditorProps) {
+  const { withCrop, cropDialog } = useImageCrop();
   const inputRef = useRef<HTMLInputElement>(null);
   const tusUploadRef = useRef<TusNamespace.Upload | null>(null);
 
@@ -316,9 +318,8 @@ export function MemberAreaGalleryEditor({ areaId }: MemberAreaGalleryEditorProps
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (file) {
-      void handleFileSelected(file);
-    }
+    // Videos pass straight through; images open the crop step first.
+    if (file) withCrop(CROP_COVER, (picked) => picked && void handleFileSelected(picked))(file);
   }
 
   async function handleRemove(mediaId: string) {
@@ -438,6 +439,7 @@ export function MemberAreaGalleryEditor({ areaId }: MemberAreaGalleryEditorProps
         title="Galeria da página pública"
         description={`Até ${MEMBER_AREA_MEDIA_LIMITS.maxItems} imagens (JPG, PNG ou WEBP até ${formatMB(MEMBER_AREA_MEDIA_LIMITS.imageMaxBytes)}) ou vídeos MP4 (até ${formatMB(MEMBER_AREA_MEDIA_LIMITS.videoMaxBytes)}).`}
       >
+        {cropDialog}
         <input
           ref={inputRef}
           type="file"

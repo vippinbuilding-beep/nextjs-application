@@ -59,7 +59,7 @@ export function MemberEventArt({
       ) : (
         <>
           {fallbackTitle && (
-            <span className="pointer-events-none absolute inset-x-3 top-3 line-clamp-2 text-sm font-semibold leading-snug tracking-[-0.015em] text-white/90 break-words">
+            <span className="pointer-events-none absolute inset-x-3 top-3 line-clamp-2 text-sm font-semibold leading-snug tracking-[-0.015em] text-foreground/90 break-words">
               {fallbackTitle}
             </span>
           )}
