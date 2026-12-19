@@ -179,7 +179,7 @@ export function MemberAreaForm({ creatorId, area, onSaved }: MemberAreaFormProps
 
         <FormSection
           title="Cor dos botões"
-          description="Pinta os botões principais da sua área de membros, como Ver live e Assistir."
+          description="Pinta os botões principais da sua área de membros, como Assistir agora."
         >
           <div className="flex flex-wrap items-center gap-3" role="radiogroup" aria-label="Cor dos botões">
             {BUTTON_COLORS.map((option) => {
