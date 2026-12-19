@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import {
   CommunityContext,
@@ -45,7 +45,7 @@ import { subscribeToCommunityPosts } from "@/lib/community/realtime";
 import { isMemberFocusRoute } from "@/lib/member-area/look";
 import { communityPath, memberDirectoryPath } from "@vippin/core/domain/community";
 import { memberJobsPath } from "@vippin/core/domain/job-board";
-import { memberAreaPublicPath } from "@vippin/core/domain/member-area";
+import { buttonColorStyle, memberAreaPublicPath } from "@vippin/core/domain/member-area";
 import { memberAgendaPath } from "@vippin/core/domain/member-event";
 import { memberRecordingsListPath } from "@/lib/recordings/format";
 import type {
@@ -75,6 +75,8 @@ interface CommunityShellProps {
   areaBannerPath?: string;
   /** Community logo for the areas bar. */
   areaLogoPath?: string;
+  /** Color of the area's buttons, chosen by the creator (`#rrggbb`). */
+  buttonColor?: string;
   creatorId: string;
   creatorSlug: string;
   creatorName: string;
@@ -94,6 +96,7 @@ export function CommunityShell({
   areaCoverPath,
   areaBannerPath,
   areaLogoPath,
+  buttonColor,
   creatorId,
   creatorSlug,
   creatorName,
@@ -101,6 +104,7 @@ export function CommunityShell({
   children,
 }: CommunityShellProps) {
   const router = useRouter();
+  const buttonStyle = useMemo(() => buttonColorStyle(buttonColor) as CSSProperties | undefined, [buttonColor]);
   const redirectToLogin = useLoginRedirect();
   const { user, loading } = useAuth();
   const params = useParams<{ channel?: string }>();
@@ -400,7 +404,7 @@ export function CommunityShell({
 
   if (loadError) {
     return (
-      <LayoutBackground element="main" className="dark member-area text-foreground flex min-h-svh items-center justify-center p-6">
+      <LayoutBackground element="main" style={buttonStyle} className="dark member-area text-foreground flex min-h-svh items-center justify-center p-6">
         <p className="text-destructive" role="alert">
           {loadError}
         </p>
@@ -419,7 +423,7 @@ export function CommunityShell({
   // Sem canal visível = não participa (o dono ainda abre a agenda, gravações e vagas).
   if (value.channels.length === 0 && !(isOwner && outsideChannels)) {
     return (
-      <LayoutBackground element="main" className="dark member-area text-foreground flex min-h-svh items-center justify-center p-6">
+      <LayoutBackground element="main" style={buttonStyle} className="dark member-area text-foreground flex min-h-svh items-center justify-center p-6">
         <div className="flex max-w-md flex-col items-start gap-5">
           <span className="bg-secondary text-secondary-foreground flex size-14 items-center justify-center rounded-2xl">
             <Lock className="size-6" aria-hidden />
@@ -445,7 +449,7 @@ export function CommunityShell({
   if (focus) {
     return (
       <CommunityContext.Provider value={value}>
-        <LayoutBackground element="main" className="dark member-area text-foreground">
+        <LayoutBackground element="main" style={buttonStyle} className="dark member-area text-foreground">
           <PageTransition>{children}</PageTransition>
           {previewAsMember && isRealOwner && <MemberPreviewBar onExit={() => setPreviewAsMember(false)} />}
         </LayoutBackground>
@@ -515,7 +519,7 @@ export function CommunityShell({
 
   return (
     <CommunityContext.Provider value={value}>
-      <LayoutBackground element="main" className="dark member-area text-foreground flex h-svh flex-col overflow-hidden lg:flex-row">
+      <LayoutBackground element="main" style={buttonStyle} className="dark member-area text-foreground flex h-svh flex-col overflow-hidden lg:flex-row">
         <div className="hidden lg:flex">{rail}</div>
         <aside className="bg-sidebar hidden w-60 shrink-0 overflow-y-auto lg:block">
           {sidebar}

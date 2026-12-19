@@ -3,6 +3,7 @@ import { MEMBER_AREAS_BUCKET } from "../../constants/buckets";
 import {
   isMembershipActive,
   MEMBERSHIP_ACCESS_STATUSES,
+  normalizeButtonColor,
 } from "@vippin/core/domain/member-area";
 import type {
   MemberArea,
@@ -39,6 +40,7 @@ type MemberAreaRow = {
   banner_mime?: string | null;
   logo_path?: string | null;
   logo_mime?: string | null;
+  button_color?: string | null;
   status: string;
   created_at: string | null;
   updated_at: string | null;
@@ -122,6 +124,7 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
       name: data.name.trim(),
       description: emptyToNull(data.description),
       rules: emptyToNull(data.rules),
+      ...(data.buttonColor !== undefined && { button_color: normalizeButtonColor(data.buttonColor) }),
     };
 
     const { data: saved, error } = await supabase
@@ -481,6 +484,7 @@ export function toMemberArea(row: MemberAreaRow): MemberArea {
     bannerMime: row.banner_mime ?? undefined,
     logoPath: row.logo_path ?? undefined,
     logoMime: row.logo_mime ?? undefined,
+    buttonColor: row.button_color ?? undefined,
     status: row.status as MemberAreaStatus,
     createdAt: row.created_at ? new Date(row.created_at) : new Date(),
     updatedAt: row.updated_at ? new Date(row.updated_at) : new Date(),

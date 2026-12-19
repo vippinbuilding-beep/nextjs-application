@@ -82,6 +82,17 @@ export const getCreatorMemberArea = cache(async (creatorId: string) => {
   return data;
 });
 
+/**
+ * Cor dos botões que o criador escolheu para a área. Consulta à parte: se a
+ * coluna ainda não existir no banco, a área abre com o amarelo padrão.
+ */
+export const getMemberAreaButtonColor = cache(async (areaId: string): Promise<string | undefined> => {
+  const supabase = await getRequestSupabase();
+  const { data, error } = await supabase.from("member_areas").select("button_color").eq("id", areaId).maybeSingle();
+  if (error || !data) return undefined;
+  return (data as { button_color?: string | null }).button_color ?? undefined;
+});
+
 /** Páginas opcionais ligadas pelo admin na área (ex.: `jobs`). Público pela RLS. */
 export const getMemberAreaPages = cache(async (areaId: string): Promise<string[]> => {
   const supabase = await getRequestSupabase();

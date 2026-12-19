@@ -11,6 +11,8 @@ export interface MemberAreaInput {
   name: string;
   description?: string | null;
   rules?: string | null;
+  /** `#rrggbb`; null or empty = default yellow. */
+  buttonColor?: string | null;
 }
 
 export interface MemberPlanInput {
