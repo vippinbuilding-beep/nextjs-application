@@ -152,11 +152,11 @@ export function AgendaCalendar({
   const flatDays = useMemo(() => weeks.flat(), [weeks]);
 
   return (
-    <div className="grid grid-cols-1 gap-8 2xl:grid-cols-[minmax(0,620px)_minmax(260px,1fr)] 2xl:items-start">
+    <div className="grid grid-cols-1 gap-10 xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start">
       {/* Dark rounded calendar panel */}
       <section
         aria-label={formatMonthHeading(cursor.year, cursor.month)}
-        className="w-full max-w-[640px] rounded-3xl border border-white/10 bg-card/85 p-4 sm:p-8"
+        className="w-full rounded-3xl border border-white/10 bg-card/85 p-4 sm:p-8 lg:p-10"
       >
         <div className="flex items-center justify-between gap-2">
           <MonthYearPicker
@@ -197,7 +197,7 @@ export function AgendaCalendar({
         </div>
 
         {/* Weekday headers: gray, 13-15px, sentence case */}
-        <div className="mt-5 mb-2.5 grid grid-cols-7 gap-x-1.5 sm:mt-7 sm:mb-4 sm:gap-x-3">
+        <div className="mt-5 mb-2.5 grid grid-cols-7 gap-x-1.5 sm:mt-8 sm:mb-5 sm:gap-x-4">
           {WEEKDAY_LABELS.map((label) => (
             <div
               key={label}
@@ -213,7 +213,7 @@ export function AgendaCalendar({
           key={monthKey}
           aria-busy={loading || undefined}
           className={cn(
-            "grid grid-cols-7 gap-x-1.5 gap-y-2 transition-opacity duration-250 sm:gap-x-3 sm:gap-y-4",
+            "grid grid-cols-7 gap-x-1.5 gap-y-2 transition-opacity duration-250 sm:gap-x-4 sm:gap-y-5",
             hasNavigated && "animate-in fade-in-0 duration-200",
             loading && "opacity-50",
           )}
@@ -396,7 +396,7 @@ export function AgendaCalendar({
       </section>
 
       {/* Upcoming events list for the displayed month so viewers don't rely solely on covers */}
-      <aside aria-label="Eventos do mês" className="flex w-full max-w-[640px] flex-col gap-3 2xl:max-w-none">
+      <aside aria-label="Eventos do mês" className="flex w-full flex-col gap-4">
         {monthList.kind === "empty" ? (
           !loading && (
             <p className="text-base text-muted-foreground">
@@ -405,7 +405,7 @@ export function AgendaCalendar({
           )
         ) : (
           <>
-            <h3 className="text-base font-semibold text-foreground">
+            <h3 className="text-lg font-semibold text-foreground">
               {monthList.kind === "upcoming" ? "Próximos do mês" : "Eventos do mês"}
             </h3>
             <ul className="flex flex-col gap-1">
@@ -455,7 +455,7 @@ function MonthYearPicker({
           type="button"
           className="group interactive-press -ml-2 inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2 py-1 text-left outline-none transition-colors duration-200 mouse:hover:bg-accent focus-visible:ring-4 focus-visible:ring-ring/30"
         >
-          <h2 className="text-lg font-semibold tracking-[-0.02em] text-foreground sm:text-2xl">
+          <h2 className="text-lg font-semibold tracking-[-0.02em] text-foreground sm:text-3xl">
             {formatMonthHeading(cursor.year, cursor.month)}
           </h2>
           <ChevronRight
@@ -572,7 +572,7 @@ function EventTileSurface({
       ) : (
         <span
           className={cn(
-            "px-1 text-[11px] font-medium text-white tabular-nums sm:text-sm",
+            "px-1 text-[13px] font-medium text-white tabular-nums sm:text-base",
             phase === "cancelled" && "text-white/60 line-through",
           )}
         >
@@ -612,7 +612,7 @@ function DayPopoverEventItem({
     >
       <span
         className={cn(
-          "relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg",
+          "relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl",
           memberGradientClass(event.id),
         )}
       >
@@ -626,7 +626,7 @@ function DayPopoverEventItem({
             className="object-cover"
           />
         ) : (
-          <span className="text-[11px] font-medium text-white tabular-nums">
+          <span className="text-[13px] font-medium text-white tabular-nums">
             {timeLabel}
           </span>
         )}
@@ -634,14 +634,14 @@ function DayPopoverEventItem({
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span
           className={cn(
-            "line-clamp-2 text-sm font-medium leading-snug text-foreground break-words",
+            "line-clamp-2 text-base font-medium leading-snug text-foreground break-words",
             phase === "cancelled" && "text-muted-foreground line-through",
             phase === "ended" && "text-muted-foreground",
           )}
         >
           {event.title}
         </span>
-        <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground tabular-nums">
+        <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground tabular-nums">
           {phase === "live" && (
             <span className="size-1.5 shrink-0 rounded-full bg-member-live" aria-hidden />
           )}
@@ -738,7 +738,7 @@ function DayNumber({
     return (
       <span
         aria-current="date"
-        className="inline-flex size-9 items-center justify-center rounded-full bg-foreground text-base font-medium text-background tabular-nums sm:size-12 sm:text-2xl"
+        className="inline-flex size-9 items-center justify-center rounded-full bg-foreground text-base font-medium text-background tabular-nums sm:size-14 sm:text-3xl lg:size-16 lg:text-[34px]"
       >
         {day}
       </span>
@@ -748,7 +748,7 @@ function DayNumber({
   return (
     <span
       className={cn(
-        "text-lg font-normal leading-none tabular-nums sm:text-2xl md:text-[28px]",
+        "text-lg font-normal leading-none tabular-nums sm:text-3xl lg:text-[34px]",
         !inCurrentMonth
           ? "text-muted-foreground/30"
           : isPast

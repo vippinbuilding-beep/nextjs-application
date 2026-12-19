@@ -75,11 +75,13 @@ export function AreaRail({ current, links, onNavigate }: {
             aria-label={area.unread ? `${area.name}, mensagens não lidas` : area.name}
             aria-current={active ? "true" : undefined}
             onClick={onNavigate}
-            className={cn(tile, memberGradientClass(area.id), "text-primary-foreground text-sm font-semibold",
-              active && "ring-foreground ring-2 ring-offset-2 ring-offset-background")}
+            className={cn(tile, "text-sm font-semibold transition-colors",
+              active
+                ? "bg-secondary text-secondary-foreground"
+                : cn(memberGradientClass(area.id), "text-foreground/80 mouse:hover:text-foreground"))}
           >
             <span>{initials}</span>
-            {active && <span aria-hidden className="bg-foreground absolute -bottom-3 h-1 w-6 rounded-full lg:bottom-auto lg:-left-3 lg:h-6 lg:w-1" />}
+            {active && <span aria-hidden className="bg-foreground absolute -bottom-2.5 h-1 w-5 rounded-full lg:bottom-auto lg:-left-2.5 lg:h-5 lg:w-1" />}
             {area.unread && <span aria-hidden className="bg-member-live ring-background absolute -top-1 -right-1 size-3 rounded-full ring-2" />}
           </Link>
         );
