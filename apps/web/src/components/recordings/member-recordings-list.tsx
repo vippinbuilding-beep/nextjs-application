@@ -284,7 +284,7 @@ export function MemberRecordingsList() {
   }
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div className="min-h-0 flex-1">
       {showcase.hero.length > 0 && (
         <HomeHero slides={showcase.hero} creatorSlug={creatorSlug} now={now} />
       )}
@@ -302,7 +302,7 @@ export function MemberRecordingsList() {
           <section
             ref={allVideosRef}
             id="todos-os-videos"
-            className="flex scroll-mt-6 flex-col gap-5"
+            className="flex scroll-mt-[calc(var(--member-tabs-h)+1.5rem)] flex-col gap-5"
             aria-labelledby="section-all-videos"
           >
             <div className="flex items-center justify-between gap-4">
