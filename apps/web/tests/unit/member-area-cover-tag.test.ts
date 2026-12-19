@@ -5,7 +5,8 @@ import { eventCoverTag, newestId, videoCoverTag } from "@/lib/member-area/cover-
 // Pedido do dono (19/12/2026): marcações estilo Netflix nas capas.
 test("events: live wins, newest is recent, the rest coming soon", () => {
   assert.equal(eventCoverTag("live", true), "live");
-  assert.equal(eventCoverTag("upcoming", true), "recent");
+  // Bug: o próximo evento mais novo saía "Recente"; o que ainda vai acontecer é "Em breve".
+  assert.equal(eventCoverTag("upcoming", true), "soon");
   assert.equal(eventCoverTag("upcoming", false), "soon");
   assert.equal(eventCoverTag("open", false), "soon");
   assert.equal(eventCoverTag("ended", false), null);
@@ -31,7 +32,7 @@ test("cover tag labels in pt-BR", async () => {
 
 test("event tags: live always wins, cancelled never tagged, ended only when newest", () => {
   assert.equal(eventCoverTag("live", false), "live");
-  assert.equal(eventCoverTag("open", true), "recent");
+  assert.equal(eventCoverTag("open", true), "soon");
   assert.equal(eventCoverTag("ended", true), "recent");
   assert.equal(eventCoverTag("cancelled", false), null);
 });

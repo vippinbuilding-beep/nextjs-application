@@ -1,7 +1,7 @@
 /**
  * Streaming-style tags on covers (pedido do dono, 19/12/2026): "Em breve" on
- * events that have not happened yet and "Recente" on the last video and the
- * last event that came in. Red only for "Ao vivo".
+ * events that have not happened yet and "Recente" on the last video and on the
+ * last event that already happened. Red only for "Ao vivo".
  */
 export type CoverTag = "live" | "soon" | "recent";
 
@@ -27,9 +27,9 @@ export function eventCoverTag(
   isNewest: boolean,
 ): CoverTag | null {
   if (phase === "live") return "live";
-  if (phase === "cancelled") return null;
-  if (isNewest) return "recent";
+  // Anything still to happen is "Em breve", even the newest one.
   if (phase === "upcoming" || phase === "open") return "soon";
+  if (phase === "ended" && isNewest) return "recent";
   return null;
 }
 
