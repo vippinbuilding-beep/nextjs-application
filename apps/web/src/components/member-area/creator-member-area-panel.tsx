@@ -155,6 +155,8 @@ export function CreatorMemberAreaPanel() {
   return (
     <div className="flex flex-col gap-16">
       <CreatorModuleHeader
+        // Many actions beside a long name squeezed it into three lines: stack them.
+        className="sm:flex-col sm:items-start sm:justify-start"
         title={area?.name ?? "Nova área de membros"}
         description={
           area
