@@ -515,7 +515,7 @@ export function CommunityShell({
             aria-label="Abrir menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
             <Menu className="size-5" />
           </Button>
-          <span className="flex-1 truncate font-semibold lg:hidden">{areaName}</span>
+          <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-tight font-semibold text-balance lg:hidden">{areaName}</span>
           <div className="hidden min-w-0 flex-1 items-center gap-3 xl:flex">
             <UserAvatar userId={user.id} name={name} avatarPath={user.avatarPath} avatarUrl={user.avatarUrl} />
             <span className="truncate text-sm font-semibold">
@@ -599,12 +599,12 @@ function AreaMenu({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         className={cn(
-          "mouse:hover:bg-muted focus-visible:ring-ring/30 -ml-1 flex min-h-10 items-center gap-1 rounded-lg px-1 text-left font-semibold outline-none transition-colors focus-visible:ring-4",
+          "mouse:hover:bg-muted focus-visible:ring-ring/30 -ml-1 flex min-h-10 items-start gap-1 rounded-lg px-1 py-1.5 text-left leading-snug font-semibold outline-none transition-colors focus-visible:ring-4",
           className,
         )}
       >
-        <span className="truncate">{areaName}</span>
-        <ChevronDown className="size-4 shrink-0" aria-hidden />
+        <span className="min-w-0 text-pretty break-words">{areaName}</span>
+        <ChevronDown className="mt-0.5 size-4 shrink-0" aria-hidden />
       </PopoverTrigger>
       <PopoverContent align="start" className="flex w-56 flex-col gap-0.5">
         {areaLinks(creatorSlug, isOwner).map((link) => (

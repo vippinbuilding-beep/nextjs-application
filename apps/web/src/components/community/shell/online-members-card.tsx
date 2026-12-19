@@ -11,7 +11,7 @@ interface OnlineMembersCardProps {
 
 /**
  * Right-rail "Online agora" section showing up to 8 active members in the area
- * with a live indicator dot and their current activity.
+ * with a live indicator dot.
  */
 export function OnlineMembersCard({ members }: OnlineMembersCardProps) {
   if (members.length === 0) return null;
@@ -44,16 +44,9 @@ export function OnlineMembersCard({ members }: OnlineMembersCardProps) {
                 className="bg-success ring-sidebar absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2"
               />
             </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-foreground">
-                {member.name}
-              </p>
-              {member.activity && (
-                <p className="truncate text-xs text-muted-foreground">
-                  {member.activity}
-                </p>
-              )}
-            </div>
+            <p className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
+              {member.name}
+            </p>
           </li>
         ))}
       </ul>
