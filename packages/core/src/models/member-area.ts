@@ -14,6 +14,8 @@ export interface MemberArea {
   /** Community logo (square), shown in the areas bar instead of the initials. */
   logoPath?: string;
   logoMime?: string;
+  /** Color of the area's buttons (`#rrggbb`); empty = default yellow. */
+  buttonColor?: string;
   status: MemberAreaStatus;
   createdAt: Date;
   updatedAt: Date;

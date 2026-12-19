@@ -2,7 +2,6 @@
 
 import { createContext, useContext } from "react";
 
-import type { PresenceActivity } from "@vippin/core/domain/community-presence";
 import type { CommunityChannel, CommunityPerson } from "@vippin/core/models/community";
 import type { MemberEvent } from "@vippin/core/models/member-event";
 
@@ -26,8 +25,6 @@ export interface CommunityContextValue {
   rememberPeople: (people: CommunityPerson[]) => void;
   /** Canal aberto agora: zera o badge e não soma não lidas dele. */
   setActiveChannelId: (channelId: string | null) => void;
-  /** Overrides the presence activity while a specific page (e.g. a video) is mounted. */
-  setPresenceActivity: (activity: PresenceActivity | undefined) => void;
   /** Events of the area loaded by the shell (null while loading). */
   upcomingEvents: MemberEvent[] | null;
 }
