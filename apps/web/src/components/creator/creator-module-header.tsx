@@ -2,7 +2,7 @@ import { cn } from "@vippin/ui/lib/utils";
 
 interface CreatorModuleHeaderProps {
   title: string;
-  description?: string;
+  description?: React.ReactNode;
   className?: string;
   children?: React.ReactNode;
 }

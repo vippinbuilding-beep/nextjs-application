@@ -159,7 +159,12 @@ export function CreatorMemberAreaPanel() {
         description={
           area
             ? isPublished
-              ? "Publicada: a página dos planos já aparece no seu perfil."
+              ? (
+                  <span className="inline-flex items-center gap-2">
+                    <span aria-hidden className="bg-success size-2.5 rounded-full" />
+                    Publicada
+                  </span>
+                )
               : "Rascunho: só você vê. Publique quando tiver pelo menos um plano."
             : "Comece pelo nome. Você pode mudar tudo depois."
         }
