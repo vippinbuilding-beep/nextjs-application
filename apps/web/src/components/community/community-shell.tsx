@@ -359,6 +359,7 @@ export function CommunityShell({
             rememberPeople,
             setActiveChannelId,
             setPresenceActivity,
+            upcomingEvents,
           }
         : null,
     [
@@ -376,6 +377,7 @@ export function CommunityShell({
       rememberPeople,
       setActiveChannelId,
       setPresenceActivity,
+      upcomingEvents,
     ],
   );
 
