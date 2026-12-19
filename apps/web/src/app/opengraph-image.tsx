@@ -55,7 +55,7 @@ export default function OpenGraphImage() {
             display: "flex",
             height: 10,
             borderRadius: 10,
-            background: "linear-gradient(90deg, #8b5cf6, #ec4899, #fb923c)",
+            background: "#16161d",
           }}
         />
       </div>
