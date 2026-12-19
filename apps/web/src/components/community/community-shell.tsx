@@ -144,6 +144,18 @@ export function CommunityShell({
     return () => classes.remove(...added);
   }, []);
 
+  // Dialogs and popovers render in portals under <html>, outside the shell:
+  // give them the creator's button color too.
+  useEffect(() => {
+    if (!buttonStyle) return;
+    const root = document.documentElement.style;
+    const entries = Object.entries(buttonStyle) as [string, string][];
+    for (const [name, value] of entries) root.setProperty(name, value);
+    return () => {
+      for (const [name] of entries) root.removeProperty(name);
+    };
+  }, [buttonStyle]);
+
   const isRealOwner = userId === creatorId;
   const [previewAsMember, setPreviewAsMemberState] = useState(false);
   useEffect(() => {

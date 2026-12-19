@@ -195,7 +195,7 @@ export function MemberAreaForm({ creatorId, area, onSaved }: MemberAreaFormProps
                   onClick={() => setButtonColor(option.value)}
                   disabled={submitting}
                   className={cn(
-                    "size-9 rounded-full outline-none transition-shadow focus-visible:ring-4 focus-visible:ring-ring/30",
+                    "size-9 rounded-full outline-none focus-visible:ring-4 focus-visible:ring-ring/30",
                     selected && "ring-foreground ring-offset-background ring-2 ring-offset-2",
                   )}
                   style={{ backgroundColor: option.value ?? "#ffe502" }}
