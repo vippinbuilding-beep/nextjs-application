@@ -23,6 +23,7 @@ import type { MemberEvent } from "@vippin/core/models/member-event";
 import type { Recording } from "@vippin/core/models/recording";
 import { recordingRepository } from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
+import { cn } from "@vippin/ui/lib/utils";
 
 function videoShelfSubtitle(
   shelfId: "continue" | "recent" | "top-rated",
@@ -271,7 +272,13 @@ export function MemberRecordingsList() {
         <HomeHero slides={showcase.hero} creatorSlug={creatorSlug} now={now} />
       )}
 
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-12 px-5 py-10 sm:px-8 sm:py-12 lg:px-10">
+      {/* Apple TV style: the first shelf rises over the bottom of the hero. */}
+      <div
+        className={cn(
+          "relative z-20 mx-auto flex w-full max-w-6xl flex-col gap-12 px-5 pb-10 sm:px-8 sm:pb-12 lg:px-10",
+          showcase.hero.length > 0 ? "-mt-36 sm:-mt-40 lg:-mt-44" : "pt-10 sm:pt-12",
+        )}
+      >
         {showcase.shelves.map(renderShelf)}
 
         {recordings.length > 0 ? (

@@ -45,15 +45,17 @@ test("published videos appear newest first and stay new for seven days", () => {
     kind: "video", recording, progressPercent: null,
   })));
   assert.deepEqual(shelves, [{
-    id: "recent", title: "Vídeos recentes", items: [
+    id: "recent", title: "Últimos encontros", items: [
       { recording: recent, progressPercent: null, isNew: true },
       { recording: old, progressPercent: null, isNew: false },
     ],
   }]);
 });
 
-test("live or open event and nearest upcoming event precede three videos", () => {
-  const recordings = [0, 1, 2, 3, 4].map(day => video(day));
+// Pedido do dono (19/12/2026), estilo Apple TV: o último vídeo em destaque,
+// os próximos encontros logo em seguida e os últimos encontros embaixo.
+test("the latest video leads the hero; a live event goes before it", () => {
+  const recordings = [0, 1, 2, 3, 4, 5].map(day => video(day));
   for (const live of [event(-10), event(10)]) {
     const next = event(90);
     const later = event(180);
@@ -61,15 +63,22 @@ test("live or open event and nearest upcoming event precede three videos", () =>
     const { hero, shelves } = buildHomeShowcase({ ...empty, events, recordings });
     assert.deepEqual(hero, [
       { kind: "event", event: live, live: true },
-      { kind: "event", event: next, live: false },
-      ...recordings.slice(0, 3).map(recording => ({ kind: "video", recording, progressPercent: null })),
+      ...recordings.slice(0, 4).map(recording => ({ kind: "video", recording, progressPercent: null })),
     ]);
+    assert.deepEqual(shelves.map(s => s.id), ["events", "recent"]);
     assert.deepEqual(shelves[0], {
-      id: "events", title: "Próximas lives", items: [
+      id: "events", title: "Próximos encontros", items: [
         { event: live, live: true }, { event: next, live: false }, { event: later, live: false },
       ],
     });
   }
+});
+
+test("without a live event the hero is only videos; without videos it shows the next event", () => {
+  const recordings = [video(0), video(1)];
+  const next = event(90);
+  assert.deepEqual(buildHomeShowcase({ ...empty, events: [next], recordings }).hero.map(s => s.kind), ["video", "video"]);
+  assert.deepEqual(buildHomeShowcase({ ...empty, events: [next] }).hero, [{ kind: "event", event: next, live: false }]);
 });
 
 test("ended and cancelled events are excluded everywhere", () => {
@@ -94,7 +103,7 @@ test("all shelves keep their order and stop at twelve items", () => {
     progressList: recordings.map(item => progress(item.id)),
   });
   assert.deepEqual(shelves.map(s => [s.id, s.items.length]), [
-    ["continue", 12], ["events", 12], ["recent", 12], ["top-rated", 12],
+    ["events", 12], ["recent", 12], ["continue", 12], ["top-rated", 12],
   ]);
 });
 
@@ -104,7 +113,8 @@ test("continue follows progress order, skipping completed and missing videos", (
     ...empty, recordings,
     progressList: [progress("2"), progress("1", true), progress("missing"), progress("0")],
   });
-  const first = shelves[0];
+  assert.deepEqual(shelves.map(s => s.id), ["recent", "continue"]);
+  const first = shelves[1];
   assert.equal(first.id, "continue");
   assert.deepEqual(first.items.map(item => [item.recording.id, item.progressPercent]), [["2", 35], ["0", 35]]);
   assert.deepEqual(hero.map(slide => slide.kind === "video" && slide.progressPercent), [35, 100, 35]);

@@ -7,7 +7,10 @@
 import type { MemberEvent } from "@vippin/core/models/member-event";
 import type { Recording, RecordingProgress } from "@vippin/core/models/recording";
 
-/** One slide of the hero at the top. Order: live now, next event, newest videos. */
+/**
+ * One slide of the hero at the top (Apple TV style). Order: an event that is
+ * live now, then the newest videos; with no video, the next event.
+ */
 export type HomeHeroSlide =
   | { kind: "event"; event: MemberEvent; live: boolean }
   | { kind: "video"; recording: Recording; progressPercent: number | null };
@@ -21,9 +24,9 @@ export interface HomeVideoItem {
 }
 
 export type HomeShelf =
+  | { id: "events"; title: "Próximos encontros"; items: { event: MemberEvent; live: boolean }[] }
+  | { id: "recent"; title: "Últimos encontros"; items: HomeVideoItem[] }
   | { id: "continue"; title: "Continue assistindo"; items: HomeVideoItem[] }
-  | { id: "events"; title: "Próximas lives"; items: { event: MemberEvent; live: boolean }[] }
-  | { id: "recent"; title: "Vídeos recentes"; items: HomeVideoItem[] }
   | { id: "top-rated"; title: "Mais bem avaliados"; items: HomeVideoItem[] };
 
 export interface HomeShowcase {
