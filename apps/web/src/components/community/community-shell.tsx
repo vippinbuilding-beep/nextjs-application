@@ -35,8 +35,6 @@ import { useNow } from "@/hooks/use-now";
 import { formatUnread } from "@/lib/community/format";
 import { subscribeToAreaPresence } from "@/lib/community/presence";
 import {
-  channelActivity,
-  missingPresenceVideoIds,
   resolvePresence,
   type PresenceActivity,
   type PresenceEntry,
@@ -56,7 +54,6 @@ import type { MemberEvent } from "@vippin/core/models/member-event";
 import {
   communityRepository,
   memberEventRepository,
-  recordingRepository,
 } from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
 import { LayoutBackground } from "@vippin/ui/layout-background";
@@ -65,6 +62,9 @@ import { effectiveIsOwner, memberPreviewStorageKey, readMemberPreview } from "@/
 import { ScreenLoading } from "@vippin/ui/screen-loading";
 import { Popover, PopoverContent, PopoverTrigger } from "@vippin/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@vippin/ui/sheet";
+
+/** Activity is no longer sent, so no video title is ever looked up. */
+const NO_VIDEO_TITLES: ReadonlyMap<string, string> = new Map();
 
 interface CommunityShellProps {
   areaId: string;
@@ -126,7 +126,6 @@ export function CommunityShell({
   const [menuOpen, setMenuOpen] = useState(false);
   const [upcomingEvents, setUpcomingEvents] = useState<MemberEvent[] | null>(null);
   const [presenceEntries, setPresenceEntries] = useState<PresenceEntry[]>([]);
-  const [presenceActivity, setPresenceActivity] = useState<PresenceActivity | undefined>(undefined);
   const desktop = useMediaQuery("(min-width: 64rem)");
   useEffect(() => {
     if (desktop) setMenuOpen(false);
@@ -287,18 +286,6 @@ export function CommunityShell({
   const hasAreaAccess =
     channels !== null && (channels.length > 0 || (isOwner && outsideChannels));
 
-  const routeActivity = useMemo<PresenceActivity | undefined>(() => {
-    if (presenceActivity) return presenceActivity;
-    if (inRecordings) return { kind: "home" };
-    if (inAgenda) return { kind: "agenda" };
-    if (inPeople) return { kind: "people" };
-    if (inJobs) return { kind: "jobs" };
-    if (activeChannel) return channelActivity(activeChannel);
-    return undefined;
-  }, [presenceActivity, inRecordings, inAgenda, inPeople, inJobs, activeChannel]);
-
-  const routeActivityRef = useRef<PresenceActivity | undefined>(routeActivity);
-  routeActivityRef.current = routeActivity;
 
   // "Online agora" (confirmed by the database): stays active even on focus routes (video page), only hidden visually.
   useEffect(() => {
@@ -306,7 +293,9 @@ export function CommunityShell({
     try {
       const handle = subscribeToAreaPresence(
         areaId,
-        routeActivityRef.current,
+        // No activity is sent: the member list shows only who is online, and
+        // where each person is would be readable by every member.
+        undefined,
         setPresenceEntries
       );
       presenceHandleRef.current = handle;
@@ -327,23 +316,6 @@ export function CommunityShell({
     if (presenceEntries.length) ensurePeople(presenceEntries.map((entry) => entry.userId));
   }, [presenceEntries, ensurePeople]);
 
-  // Titles of published videos only: an unknown or draft id reads "vendo um vídeo".
-  // Loaded once, so made-up ids cannot make every viewer fetch again.
-  const [videoTitles, setVideoTitles] = useState<Map<string, string>>(() => new Map());
-  const videoTitlesRequested = useRef(false);
-  useEffect(() => {
-    if (videoTitlesRequested.current) return;
-    if (missingPresenceVideoIds(presenceEntries, videoTitles).length === 0) return;
-    videoTitlesRequested.current = true;
-    void recordingRepository
-      .listPublishedByArea(areaId)
-      .then((videos) => {
-        setVideoTitles(new Map(videos.map((video) => [video.id, video.title])));
-      })
-      .catch(() => {
-        videoTitlesRequested.current = false;
-      });
-  }, [areaId, presenceEntries, videoTitles]);
 
   const onlineMembers = useMemo(
     () =>
@@ -351,16 +323,10 @@ export function CommunityShell({
         presenceEntries,
         people,
         new Set((channels ?? []).map((channel) => channel.name)),
-        videoTitles
+        NO_VIDEO_TITLES
       ),
-    [presenceEntries, people, channels, videoTitles]
+    [presenceEntries, people, channels]
   );
-
-  useEffect(() => {
-    try {
-      presenceHandleRef.current?.updateActivity(routeActivity);
-    } catch {}
-  }, [routeActivity]);
 
   const value = useMemo<CommunityContextValue | null>(
     () =>
@@ -379,7 +345,6 @@ export function CommunityShell({
             ensurePeople,
             rememberPeople,
             setActiveChannelId,
-            setPresenceActivity,
             upcomingEvents,
           }
         : null,
@@ -397,7 +362,6 @@ export function CommunityShell({
       ensurePeople,
       rememberPeople,
       setActiveChannelId,
-      setPresenceActivity,
       upcomingEvents,
     ],
   );

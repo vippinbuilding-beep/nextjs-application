@@ -45,7 +45,7 @@ export function MemberRecordingView({
   creatorSlug,
   engagementSlot,
 }: MemberRecordingViewProps) {
-  const { areaName, creatorId, creatorName, people, ensurePeople, setPresenceActivity } =
+  const { areaName, creatorId, creatorName, people, ensurePeople } =
     useCommunity();
   const { progressById, upsertLocalProgress } = useRecordingProgress(recording.areaId);
   const [playlist, setPlaylist] = useState<Recording[] | null>(null);
@@ -128,11 +128,6 @@ export function MemberRecordingView({
       flush();
     };
   }, [persistProgress]);
-
-  useEffect(() => {
-    setPresenceActivity({ kind: "video", videoId: recording.id });
-    return () => setPresenceActivity(undefined);
-  }, [recording.id, setPresenceActivity]);
 
   useEffect(() => {
     ensurePeople([creatorId]);
