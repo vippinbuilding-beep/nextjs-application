@@ -212,7 +212,7 @@ cinza. Siga estas regras em toda tela nova:
   existe um primitivo.
 - Cores: use tokens (`bg-primary`, `bg-secondary`, `bg-muted`, `text-muted-foreground`),
   nunca hex fixo. Paleta: primário = amarelo `#ffe502` (ação principal),
-  secundário = tinta (`#16161d` no claro / `#f2f2f7` no escuro), borda e
+  secundário = tinta (`#161616` no claro / `#f5f5f5` no escuro), borda e
   divisórias finas (`border`), links e foco na cor do texto (`text-link`,
   `ring`), sem cor de acento. Texto nunca vai em cima de imagem sem degradê; contraste 4.5:1 nos
   dois temas.
