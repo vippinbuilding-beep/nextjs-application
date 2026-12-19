@@ -7,7 +7,7 @@ import type { SubscriptionPaymentMethod } from "@vippin/core/payments/subscripti
 import { isMembershipActive } from "@vippin/core/domain/member-area";
 import {
   CHECKOUT_REUSE_HOURS,
-  SUBSCRIPTION_RETRY_POLICY,
+  subscriptionCheckoutOptions,
   planPriceForInterval,
   planProductExternalId,
   subscriptionReturnPath,
@@ -348,9 +348,7 @@ export async function startSubscription(input: {
       // Repetir o mesmo externalId devolve o mesmo checkout: retry seguro.
       externalId: subscriptionId,
       productId: product.abacate_product_id as string,
-      methods: [method],
-      maxInstallments: 1,
-      retryPolicy: { ...SUBSCRIPTION_RETRY_POLICY },
+      ...subscriptionCheckoutOptions(method),
       completionUrl: `${input.origin}${subscriptionReturnPath(context.creatorSlug, subscriptionId)}`,
       returnUrl: `${input.origin}/@${context.creatorSlug}/membros`,
       metadata: { memberSubscriptionId: subscriptionId },

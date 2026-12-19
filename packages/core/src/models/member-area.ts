@@ -70,6 +70,7 @@ export interface MemberAreaMember extends Membership {
 
 /** Resumo da assinatura que mantém uma membership (`source = 'subscription'`). */
 export interface MyMembershipSubscription {
+  paymentMethod: "card" | "pix";
   id: string;
   interval: "month" | "year";
   amountCents: number;

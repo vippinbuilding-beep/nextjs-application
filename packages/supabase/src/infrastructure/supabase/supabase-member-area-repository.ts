@@ -367,7 +367,7 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
       const { data: subscriptions, error: subscriptionsError } = await supabase
         .from("member_subscriptions")
         .select(
-          "id, membership_id, interval, amount_cents, status, current_period_end, canceled_at, card_brand, card_last_four, created_at"
+          "id, membership_id, interval, amount_cents, status, current_period_end, canceled_at, checkout_method, card_brand, card_last_four, created_at"
         )
         .in("membership_id", subscribedIds)
         .order("created_at", { ascending: false });
@@ -449,6 +449,7 @@ type SubscriptionSummaryRow = {
   status: MyMembershipSubscription["status"];
   current_period_end: string | null;
   canceled_at: string | null;
+  checkout_method: MyMembershipSubscription["paymentMethod"];
   card_brand: string | null;
   card_last_four: string | null;
 };
@@ -461,6 +462,7 @@ function toSubscriptionSummary(row: SubscriptionSummaryRow): MyMembershipSubscri
     status: row.status,
     currentPeriodEnd: row.current_period_end ? new Date(row.current_period_end) : undefined,
     canceledAt: row.canceled_at ? new Date(row.canceled_at) : undefined,
+    paymentMethod: row.checkout_method,
     cardBrand: row.card_brand ?? undefined,
     cardLastFour: row.card_last_four ?? undefined,
   };

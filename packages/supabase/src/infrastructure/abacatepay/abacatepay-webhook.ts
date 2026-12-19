@@ -86,8 +86,8 @@ const SUBSCRIPTION_EVENTS: Record<string, SubscriptionEventType> = {
   "subscription.trial_started": "trial_started",
 };
 
-function paymentMethod(value: unknown): SubscriptionPaymentMethod {
-  return value === "PIX" ? "pix" : "card";
+function paymentMethod(value: unknown): SubscriptionPaymentMethod | undefined {
+  return value === "PIX" ? "pix" : value === "CARD" ? "card" : undefined;
 }
 
 /** Id e nome do evento, para a caixa de entrada (qualquer evento). */
@@ -209,6 +209,9 @@ export function parseSubscriptionEvent(payload: unknown): SubscriptionEvent | nu
           }
         : undefined,
     card: lastFour && brand ? { lastFour, brand } : undefined,
+    rejectCode: type === "payment_failed"
+      ? asString(payment?.rejectCode) ?? asString(data.rejectCode)
+      : undefined,
     cancelledDueTo:
       typeof subscription?.cancelledDueTo === "string" ? subscription.cancelledDueTo : null,
     canceledAt: asDate(subscription?.canceledAt),
