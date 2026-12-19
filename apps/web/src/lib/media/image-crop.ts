@@ -65,3 +65,27 @@ export function cropOutputSize(rect: CropRect, aspect: number, maxWidth: number)
 export function canCropImage(mime: string): boolean {
   return mime === "image/png" || mime === "image/jpeg" || mime === "image/webp";
 }
+
+const EXTENSIONS: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
+/** File name that matches the encoded type (the canvas may fall back to PNG). */
+export function croppedFileName(name: string, mime: string): string {
+  const extension = EXTENSIONS[mime];
+  if (!extension) return name;
+  const base = name.replace(/\.[^./]+$/, "") || "imagem";
+  return `${base}.${extension}`;
+}
+
+/**
+ * Which result to upload. The picker validated the original, not the crop, so
+ * the crop may only replace it when it is not bigger; otherwise retry as JPEG,
+ * and if that is still bigger, keep the original.
+ */
+export function pickCropResult(
+  originalSize: number,
+  encoded: { size: number; type: string },
+  alreadyJpeg: boolean
+): "use" | "retry-jpeg" | "keep-original" {
+  if (encoded.size <= originalSize) return "use";
+  return alreadyJpeg ? "keep-original" : "retry-jpeg";
+}

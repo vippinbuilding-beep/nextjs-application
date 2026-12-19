@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   canCropImage,
   clampCropOffset,
+  croppedFileName,
   cropOutputSize,
   cropSourceRect,
+  pickCropResult,
   scaledCropImage,
   type CropOffset,
   type ImageSize,
@@ -71,10 +73,21 @@ async function renderCrop(
   if (!context) return file;
   context.imageSmoothingQuality = "high";
   context.drawImage(image, rect.x, rect.y, rect.width, rect.height, 0, 0, output.width, output.height);
-  const type = outputType(file.type);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.9));
+  const encode = (type: string, quality: number) =>
+    new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
+  let blob = await encode(outputType(file.type), 0.9);
   if (!blob) return file;
-  return new File([blob], file.name, { type, lastModified: Date.now() });
+  // The picker validated the original; never hand over something bigger.
+  let decision = pickCropResult(file.size, blob, blob.type === "image/jpeg");
+  if (decision === "retry-jpeg") {
+    const jpeg = await encode("image/jpeg", 0.85);
+    if (!jpeg) return file;
+    blob = jpeg;
+    decision = pickCropResult(file.size, blob, true);
+  }
+  if (decision === "keep-original") return file;
+  // Use the type the browser really produced (Safari has no WebP encoder).
+  return new File([blob], croppedFileName(file.name, blob.type), { type: blob.type, lastModified: Date.now() });
 }
 
 /**
@@ -85,13 +98,32 @@ async function renderCrop(
  */
 export function useImageCrop() {
   const [request, setRequest] = useState<CropRequest | null>(null);
+  // The open request, also outside render: a new pick or unmount settles it.
+  const openRef = useRef<CropRequest | null>(null);
 
-  const cropImage = useCallback((file: File, options: ImageCropOptions) => {
-    if (!canCropImage(file.type)) return Promise.resolve<File | null>(file);
-    return new Promise<File | null>((resolve) => {
-      setRequest({ file, url: URL.createObjectURL(file), options, resolve });
-    });
+  const settle = useCallback((file: File | null) => {
+    const open = openRef.current;
+    if (!open) return;
+    openRef.current = null;
+    open.resolve(file);
+    URL.revokeObjectURL(open.url);
   }, []);
+
+  const cropImage = useCallback(
+    (file: File, options: ImageCropOptions) => {
+      if (!canCropImage(file.type)) return Promise.resolve<File | null>(file);
+      settle(null);
+      return new Promise<File | null>((resolve) => {
+        const next = { file, url: URL.createObjectURL(file), options, resolve };
+        openRef.current = next;
+        setRequest(next);
+      });
+    },
+    [settle]
+  );
+
+  // Unmounted with the dialog open (e.g. the parent dialog closed).
+  useEffect(() => () => settle(null), [settle]);
 
   const withCrop = useCallback(
     (options: ImageCropOptions, onFile: (file: File | null) => void) => (file: File | null) => {
@@ -108,12 +140,10 @@ export function useImageCrop() {
 
   const finish = useCallback(
     (file: File | null) => {
-      if (!request) return;
-      request.resolve(file);
-      URL.revokeObjectURL(request.url);
+      settle(file);
       setRequest(null);
     },
-    [request]
+    [settle]
   );
 
   const cropDialog = request ? (
