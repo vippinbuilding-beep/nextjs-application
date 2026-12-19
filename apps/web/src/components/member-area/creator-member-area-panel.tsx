@@ -201,22 +201,11 @@ export function CreatorMemberAreaPanel() {
                 </Link>
               </Button>
             )}
-            {unpublishSubscribers !== null && (
-              <Button variant="ghost" onClick={() => setUnpublishSubscribers(null)} disabled={statusBusy}>
-                Manter no ar
+            {!isPublished && (
+              <Button variant="secondary" onClick={() => void toggleStatus()} disabled={statusBusy}>
+                Publicar área
               </Button>
             )}
-            <Button
-              variant={unpublishSubscribers !== null ? "destructive" : isPublished ? "outline" : "secondary"}
-              onClick={() => void toggleStatus()}
-              disabled={statusBusy}
-            >
-              {unpublishSubscribers !== null
-                ? `Tirar do ar e cancelar ${unpublishSubscribers === 1 ? "1 assinatura" : `${unpublishSubscribers} assinaturas`}`
-                : isPublished
-                  ? "Tirar do ar"
-                  : "Publicar área"}
-            </Button>
           </div>
         )}
       </CreatorModuleHeader>
@@ -243,6 +232,40 @@ export function CreatorMemberAreaPanel() {
           <CommunityChannelsEditor areaId={area.id} plans={plans} />
           <MemberAreaMembers plans={plans} />
           <JobsBoardNotice areaId={area.id} creatorSlug={user.slug} />
+          {isPublished && (
+            // Destructive action lives at the end of the page, as plain red text.
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pb-4">
+              {unpublishSubscribers !== null ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void toggleStatus()}
+                    disabled={statusBusy}
+                    className="text-destructive focus-visible:ring-ring/30 rounded-md text-base font-semibold outline-none hover:underline focus-visible:ring-4 disabled:opacity-60"
+                  >
+                    {`Tirar do ar e cancelar ${unpublishSubscribers === 1 ? "1 assinatura" : `${unpublishSubscribers} assinaturas`}`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUnpublishSubscribers(null)}
+                    disabled={statusBusy}
+                    className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/30 rounded-md text-base font-medium outline-none transition-colors focus-visible:ring-4"
+                  >
+                    Manter no ar
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void toggleStatus()}
+                  disabled={statusBusy}
+                  className="text-destructive focus-visible:ring-ring/30 rounded-md text-base font-medium outline-none hover:underline focus-visible:ring-4 disabled:opacity-60"
+                >
+                  Tirar do ar
+                </button>
+              )}
+            </div>
+          )}
         </>
       )}
     </div>
