@@ -5,6 +5,8 @@ import { cn } from "@vippin/ui/lib/utils";
 export interface MemberVideoArtProps {
   recordingId: string;
   coverPath?: string | null;
+  /** Local object URL preview before the cover is uploaded. */
+  previewUrl?: string | null;
   /** Optional watch progress percentage (0–100) rendered as a thin bottom bar. */
   progressPercent?: number | null;
   /** Overrides the default 16:9 aspect ratio (e.g. when filling a hero container). */
@@ -21,13 +23,14 @@ export interface MemberVideoArtProps {
 export function MemberVideoArt({
   recordingId,
   coverPath,
+  previewUrl,
   progressPercent,
   aspectClassName = "aspect-video",
   sizes,
   priority = false,
   className,
 }: MemberVideoArtProps) {
-  const hasCover = Boolean(coverPath);
+  const hasCover = Boolean(previewUrl || coverPath);
   const clampedProgress =
     progressPercent != null && Number.isFinite(progressPercent) && progressPercent > 0
       ? Math.min(100, Math.max(0, progressPercent))
@@ -46,6 +49,7 @@ export function MemberVideoArt({
         <RecordingCover
           recordingId={recordingId}
           coverPath={coverPath}
+          previewUrl={previewUrl}
           sizes={sizes}
           priority={priority}
           className="aspect-auto size-full rounded-none"

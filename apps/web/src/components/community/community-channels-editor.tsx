@@ -12,6 +12,11 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { PlanAccessChips } from "@/components/ui/plan-access-chips";
+import { SaveButton, type SaveButtonStatus } from "@/components/ui/save-button";
+import { SegmentedPills } from "@/components/ui/segmented-pills";
+import { TitleField } from "@/components/ui/title-field";
+import { focusInvalidField } from "@/lib/forms/event-shortcuts";
 import { toast } from "@/lib/toast";
 import {
   COMMUNITY_LIMITS,
@@ -38,13 +43,6 @@ import { Label } from "@vippin/ui/label";
 import { useFlipList } from "@vippin/ui/lib/flip-list";
 import { cn } from "@vippin/ui/lib/utils";
 import { Section } from "@vippin/ui/page-shell";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@vippin/ui/select";
 
 interface CommunityChannelsEditorProps {
   areaId: string;
@@ -237,6 +235,7 @@ export function CommunityChannelsEditor({ areaId, plans }: CommunityChannelsEdit
             areaId={areaId}
             channel={dialog.channel}
             plans={plans}
+            onCancel={closeDialog}
             onDone={async () => {
               closeDialog();
               await load();
@@ -258,15 +257,26 @@ export function CommunityChannelsEditor({ areaId, plans }: CommunityChannelsEdit
   );
 }
 
+const CHANNEL_POLICY_OPTIONS = [
+  { value: "members", label: "Todos publicam" },
+  { value: "creator_only", label: "Só você publica" },
+] as const satisfies readonly { value: CommunityPostPolicy; label: string }[];
+
+const CHANNEL_SAVED_MS = 420;
+
+type ChannelErrorField = "name" | "plans";
+
 function ChannelFormDialog({
   areaId,
   channel,
   plans,
+  onCancel,
   onDone,
 }: {
   areaId: string;
   channel: CommunityChannel | null;
   plans: MemberPlan[];
+  onCancel: () => void;
   onDone: () => Promise<void>;
 }) {
   const [name, setName] = useState(channel?.name ?? "");
@@ -277,27 +287,59 @@ function ChannelFormDialog({
   );
   const [restricted, setRestricted] = useState(Boolean(channel?.planIds));
   const [planIds, setPlanIds] = useState<string[]>(channel?.planIds ?? []);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [fieldError, setFieldError] = useState<{
+    field: ChannelErrorField;
+    message: string;
+  } | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [saveStatus, setSaveStatus] = useState<SaveButtonStatus>("idle");
 
-  // Arquivados aparecem só se já estavam marcados (o membro antigo mantém o plano).
+  const nameRef = useRef<HTMLTextAreaElement>(null);
+  const plansRef = useRef<HTMLDivElement>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const busy = saveStatus !== "idle";
+
+  // Archived plans appear only if already checked (existing members keep their plan).
   const selectablePlans = plans.filter((plan) => plan.isActive || planIds.includes(plan.id));
+  const normalizedPreview = normalizeChannelName(name);
+  const normalizedEmoji = normalizeChannelEmoji(emoji);
+
+  function clearFieldError(field: ChannelErrorField) {
+    setFieldError((current) => (current?.field === field ? null : current));
+  }
+
+  function showValidationError(field: ChannelErrorField, message: string) {
+    setFieldError({ field, message });
+    setSubmitError(null);
+    focusInvalidField(field === "name" ? nameRef.current : plansRef.current);
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (busy) return;
+
     const normalized = normalizeChannelName(name);
     const nameError = validateChannelName(normalized);
     if (nameError) {
-      setError(nameError);
+      showValidationError("name", nameError);
       return;
     }
     if (restricted && planIds.length === 0) {
-      setError("Escolha pelo menos um plano, ou libere para todos.");
+      showValidationError("plans", "Escolha pelo menos um plano, ou libere para todos.");
       return;
     }
 
-    setSaving(true);
-    setError(null);
+    setFieldError(null);
+    setSubmitError(null);
+    setSaveStatus("saving");
     const data = {
       name: normalized,
       emoji: normalizeChannelEmoji(emoji) || null,
@@ -308,160 +350,159 @@ function ChannelFormDialog({
     try {
       if (channel) await communityRepository.updateChannel(channel.id, data);
       else await communityRepository.createChannel(areaId, data);
+
+      setSaveStatus("saved");
+      await new Promise((resolve) => setTimeout(resolve, CHANNEL_SAVED_MS));
+      if (!mountedRef.current) return;
+
       toast.success(channel ? "Canal salvo." : "Canal criado.");
       await onDone();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Não foi possível salvar o canal.");
-      setSaving(false);
+      setSubmitError(err instanceof Error ? err.message : "Não foi possível salvar o canal.");
+      setSaveStatus("idle");
     }
   }
 
   return (
-    <DialogContent>
-      <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-5">
-        <DialogHeader>
-          <DialogTitle>{channel ? "Editar canal" : "Novo canal"}</DialogTitle>
-          <DialogDescription>
-            O nome vira o endereço do canal, sem acento nem espaço.
-          </DialogDescription>
-        </DialogHeader>
+    <DialogContent className="flex max-h-[90vh] max-w-lg flex-col gap-0 overflow-hidden rounded-2xl p-0">
+      <DialogHeader className="border-border/70 shrink-0 border-b px-6 py-5 pr-12">
+        <DialogTitle className="text-xl">{channel ? "Editar canal" : "Novo canal"}</DialogTitle>
+        <DialogDescription className="text-balance">
+          O nome vira o endereço do canal, sem acento nem espaço.
+        </DialogDescription>
+      </DialogHeader>
 
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="channel-name">Nome</Label>
-          <Input
-            id="channel-name"
-            value={name}
-            maxLength={COMMUNITY_LIMITS.channelNameMax + 8}
-            placeholder="bate-papo"
-            onChange={(event) => setName(event.target.value)}
-            onBlur={() => setName(normalizeChannelName(name))}
-            autoFocus
-          />
-          {name && normalizeChannelName(name) !== name && (
-            <p className="text-muted-foreground text-sm">Vai ficar #{normalizeChannelName(name)}</p>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="channel-emoji">Emoji (opcional)</Label>
-          <div className="flex flex-wrap items-center gap-1">
-            {CHANNEL_EMOJI_SUGGESTIONS.map((option) => (
-              <button
-                key={option}
-                type="button"
-                aria-label={`Usar ${option}`}
-                aria-pressed={emoji === option}
-                onClick={() => setEmoji(emoji === option ? "" : option)}
-                className={cn(
-                  "flex size-10 items-center justify-center rounded-xl text-xl outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30",
-                  emoji === option ? "bg-secondary text-secondary-foreground" : "mouse:hover:bg-accent",
-                )}
-              >
-                {option}
-              </button>
-            ))}
-          </div>
-          <Input
-            id="channel-emoji"
-            value={emoji}
-            maxLength={16}
-            placeholder="Ou cole qualquer emoji"
-            onChange={(event) => setEmoji(event.target.value)}
-            onBlur={() => setEmoji(normalizeChannelEmoji(emoji))}
-            className="sm:max-w-56"
-          />
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="channel-description">Descrição (opcional)</Label>
-          <Input
-            id="channel-description"
-            value={description}
-            maxLength={COMMUNITY_LIMITS.channelDescriptionMax}
-            placeholder="Sobre o que se conversa aqui"
-            onChange={(event) => setDescription(event.target.value)}
-          />
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="channel-policy">Quem publica</Label>
-          <Select
-            value={postPolicy}
-            onValueChange={(value) => setPostPolicy(value as CommunityPostPolicy)}
-          >
-            <SelectTrigger id="channel-policy">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="members">Todos os membros</SelectItem>
-              <SelectItem value="creator_only">Só eu (membros reagem com emoji)</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-
-        <fieldset className="flex flex-col gap-3">
-          <legend className="mb-2 text-sm font-medium">Quem vê</legend>
-          <label className="flex items-center gap-3">
-            <input
-              type="radio"
-              name="channel-access"
-              checked={!restricted}
-              onChange={() => setRestricted(false)}
-              className="accent-primary size-4"
+      <form
+        noValidate
+        onSubmit={(event) => void submit(event)}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
+          <div className="flex flex-col gap-6">
+            <TitleField
+              id="channel-name"
+              label="Nome do canal"
+              value={name}
+              maxLength={COMMUNITY_LIMITS.channelNameMax + 8}
+              placeholder="bate-papo"
+              prefix={normalizedEmoji ? `# ${normalizedEmoji}` : "#"}
+              size="dialog"
+              autoFocus
+              disabled={busy}
+              onChange={(next) => {
+                setName(next);
+                clearFieldError("name");
+              }}
+              onBlur={() => setName(normalizeChannelName(name))}
+              error={fieldError?.field === "name" ? fieldError.message : null}
+              hint={
+                name && normalizedPreview && normalizedPreview !== name
+                  ? `Vai ficar #${normalizedPreview}`
+                  : null
+              }
+              inputRef={nameRef}
             />
-            Todos os planos
-          </label>
-          <label className="flex items-center gap-3">
-            <input
-              type="radio"
-              name="channel-access"
-              checked={restricted}
-              onChange={() => setRestricted(true)}
-              className="accent-primary size-4"
-            />
-            Só alguns planos
-          </label>
-          {restricted && (
-            <div className="flex flex-col gap-2 pl-7">
-              {selectablePlans.length === 0 ? (
-                <p className="text-muted-foreground text-sm">Crie um plano primeiro.</p>
-              ) : (
-                selectablePlans.map((plan) => (
-                  <label key={plan.id} className="flex items-center gap-3">
-                    <input
-                      type="checkbox"
-                      checked={planIds.includes(plan.id)}
-                      onChange={(event) =>
-                        setPlanIds((current) =>
-                          event.target.checked
-                            ? [...current, plan.id]
-                            : current.filter((id) => id !== plan.id)
-                        )
-                      }
-                      className="accent-primary size-4"
-                    />
-                    <span className={cn(!plan.isActive && "text-muted-foreground")}>
-                      {plan.name}
-                      {!plan.isActive && " (arquivado)"}
-                    </span>
-                  </label>
-                ))
-              )}
+
+            <div className="flex flex-col gap-2.5">
+              <Label htmlFor="channel-emoji" className="text-sm font-medium">
+                Emoji (opcional)
+              </Label>
+              <div className="flex flex-wrap items-center gap-1">
+                {CHANNEL_EMOJI_SUGGESTIONS.map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    disabled={busy}
+                    aria-label={`Usar ${option}`}
+                    aria-pressed={emoji === option}
+                    onClick={() => setEmoji(emoji === option ? "" : option)}
+                    className={cn(
+                      "interactive-press flex size-10 cursor-pointer items-center justify-center rounded-xl border text-xl outline-none transition-[background-color,border-color,transform] duration-200 ease-spring-soft focus-visible:ring-4 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50",
+                      emoji === option
+                        ? "border-foreground/35 bg-accent"
+                        : "border-transparent mouse:hover:bg-accent/70",
+                    )}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </div>
+              <Input
+                id="channel-emoji"
+                value={emoji}
+                maxLength={16}
+                placeholder="Ou cole qualquer emoji"
+                disabled={busy}
+                onChange={(event) => setEmoji(event.target.value)}
+                onBlur={() => setEmoji(normalizeChannelEmoji(emoji))}
+                className="h-10 text-base sm:max-w-56 md:text-[15px]"
+              />
             </div>
-          )}
-        </fieldset>
 
-        {error && (
-          <p className="text-destructive text-sm" role="alert">
-            {error}
-          </p>
-        )}
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="channel-description" className="text-sm font-medium">
+                Descrição (opcional)
+              </Label>
+              <Input
+                id="channel-description"
+                value={description}
+                maxLength={COMMUNITY_LIMITS.channelDescriptionMax}
+                placeholder="Sobre o que se conversa aqui"
+                disabled={busy}
+                onChange={(event) => setDescription(event.target.value)}
+                className="h-11 text-base md:text-[15px]"
+              />
+            </div>
 
-        <DialogFooter>
-          <Button type="submit" disabled={saving}>
-            {channel ? "Salvar" : "Criar canal"}
+            <div className="border-border/70 flex flex-col gap-2.5 border-t pt-6">
+              <Label className="text-sm font-medium">Quem publica</Label>
+              <SegmentedPills
+                options={CHANNEL_POLICY_OPTIONS}
+                value={postPolicy}
+                onChange={setPostPolicy}
+                ariaLabel="Quem publica no canal"
+                wrap={false}
+                disabled={busy}
+              />
+              <p className="text-muted-foreground text-balance text-[13px]">
+                {postPolicy === "creator_only"
+                  ? "Só você publica neste canal; os membros reagem com emoji."
+                  : "Todos os membros podem abrir conversas e responder."}
+              </p>
+            </div>
+
+            <div className="border-border/70 flex flex-col gap-2.5 border-t pt-6">
+              <Label className="text-sm font-medium">Quem vê</Label>
+              <PlanAccessChips
+                plans={selectablePlans}
+                restricted={restricted}
+                selectedPlanIds={planIds}
+                onChange={({ restricted: nextRestricted, planIds: nextIds }) => {
+                  setRestricted(nextRestricted);
+                  setPlanIds(nextIds);
+                  clearFieldError("plans");
+                }}
+                allLabel="Todos os planos"
+                disabled={busy}
+                error={fieldError?.field === "plans" ? fieldError.message : null}
+                containerRef={plansRef}
+              />
+            </div>
+
+            {submitError && (
+              <p className="text-destructive text-sm font-medium" role="alert">
+                {submitError}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="bg-card border-border/70 flex shrink-0 items-center justify-end gap-3 border-t px-6 py-4">
+          <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
+            Cancelar
           </Button>
-        </DialogFooter>
+          <SaveButton status={saveStatus} idleLabel={channel ? "Salvar" : "Criar canal"} />
+        </div>
       </form>
     </DialogContent>
   );
@@ -491,10 +532,10 @@ function DeleteChannelDialog({
   }
 
   return (
-    <DialogContent>
+    <DialogContent className="rounded-2xl">
       <DialogHeader>
         <DialogTitle>Apagar #{channel.name}?</DialogTitle>
-        <DialogDescription>
+        <DialogDescription className="text-balance">
           Todas as mensagens do canal somem junto, para todos. Não dá para desfazer.
         </DialogDescription>
       </DialogHeader>
