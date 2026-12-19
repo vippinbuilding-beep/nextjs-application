@@ -45,3 +45,10 @@ test("other member area pages are not focus routes", () => {
   assert.equal(isMemberFocusRoute("/@sme/membros/agenda", "sme"), false);
   assert.equal(isMemberFocusRoute("/@outro/membros/videos/x", "sme"), false);
 });
+
+// Pedido do dono (19/12/2026): quem entra na área cai no "Início", não na comunidade.
+test("entering the member area opens the Início showcase", async () => {
+  const { memberAreaHomePath } = await import("@vippin/core/domain/member-area");
+  assert.equal(memberAreaHomePath("sme"), "/@sme/membros/videos");
+  assert.equal(memberAreaHomePath("@sme"), "/@sme/membros/videos");
+});

@@ -39,8 +39,8 @@ import {
   getRequestUser,
   parseCreatorSlug,
 } from "@/lib/public-page-data";
-import { communityPath } from "@vippin/core/domain/community";
 import {
+  memberAreaHomePath,
   isMembershipActive,
   memberAreaPublicPath,
 } from "@vippin/core/domain/member-area";
@@ -370,8 +370,8 @@ export default async function MemberAreaPage({
                 {showMemberShortcuts ? (
                   <div className="flex flex-wrap gap-2.5">
                     <Button asChild size="lg">
-                      <Link href={communityPath(profile.slug)}>
-                        Entrar na comunidade
+                      <Link href={memberAreaHomePath(profile.slug)}>
+                        Entrar na área
                       </Link>
                     </Button>
                   </div>
@@ -387,8 +387,8 @@ export default async function MemberAreaPage({
                     )}
                     <div className="flex flex-wrap gap-2.5">
                       <Button asChild size="lg" variant="outline">
-                        <Link href={communityPath(profile.slug)}>
-                          Entrar na comunidade
+                        <Link href={memberAreaHomePath(profile.slug)}>
+                          Entrar na área
                         </Link>
                       </Button>
                     </div>

@@ -23,6 +23,14 @@ export const MEMBER_PLAN_LIMITS = {
 
 export const MEMBER_AREA_COVER_ACCEPT = "image/png,image/jpeg,image/webp,image/gif";
 
+/**
+ * Entry page of the member area for whoever has access: the "Início" showcase
+ * (`/@{creator}/membros/videos`). Every "Entrar" link points here.
+ */
+export function memberAreaHomePath(creatorSlug: string): string {
+  return `/@${creatorSlug.replace(/^@/, "")}/membros/videos`;
+}
+
 /** Caminho público da área no perfil do criador. */
 export function memberAreaPublicPath(creatorSlug: string): string {
   return `/@${creatorSlug}/membros`;

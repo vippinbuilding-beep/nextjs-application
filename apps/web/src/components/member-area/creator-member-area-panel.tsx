@@ -16,7 +16,7 @@ import { liveSubscriptionsFromResponse } from "@/lib/member-area/unpublish";
 import { buyerPreviewHref } from "@/lib/member-area/viewer-mode";
 import { hasPayoutDetails } from "@/lib/profile/payout-details";
 import { toast } from "@/lib/toast";
-import { communityPath } from "@vippin/core/domain/community";
+import { memberAreaHomePath } from "@vippin/core/domain/member-area";
 import type { MemberArea, MemberPlan } from "@vippin/core/models/member-area";
 import { memberAreaRepository } from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
@@ -185,7 +185,7 @@ export function CreatorMemberAreaPanel() {
             </Button>
             {user.slug && (
               <Button asChild variant="outline">
-                <Link href={communityPath(user.slug)}>
+                <Link href={memberAreaHomePath(user.slug)}>
                   <MessagesSquare className="size-4" />
                   Abrir comunidade
                 </Link>
