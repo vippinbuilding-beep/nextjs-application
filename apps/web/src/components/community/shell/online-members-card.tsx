@@ -15,8 +15,8 @@ interface OnlineMembersCardProps {
 
 /**
  * Right-rail member list, Discord style: everyone in the area, online people
- * grouped by role (creator, then plans) with what they are doing, and the
- * offline ones dimmed at the end.
+ * grouped by role (creator, then plans), and the offline ones dimmed at the
+ * end.
  */
 export function OnlineMembersCard({ areaId, members: online }: OnlineMembersCardProps) {
   const [people, setPeople] = useState<CommunityPerson[]>([]);
@@ -54,7 +54,6 @@ export function OnlineMembersCard({ areaId, members: online }: OnlineMembersCard
     }
   }, [areaId, people]);
 
-  const activityById = useMemo(() => new Map(online.map((m) => [m.userId, m.activity])), [online]);
   const groups = useMemo(() => {
     const known = new Set(people.map((p) => p.id));
     // Someone online beyond the loaded page still shows up.
@@ -74,38 +73,32 @@ export function OnlineMembersCard({ areaId, members: online }: OnlineMembersCard
             {group.title} <span className="tabular-nums">— {group.people.length}</span>
           </h3>
           <ul className="flex flex-col">
-            {group.people.map((person) => {
-              const activity = group.online ? activityById.get(person.id) : undefined;
-              return (
-                <li
-                  key={person.id}
-                  className={cn(
-                    "-mx-2 flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-opacity duration-200",
-                    !group.online && "opacity-40 mouse:hover:opacity-80",
-                  )}
-                >
-                  <span className="relative shrink-0">
-                    <UserAvatar
-                      userId={person.id}
-                      name={person.name}
-                      avatarPath={person.avatarPath}
-                      avatarUrl={person.avatarUrl}
-                      size="sm"
+            {group.people.map((person) => (
+              <li
+                key={person.id}
+                className={cn(
+                  "-mx-2 flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-opacity duration-200",
+                  !group.online && "opacity-40 mouse:hover:opacity-80",
+                )}
+              >
+                <span className="relative shrink-0">
+                  <UserAvatar
+                    userId={person.id}
+                    name={person.name}
+                    avatarPath={person.avatarPath}
+                    avatarUrl={person.avatarUrl}
+                    size="sm"
+                  />
+                  {group.online && (
+                    <span
+                      aria-hidden
+                      className="bg-success ring-sidebar absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2"
                     />
-                    {group.online && (
-                      <span
-                        aria-hidden
-                        className="bg-success ring-sidebar absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2"
-                      />
-                    )}
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="text-foreground truncate text-sm font-medium">{person.name}</span>
-                    {activity && <span className="text-muted-foreground truncate text-[13px]">{activity}</span>}
-                  </span>
-                </li>
-              );
-            })}
+                  )}
+                </span>
+                <span className="text-foreground min-w-0 flex-1 truncate text-sm font-medium">{person.name}</span>
+              </li>
+            ))}
           </ul>
         </div>
       ))}

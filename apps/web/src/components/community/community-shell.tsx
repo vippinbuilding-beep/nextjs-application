@@ -616,29 +616,31 @@ function AreaMenu({
         <span className="line-clamp-2 min-w-0 leading-tight text-pretty">{areaName}</span>
         <ChevronDown className="mt-px size-4 shrink-0" aria-hidden />
       </PopoverTrigger>
-      <PopoverContent align="start" className="flex w-56 flex-col gap-0.5">
+      <PopoverContent align="start" sideOffset={8} className="flex w-64 flex-col gap-1 p-2.5">
         {areaLinks(creatorSlug, isOwner).map((link) => (
           <Link
             key={link.href}
             href={link.href}
             onClick={() => setOpen(false)}
-            className="mouse:hover:bg-muted focus-visible:bg-muted flex min-h-10 items-center focus-visible:ring-4 focus-visible:ring-ring/30 rounded-xl px-3 py-2 text-sm outline-none transition-colors"
+            className="mouse:hover:bg-muted focus-visible:bg-muted flex min-h-11 items-center focus-visible:ring-4 focus-visible:ring-ring/30 rounded-xl px-3.5 py-2.5 text-sm outline-none transition-colors"
           >
             {link.label}
           </Link>
         ))}
         {isRealOwner && (
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false);
-              onTogglePreview();
-            }}
-            className="mouse:hover:bg-muted focus-visible:bg-muted flex min-h-10 items-center gap-2 rounded-xl px-3 py-2 text-left text-sm outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30"
-          >
-            {previewAsMember ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
-            {previewAsMember ? "Voltar à visão de criador" : "Ver como membro"}
-          </button>
+          <div className="border-border mt-1.5 border-t pt-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onTogglePreview();
+              }}
+              className="mouse:hover:bg-muted focus-visible:bg-muted flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-sm outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30"
+            >
+              {previewAsMember ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+              {previewAsMember ? "Voltar à visão de criador" : "Ver como membro"}
+            </button>
+          </div>
         )}
       </PopoverContent>
     </Popover>
