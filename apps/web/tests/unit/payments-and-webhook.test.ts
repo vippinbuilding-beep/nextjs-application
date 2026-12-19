@@ -122,3 +122,19 @@ test("webhook preserva o motivo de cancelamento do Pix", () => {
     data: { subscription: { id: "subs_1", cancelledDueTo: reason } },
   })?.cancelledDueTo, reason);
 });
+
+test("webhook: método de pagamento desconhecido conta como cartão (D+30)", () => {
+  // Bug: um método com nome novo (ex.: CREDIT_CARD) ficava sem método e herdava
+  // o Pix da assinatura, liberando em D+7 uma cobrança de cartão.
+  const parse = (payment: object) =>
+    parseSubscriptionEvent({
+      id: "log_m",
+      event: "subscription.renewed",
+      data: { subscription: { id: "subs_1", status: "ACTIVE" }, payment: { id: "pay_m", amount: 100, ...payment } },
+    });
+  assert.equal(parse({ methods: ["CREDIT_CARD"] })?.payment?.method, "card");
+  assert.equal(parse({ methods: ["PIX"] })?.payment?.method, "pix");
+  assert.equal(parse({ methods: ["CARD"] })?.payment?.method, "card");
+  // Sem o campo, a cobrança segue o método da assinatura.
+  assert.equal(parse({})?.payment?.method, undefined);
+});

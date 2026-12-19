@@ -86,8 +86,13 @@ const SUBSCRIPTION_EVENTS: Record<string, SubscriptionEventType> = {
   "subscription.trial_started": "trial_started",
 };
 
+/**
+ * Sem o campo, a cobrança segue o método da assinatura. Um valor que não
+ * reconhecemos conta como cartão: é o lado seguro do repasse (D+30).
+ */
 function paymentMethod(value: unknown): SubscriptionPaymentMethod | undefined {
-  return value === "PIX" ? "pix" : value === "CARD" ? "card" : undefined;
+  if (value === undefined || value === null || value === "") return undefined;
+  return value === "PIX" ? "pix" : "card";
 }
 
 /** Id e nome do evento, para a caixa de entrada (qualquer evento). */
