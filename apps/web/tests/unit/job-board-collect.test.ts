@@ -39,11 +39,11 @@ test("dispara o ator com os tetos da execução e o webhook em base64", async ()
   assert.equal(info.id, "run1");
   const call = calls[0]!;
   const url = new URL(call.url);
-  assert.equal(url.pathname, "/v2/acts/trudax~reddit-scraper-lite/runs");
+  assert.equal(url.pathname, "/v2/acts/automation-lab~reddit-scraper/runs");
   assert.equal(url.searchParams.get("timeout"), "300");
-  assert.equal(url.searchParams.get("memory"), "1024");
-  assert.equal(url.searchParams.get("maxItems"), "120");
-  assert.equal(url.searchParams.get("maxTotalChargeUsd"), "0.3");
+  assert.equal(url.searchParams.get("memory"), "256");
+  assert.equal(url.searchParams.get("maxItems"), "90");
+  assert.equal(url.searchParams.get("maxTotalChargeUsd"), "0.15");
   assert.equal(url.searchParams.get("token"), null, "token vai no cabeçalho, não na URL");
   assert.equal((call.init.headers as Record<string, string>).Authorization, "Bearer apify_api_teste");
   const webhooks = JSON.parse(Buffer.from(url.searchParams.get("webhooks")!, "base64").toString("utf8"));

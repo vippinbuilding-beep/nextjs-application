@@ -293,40 +293,27 @@ test("Reddit: r/forhire só com [Hiring] e palavra de edição", () => {
   assert.equal(redditToJob(comment), null);
 });
 
-test("Reddit: entrada sem comentários, sem comunidade, com teto e só posts novos", () => {
-  // Bug do SME: o ator baixava comentários por padrão e as execuções
-  // terminavam em timeout (e cobravam o tempo de máquina).
+test("Reddit: ator sem navegador, sem comentários, com teto e só posts novos", () => {
+  // Bug de 19/12: o trudax/reddit-scraper-lite abre cada post num navegador
+  // (~26 s por post) e estourava os 5 min com 4 posts. O automation-lab lê sem
+  // navegador: 39 posts em 65 s no teste.
   const since = new Date("2026-12-16T08:00:00.000Z");
   const run = redditRun({ since, now: new Date("2026-12-17T10:00:00.000Z") });
-  assert.equal(run.input.skipComments, true);
-  assert.equal(run.input.maxComments, 0);
-  assert.equal(run.input.skipCommunity, true);
-  assert.equal(run.input.skipUserPosts, true);
-  assert.equal(run.input.includeMediaLinks, false);
-  assert.equal(run.input.postDateLimit, "2026-12-16T06:00:00.000Z");
-  assert.ok(run.input.maxItems <= 150);
-  assert.equal(run.input.startUrls.length, 3);
-  assert.ok(run.input.startUrls.every((u: { url: string }) => u.url.startsWith("https://www.reddit.com/r/")));
+  assert.equal(run.actorId, "automation-lab~reddit-scraper");
+  assert.equal(run.input.includeComments, false);
+  assert.equal(run.input.includeNsfw, false);
+  assert.equal(run.input.sort, "new");
+  assert.equal(run.input.postedAfter, "2026-12-16T06:00:00.000Z");
+  assert.ok(run.input.maxPostsPerSource > 0 && run.input.maxPostsPerSource <= 30);
+  assert.equal(run.input.urls.length, 3);
+  assert.ok(run.input.urls.every((url: string) => url.startsWith("https://www.reddit.com/r/")));
   assert.equal(run.options.timeoutSecs, 300);
-  assert.ok(run.options.maxTotalChargeUsd > 0 && run.options.maxTotalChargeUsd <= 0.5);
-});
-
-test("Reddit: só listagens /new/, sem URL de busca", () => {
-  // Em 19/12 a URL de busca de r/forhire virou busca web no ator: ~100 s para
-  // achar 7 posts, cada um aberto numa página (~28 s), e a execução estourou
-  // os 5 min sem chegar a r/VideoEditingRequests.
-  const run = redditRun({ since: new Date("2026-12-19T08:00:00.000Z"), now: new Date("2026-12-19T18:00:00.000Z") });
-  for (const { url } of run.input.startUrls) {
-    assert.doesNotMatch(url, /\/search/);
-    assert.match(url, /^https:\/\/www\.reddit\.com\/r\/[A-Za-z]+\/new\/$/);
-  }
-  assert.ok(run.input.startUrls.some((u: { url: string }) => u.url.includes("/r/forhire/")));
-  assert.ok(run.input.maxPostCount <= 30);
+  assert.ok(run.options.maxTotalChargeUsd > 0 && run.options.maxTotalChargeUsd <= 0.2);
 });
 
 test("Reddit: a janela nunca passa de 3 dias", () => {
   // Sem coleta `ok`, a coleta manda 7 dias atrás; um timeout repetia isso para sempre.
   const now = new Date("2026-12-19T18:00:00.000Z");
   const run = redditRun({ since: new Date("2026-12-12T18:00:00.000Z"), now });
-  assert.equal(run.input.postDateLimit, "2026-12-16T18:00:00.000Z");
+  assert.equal(run.input.postedAfter, "2026-12-16T18:00:00.000Z");
 });
