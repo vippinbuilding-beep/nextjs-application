@@ -1,115 +1,137 @@
 # Vippin
 
-A startup-ready Next.js app wired with **Tailwind CSS v4**, **shadcn/ui**, and
-**Firebase** — built around a **backend-agnostic data layer** so Firebase can be
-replaced with a proper backend later **without touching the UI**.
+Plataforma para criadores venderem produtos físicos pelo próprio link
+(`/@{slug}`), com pagamento via PIX (AbacatePay), frete pela Melhor Envio e
+repasse ao criador com retenção até a entrega.
 
 ## Stack
 
-- [Next.js 15](https://nextjs.org/) (App Router, TypeScript, `src/` dir)
-- [Tailwind CSS v4](https://tailwindcss.com/)
-- [shadcn/ui](https://ui.shadcn.com/) (new-york style)
-- [Firebase](https://firebase.google.com/) (Auth + Firestore, client SDK)
+- [Next.js 15](https://nextjs.org/) (App Router, Turbopack) + React 19 + TypeScript
+- [Tailwind CSS v4](https://tailwindcss.com/) + [shadcn/ui](https://ui.shadcn.com/) (new-york) + `lucide-react`
+- [Motion](https://motion.dev/) para animações (carregado sob demanda)
+- [Supabase](https://supabase.com/): Auth (Google OAuth), Postgres com RLS e Storage
+- [AbacatePay](https://abacatepay.com/) (PIX) e [Melhor Envio](https://melhorenvio.com.br/) (frete e etiquetas)
+- Monorepo com **pnpm workspaces** + **Turborepo**
 
-## Getting started
+## Estrutura
 
+```
+apps/
+  web/        -> @vippin/web        app principal (vitrine, produtos, checkout, painel do criador)
+  dashboard/  -> @vippin/dashboard  painel administrativo (porta 3001)
+packages/
+  core/       -> @vippin/core       modelos, regras de domínio e interfaces de repositório
+  supabase/   -> @vippin/supabase   implementações Supabase/AbacatePay, clients e factory
+  ui/         -> @vippin/ui         primitivos shadcn, design tokens e kit de movimento
+  config/     -> @vippin/config     tsconfig base e eslint compartilhado
+docs/         documentação de fluxos (ex.: produtos-fisicos.md)
+```
 
-### 1. Install dependencies
+Os pacotes são consumidos como TypeScript-fonte (sem build) via subpaths
+(`@vippin/core/models/user`, `@vippin/ui/button`...), por isso cada app os lista
+em `transpilePackages` no `next.config.mjs`.
+
+## Como rodar
+
+Pré-requisitos: Node 24 (ver `mise.toml`), pnpm e a
+[Supabase CLI](https://supabase.com/docs/guides/cli).
+
+### 1. Instalar dependências
 
 ```bash
-npm install
+pnpm install
 ```
 
-### 2. Configure Firebase
+### 2. Variáveis de ambiente
 
-1. Create a Firebase project at <https://console.firebase.google.com/>.
-2. Add a **Web app** and copy the config values.
-3. Enable **Authentication → Email/Password** and create a **Firestore** database.
-4. Copy the env template and fill in your values:
+Cada app tem seu próprio template comentado:
 
 ```bash
-cp .env.local.example .env.local
+cp apps/web/.env.local.example apps/web/.env.local
+cp apps/dashboard/.env.local.example apps/dashboard/.env.local
 ```
 
-```dotenv
-NEXT_PUBLIC_FIREBASE_API_KEY=...
-NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=...
-NEXT_PUBLIC_FIREBASE_PROJECT_ID=...
-NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=...
-NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=...
-NEXT_PUBLIC_FIREBASE_APP_ID=...
-```
+O mínimo para subir o `apps/web` é `NEXT_PUBLIC_SUPABASE_URL`,
+`NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` e
+`NEXT_PUBLIC_SITE_URL`. Pagamentos, frete, cron e alertas têm suas próprias
+variáveis, explicadas no arquivo de exemplo. Em desenvolvimento dá para simular
+as integrações externas com `ABACATEPAY_DEV_MODE=true` e `MELHOR_ENVIO_MOCK=true`.
 
-### 3. Run the dev server
+A `SUPABASE_SERVICE_ROLE_KEY` e os demais segredos ficam **só no servidor**
+(nunca com prefixo `NEXT_PUBLIC_`).
 
-```bash
-npm run dev
-```
+### 3. Supabase
 
-Open <http://localhost:3000>. Use `/login` to sign up / sign in and `/`
-for a protected route.
+1. Habilite o provider **Google** em Authentication → Providers.
+2. Adicione as URLs de callback à allowlist de Redirect URLs:
+   `http://localhost:3000/auth/callback` (web) e
+   `http://localhost:3001/auth/callback` (dashboard).
+3. Aplique as migrations (`apps/web/supabase/migrations/`):
 
-## Architecture: the swappable backend layer
-
-The whole point of the layout is **dependency inversion**: the UI depends on
-interfaces (`core`), never on Firebase directly.
-
-```
-src/
-├── app/                       # Next.js routes (UI only)
-│   ├── login/                 # Email/password auth screen
-│   └── dashboard/             # Client-guarded protected route
-├── components/
-│   ├── ui/                    # shadcn components
-│   └── providers/             # AuthProvider (React context over AuthRepository)
-├── lib/
-│   ├── utils.ts               # cn() helper
-│   └── firebase/client.ts     # Firebase init — ISOLATED here
-├── core/                      # Backend-agnostic domain layer
-│   ├── models/                # Plain domain types (no Firebase imports)
-│   └── repositories/          # Interfaces only (the contracts)
-├── infrastructure/
-│   └── firebase/              # Concrete Firebase implementations
-└── services/
-    └── repository-factory.ts  # The single place implementations are chosen
-```
-
-**Dependency direction:** `app → services → core`. `infrastructure` also depends
-on `core`. `core` depends on nothing — that's what makes swapping painless.
-
-### Swapping Firebase for a real backend later
-
-You only do two things, and the **UI never changes**:
-
-1. Add a new implementation under `src/infrastructure/<backend>/` that satisfies
-   the same interface, e.g.:
-
-   ```ts
-   // src/infrastructure/api/rest-user-repository.ts
-   export class RestUserRepository implements UserRepository {
-     /* fetch(...) */
-   }
+   ```bash
+   cd apps/web && supabase db push
    ```
 
-2. Flip the line in `src/services/repository-factory.ts`:
+4. Para acessar o dashboard, cadastre o primeiro admin no SQL editor:
 
-   ```ts
-   export const userRepository: UserRepository = new RestUserRepository();
+   ```sql
+   insert into public.admin_users (email) values ('voce@exemplo.com');
    ```
 
-## Scripts
+### 4. Servidor de desenvolvimento
 
-| Command         | Description              |
-| --------------- | ------------------------ |
-| `npm run dev`   | Start the dev server     |
-| `npm run build` | Production build         |
-| `npm run start` | Run the production build |
-| `npm run lint`  | Lint with ESLint         |
+```bash
+pnpm dev            # todos os apps
+pnpm dev:web        # só o app principal -> http://localhost:3000
+pnpm dev:dashboard  # só o painel admin  -> http://localhost:3001
+```
 
-## Notes
+## Scripts (raiz)
 
-- Uses the **Firebase client SDK** only. A server-side **Admin SDK** layer (for
-  secure server reads/writes and verified sessions) can be added later as another
-  implementation behind the same repository interfaces.
-- The `/` guard is client-side. For sensitive data, also verify the
-  session on the server once an Admin layer exists.
+| Comando              | Descrição                               |
+| -------------------- | --------------------------------------- |
+| `pnpm dev`           | Sobe todos os apps em modo dev (turbo)  |
+| `pnpm dev:web`       | Sobe só o `apps/web`                    |
+| `pnpm dev:dashboard` | Sobe só o `apps/dashboard`              |
+| `pnpm build`         | Build de produção                       |
+| `pnpm lint`          | ESLint em todos os pacotes              |
+| `pnpm typecheck`     | `tsc --noEmit` em todos os pacotes      |
+
+Antes de abrir um PR, `pnpm lint` e `pnpm typecheck` precisam passar.
+
+## Arquitetura de dados
+
+A UI nunca fala com o Supabase direto; ela depende de interfaces
+(repository pattern):
+
+```
+@vippin/core (modelos + interfaces)
+  -> @vippin/supabase/infrastructure/supabase (implementações)
+  -> @vippin/supabase/factories/repository-factory (composição)
+  -> UI
+```
+
+```ts
+import { productRepository } from "@vippin/supabase/factories/repository-factory";
+```
+
+Server Components e Route Handlers podem usar `createSupabaseServerClient`
+(`@vippin/supabase/client/server`) para leituras públicas e checagem de auth.
+Como o browser usa a anon key, toda tabela tem RLS e CHECK constraints; arquivos
+do bucket privado `products` só são servidos por signed URLs geradas nas rotas
+`apps/web/src/app/api/products/[id]/*`.
+
+Preços são sempre salvos em centavos e formatados na borda da UI com
+`@vippin/core/domain/money`.
+
+## Deploy
+
+Vercel, um projeto por app, com o **Root Directory** apontando para `apps/web`
+ou `apps/dashboard`.
+
+## Mais detalhes
+
+- [`CLAUDE.md`](./CLAUDE.md): convenções de UI ("Espectro 2"), movimento, dados,
+  Supabase, formulários e rotas.
+- [`docs/produtos-fisicos.md`](./docs/produtos-fisicos.md): fluxo de produto
+  físico, frete, escrow e repasse.

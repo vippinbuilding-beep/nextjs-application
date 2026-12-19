@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 
+import { finalizeRecordingPurchase } from "@/lib/payments/recording-finalize";
 import { finalizeAskMeQuestion } from "@/lib/payments/ask-me-finalize";
 import { finalizeOrder } from "@/lib/payments/finalize";
 import { isAbacatePayDevMode } from "@vippin/supabase/infrastructure/abacatepay/abacatepay-dev";
@@ -23,7 +24,7 @@ export const dynamic = "force-dynamic";
  * charge status with AbacatePay).
  */
 
-type Kind = "order" | "ask_me";
+type Kind = "order" | "ask_me" | "recording";
 
 /** Lets the client know whether to render the simulate button. */
 export async function GET() {
@@ -49,7 +50,7 @@ export async function POST(request: NextRequest) {
   } | null;
   const kind = body?.kind;
   const id = body?.id;
-  if ((kind !== "order" && kind !== "ask_me") || typeof id !== "string" || !id) {
+  if ((kind !== "order" && kind !== "ask_me" && kind !== "recording") || typeof id !== "string" || !id) {
     return Response.json({ error: "Requisição inválida." }, { status: 400 });
   }
 
@@ -65,6 +66,8 @@ export async function POST(request: NextRequest) {
     await getPaymentGateway().simulatePixPayment(chargeId);
     if (kind === "order") {
       await finalizeOrder(id);
+    } else if (kind === "recording") {
+      await finalizeRecordingPurchase(id);
     } else {
       await finalizeAskMeQuestion(id);
     }
@@ -84,9 +87,9 @@ async function resolvePendingChargeId(
 ): Promise<string | null> {
   const admin = createSupabaseAdminClient();
 
-  if (kind === "order") {
+  if (kind === "order" || kind === "recording") {
     const { data } = await admin
-      .from("orders")
+      .from(kind === "order" ? "orders" : "recording_purchases")
       .select("abacate_charge_id")
       .eq("id", id)
       .eq("buyer_id", userId)

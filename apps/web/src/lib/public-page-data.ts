@@ -2,6 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 
+import { toMemberAreaPreview } from "@/lib/member-area/preview";
 import { createSupabaseServerClient } from "@vippin/supabase/client/server";
 
 /**
@@ -64,3 +65,60 @@ export const getActiveCreatorProducts = cache(async (creatorId: string) => {
 export function parseCreatorSlug(raw: string): string {
   return decodeURIComponent(raw).replace(/^@/, "");
 }
+
+const MEMBER_AREA_COLUMNS = "id, creator_id, name, description, rules, cover_path, banner_path, logo_path, status";
+
+/**
+ * Área de membros do criador. A RLS devolve só a área publicada para o
+ * público e também o rascunho para o próprio dono.
+ */
+export const getCreatorMemberArea = cache(async (creatorId: string) => {
+  const supabase = await getRequestSupabase();
+  const { data } = await supabase
+    .from("member_areas")
+    .select(MEMBER_AREA_COLUMNS)
+    .eq("creator_id", creatorId)
+    .maybeSingle();
+  return data;
+});
+
+/**
+ * Cor dos botões que o criador escolheu para a área. Consulta à parte: se a
+ * coluna ainda não existir no banco, a área abre com o amarelo padrão.
+ */
+export const getMemberAreaButtonColor = cache(async (areaId: string): Promise<string | undefined> => {
+  const supabase = await getRequestSupabase();
+  const { data, error } = await supabase.from("member_areas").select("button_color").eq("id", areaId).maybeSingle();
+  if (error || !data) return undefined;
+  return (data as { button_color?: string | null }).button_color ?? undefined;
+});
+
+/** Páginas opcionais ligadas pelo admin na área (ex.: `jobs`). Público pela RLS. */
+export const getMemberAreaPages = cache(async (areaId: string): Promise<string[]> => {
+  const supabase = await getRequestSupabase();
+  const { data } = await supabase.from("member_area_pages").select("page").eq("area_id", areaId);
+  return (data ?? []).map((row) => row.page as string);
+});
+
+export const getActiveMemberPlans = cache(async (areaId: string) => {
+  const supabase = await getRequestSupabase();
+  const { data } = await supabase
+    .from("member_plans")
+    .select("id, name, price_cents, annual_price_cents, benefits")
+    .eq("area_id", areaId)
+    .eq("is_active", true)
+    .order("sort_order", { ascending: true })
+    .order("created_at", { ascending: true });
+  return data ?? [];
+});
+
+/**
+ * Canais e próximos eventos da apresentação pública da área. Em erro, `null`:
+ * a página segue sem essas seções.
+ */
+export const getMemberAreaPreview = cache(async (areaId: string) => {
+  const supabase = await getRequestSupabase();
+  const { data, error } = await supabase.rpc("get_member_area_preview", { p_area_id: areaId });
+  if (error) return null;
+  return toMemberAreaPreview(data);
+});

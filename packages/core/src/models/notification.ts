@@ -24,7 +24,30 @@ export type NotificationType =
   | "shipment_problem"
   | "order_released"
   | "order_refunded"
-  | "order_return_requested";
+  | "order_return_requested"
+  | "community_mention"
+  | "community_reply"
+  | "community_announcement"
+  | "event_created"
+  | "event_cancelled"
+  | "event_rescheduled"
+  | "event_reminder_24h"
+  | "event_reminder_15m"
+  | "event_recording_ready"
+  | "recording_published"
+  | "recording_purchase_confirmed"
+  | "recording_sale"
+  | "membership_subscribed"
+  | "membership_renewed"
+  | "membership_payment_failed"
+  | "membership_expired"
+  | "membership_canceled"
+  | "membership_refunded"
+  | "creator_new_review"
+  | "creator_new_subscriber"
+  | "creator_subscriber_canceled"
+  /** Para os donos da Vippin (admin_users): toda venda da plataforma. */
+  | "platform_sale";
 
 export interface AppNotification {
   id: string;

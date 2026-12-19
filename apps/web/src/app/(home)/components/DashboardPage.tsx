@@ -237,7 +237,6 @@ function StatPill({
                 highlight ? "text-foreground" : "text-muted-foreground"
             )}
         >
-            {highlight && <span aria-hidden className="bg-aurora size-2 rounded-full" />}
             {label}
         </span>
     );

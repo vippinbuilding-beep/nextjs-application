@@ -189,7 +189,7 @@ export function ProfileForm({ embedded = false }: { embedded?: boolean }) {
         </div>
       );
     }
-    return <ScreenLoading background="primary" />;
+    return <ScreenLoading />;
   }
 
   const formContent = (

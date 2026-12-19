@@ -16,6 +16,14 @@ const nextConfig = {
       },
     ],
   },
+  // "Gravações" was renamed to "Vídeos": old links (notifications, shares) keep working.
+  async redirects() {
+    return [
+      { source: "/painel/membros/gravacoes/:path*", destination: "/painel/membros/videos/:path*", permanent: true },
+      { source: "/:creator/membros/gravacoes/:path*", destination: "/:creator/membros/videos/:path*", permanent: true },
+      { source: "/:creator/gravacoes/:path*", destination: "/:creator/videos/:path*", permanent: true },
+    ];
+  },
 };
 
 export default nextConfig;

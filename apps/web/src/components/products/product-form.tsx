@@ -49,6 +49,16 @@ import { hasPayoutDetails } from "@/lib/profile/payout-details";
 import { toast } from "@/lib/toast";
 import { navigateBack } from "@/lib/navigation/navigate-back";
 import { productRepository } from "@vippin/supabase/factories/repository-factory";
+import { useImageCrop, type ImageCropOptions } from "@/components/ui/image-crop-dialog";
+
+/** Product photo: square, portrait or wide, as the seller prefers. */
+const PRODUCT_CROP: ImageCropOptions = {
+  aspects: [
+    { label: "Quadrado", value: 1 },
+    { label: "Retrato 4:5", value: 4 / 5 },
+    { label: "Paisagem 16:9", value: 16 / 9 },
+  ],
+};
 
 interface ProductFormProps {
   type: ProductType;
@@ -73,6 +83,7 @@ interface PublishReadiness {
  * needs to sell (payout details, sender address, seller terms).
  */
 export function ProductForm({ type, product }: ProductFormProps) {
+  const { withCrop, cropDialog } = useImageCrop();
   const router = useRouter();
   const { user, refreshUser } = useAuth();
   const isEdit = Boolean(product);
@@ -323,11 +334,12 @@ export function ProductForm({ type, product }: ProductFormProps) {
         <FormSection title="Foto" description="A primeira coisa que o comprador vê na vitrine e no link.">
           <div className="flex flex-col gap-2">
             <Label htmlFor="thumbnail">Foto do produto (opcional)</Label>
+            {cropDialog}
             <ImageUploadField
               id="thumbnail"
               accept={THUMBNAIL_ACCEPT}
               file={thumbnailFile}
-              onFileChange={handleThumbnailChange}
+              onFileChange={withCrop(PRODUCT_CROP, handleThumbnailChange)}
               validate={validateThumbnailFile}
               onValidationError={setError}
               existingFileName={

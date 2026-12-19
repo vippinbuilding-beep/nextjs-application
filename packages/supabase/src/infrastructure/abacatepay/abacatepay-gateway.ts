@@ -12,12 +12,11 @@ import type {
   SendPixInput,
 } from "@vippin/core/payments/payment-gateway";
 import type { PixKeyType } from "@vippin/core/models/user";
+import { AbacatePayClient } from "./abacatepay-client";
 import {
   buildDevSimulatedTransferId,
   isAbacatePayDevMode,
 } from "./abacatepay-dev";
-
-const DEFAULT_BASE_URL = "https://api.abacatepay.com/v2";
 
 /**
  * A AbacatePay recusa alguns caracteres tipográficos em `description`/`reason`
@@ -42,11 +41,6 @@ export function sanitizeAbacateText(value: string | null | undefined): string | 
     .trim();
   return cleaned || undefined;
 }
-
-// AbacatePay envelopes every response as { data, error, success }.
-type AbacateEnvelope<T> =
-  | { data: T; error: null; success: true }
-  | { data: null; error: string; success: false };
 
 interface AbacateQRCode {
   id: string;
@@ -123,58 +117,10 @@ function normalizePixKey(key: string, type: PixKeyType): string {
  * keeps a single, explicit contract for every call.
  */
 export class AbacatePayGateway implements PaymentGateway {
-  private readonly apiKey: string;
-  private readonly baseUrl: string;
+  private readonly client = new AbacatePayClient();
 
-  constructor() {
-    const apiKey = process.env.ABACATEPAY_API_KEY;
-    if (!apiKey) {
-      throw new Error(
-        "Missing ABACATEPAY_API_KEY environment variable. Set it in your server " +
-        "environment (never expose it to the client)."
-      );
-    }
-    this.apiKey = apiKey;
-    this.baseUrl = process.env.ABACATEPAY_BASE_URL || DEFAULT_BASE_URL;
-  }
-
-  private async request<T>(
-    method: "GET" | "POST",
-    path: string,
-    body?: unknown
-  ): Promise<T> {
-    const response = await fetch(`${this.baseUrl}${path}`, {
-      method,
-      headers: {
-        authorization: `Bearer ${this.apiKey}`,
-        ...(body ? { "content-type": "application/json" } : {}),
-      },
-      body: body ? JSON.stringify(body) : undefined,
-      cache: "no-store",
-    });
-
-    const raw = await response.text();
-    let envelope: AbacateEnvelope<T> | null = null;
-    try {
-      envelope = raw ? (JSON.parse(raw) as AbacateEnvelope<T>) : null;
-    } catch {
-      envelope = null;
-    }
-
-    const apiError =
-      envelope && "error" in envelope && envelope.error
-        ? envelope.error
-        : null;
-
-    // The body stream can only be read once — never log `response.json()` before
-    // parsing here, or the second read returns empty and we falsely fail on 200.
-    if (!response.ok || !envelope?.data || apiError) {
-      throw new Error(
-        apiError ?? `AbacatePay request failed (${response.status}).`
-      );
-    }
-
-    return envelope.data;
+  private request<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+    return this.client.request<T>(method, path, { body });
   }
 
   async createPixCharge(input: CreatePixChargeInput): Promise<PixCharge> {

@@ -70,7 +70,10 @@ export function creatorWithdrawFeeDetails(
   const withdrawFeeLabel = formatBRL(ABACATEPAY_PIX_SEND_FEE_CENTS);
 
   return (
-    `${creatorPerSaleFeeBreakdown("venda ou pergunta")} No saque, é descontado mais ` +
+    `${creatorPerSaleFeeBreakdown("venda ou pergunta")} ` +
+    `Assinaturas: desconta-se a taxa da AbacatePay daquela cobrança e, sobre o restante, ` +
+    `a plataforma retém ${formatPlatformFeePercent()}; o valor entra no saldo 30 dias depois da cobrança no cartão. ` +
+    `No saque, é descontado mais ` +
     `${PIX_FEE_LABEL} de taxa PIX (uma vez por transferência). ` +
     `Saldo acumulado ${accruedLabel} − taxa PIX do saque ${withdrawFeeLabel} = ` +
     `${netLabel} líquido no PIX.`

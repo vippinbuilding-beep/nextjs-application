@@ -93,14 +93,7 @@ export function CreatorSidebar({ className, onNavigate }: CreatorSidebarProps) {
           size="md"
           className="shrink-0"
         />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{displayName}</p>
-          {user?.slug && (
-            <p className="text-muted-foreground truncate text-xs font-medium">
-              {user.slug}
-            </p>
-          )}
-        </div>
+        <p className="min-w-0 flex-1 truncate text-[15px] font-semibold">{displayName}</p>
       </div>
 
       <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
@@ -152,9 +145,6 @@ export function CreatorSidebar({ className, onNavigate }: CreatorSidebarProps) {
                           )}
                         </span>
                         <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                        {active && (
-                          <span aria-hidden className="bg-aurora size-1.5 shrink-0 rounded-full" />
-                        )}
                       </Link>
                     </li>
                   );

@@ -280,6 +280,8 @@ export async function notifyCreatorWithdrawSent(input: {
   netCents: number;
   orderCount: number;
   askMeCount: number;
+  membershipCount?: number;
+  recordingCount?: number;
 }): Promise<void> {
   const parts: string[] = [];
   if (input.orderCount > 0) {
@@ -295,7 +297,21 @@ export async function notifyCreatorWithdrawSent(input: {
     );
   }
 
-  const context = parts.length > 0 ? parts.join(" e ") : "repasses pendentes";
+  if (input.recordingCount) {
+    parts.push(input.recordingCount === 1 ? "1 vídeo" : `${input.recordingCount} vídeos`);
+  }
+  if ((input.membershipCount ?? 0) > 0) {
+    parts.push(
+      input.membershipCount === 1 ? "1 assinatura" : `${input.membershipCount} assinaturas`
+    );
+  }
+
+  const context =
+    parts.length > 0
+      ? parts.length > 1
+        ? `${parts.slice(0, -1).join(", ")} e ${parts[parts.length - 1]}`
+        : parts[0]
+      : "repasses pendentes";
 
   await createNotification({
     userId: input.creatorId,
@@ -319,6 +335,8 @@ export async function notifyCreatorWithdrawFailed(input: {
   netCents: number;
   orderCount: number;
   askMeCount: number;
+  membershipCount?: number;
+  recordingCount?: number;
   error: string;
 }): Promise<void> {
   await createNotification({

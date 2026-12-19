@@ -1,0 +1,138 @@
+{
+  "comments": "Search results come 20 to a page. Pass ?page=2, ?page=3 and so on for more; there is no cursor on search. Cursor pagination (nextCursor) is only on /jobs/api, the browse feed. 13/03/2026: The API has been updated to include the companySlug field in the response.",
+  "totalCount": 4,
+  "jobs": [
+    {
+      "title": "Photo and Video editor",
+      "excerpt": "Job Overview We are looking for a creative and detail-oriented Photo & Video Editor to join our team.",
+      "companyName": "Agência Exemplo",
+      "companySlug": "remote-va",
+      "companyLogo": "https://cdn-images.himalayas.app/exemplo",
+      "employmentType": "Full Time",
+      "minSalary": null,
+      "maxSalary": null,
+      "salaryPeriod": "annual",
+      "seniority": [
+        "Mid-level"
+      ],
+      "currency": null,
+      "locationRestrictions": [
+        "Philippines"
+      ],
+      "timezoneRestrictions": [
+        8
+      ],
+      "categories": [
+        "Photo-Video-Editing",
+        "Video-Editor",
+        "Photo-Editor",
+        "Graphic-Designer",
+        "Motion-Graphics-Designer"
+      ],
+      "parentCategories": [
+        "Content Creator",
+        "Design"
+      ],
+      "description": "<h3>Job Overview</h3><p>We are looking for a creative <strong>Photo &amp; Video Editor</strong>.</p>",
+      "pubDate": 1795106536,
+      "expiryDate": 1799860973,
+      "applicationLink": "https://himalayas.app/companies/remote-va/jobs/photo-and-video-editor?utm_source=api",
+      "guid": "https://himalayas.app/companies/remote-va/jobs/photo-and-video-editor"
+    },
+    {
+      "title": "YouTube Video Editor",
+      "excerpt": "Job Overview We are looking for a creative and detail-oriented Photo & Video Editor to join our team.",
+      "companyName": "Agência Exemplo",
+      "companySlug": "exemplo",
+      "companyLogo": "https://cdn-images.himalayas.app/exemplo",
+      "employmentType": "Full Time",
+      "minSalary": 40000,
+      "maxSalary": 55000,
+      "salaryPeriod": "annual",
+      "seniority": [
+        "Mid-level"
+      ],
+      "currency": "USD",
+      "locationRestrictions": [],
+      "timezoneRestrictions": [
+        8
+      ],
+      "categories": [
+        "Video-Editor"
+      ],
+      "parentCategories": [
+        "Content Creator",
+        "Design"
+      ],
+      "description": "<h3>Job Overview</h3><p>We are looking for a creative <strong>Photo &amp; Video Editor</strong>.</p>",
+      "pubDate": 1795106536,
+      "expiryDate": 1799860973,
+      "applicationLink": "https://himalayas.app/companies/exemplo/jobs/youtube-video-editor?utm_source=api",
+      "guid": "https://himalayas.app/companies/exemplo/jobs/youtube-video-editor"
+    },
+    {
+      "title": "Accountant",
+      "excerpt": "Job Overview We are looking for a creative and detail-oriented Photo & Video Editor to join our team.",
+      "companyName": "Agência Exemplo",
+      "companySlug": "exemplo",
+      "companyLogo": "https://cdn-images.himalayas.app/exemplo",
+      "employmentType": "Full Time",
+      "minSalary": 40000,
+      "maxSalary": 55000,
+      "salaryPeriod": "annual",
+      "seniority": [
+        "Mid-level"
+      ],
+      "currency": "USD",
+      "locationRestrictions": [],
+      "timezoneRestrictions": [
+        8
+      ],
+      "categories": [
+        "Accounting"
+      ],
+      "parentCategories": [
+        "Finance"
+      ],
+      "description": "<h3>Job Overview</h3><p>We are looking for a creative <strong>Photo &amp; Video Editor</strong>.</p>",
+      "pubDate": 1795106536,
+      "expiryDate": 1799860973,
+      "applicationLink": "https://himalayas.app/companies/exemplo/jobs/youtube-video-editor?utm_source=api",
+      "guid": "https://himalayas.app/companies/exemplo/jobs/accountant"
+    },
+    {
+      "title": "Motion Designer",
+      "excerpt": "Job Overview We are looking for a creative and detail-oriented Photo & Video Editor to join our team.",
+      "companyName": "Agência Exemplo",
+      "companySlug": "exemplo",
+      "companyLogo": "https://cdn-images.himalayas.app/exemplo",
+      "employmentType": "Full Time",
+      "minSalary": 2000,
+      "maxSalary": 2000,
+      "salaryPeriod": "monthly",
+      "seniority": [
+        "Mid-level"
+      ],
+      "currency": "USD",
+      "locationRestrictions": [
+        "Brazil",
+        "Argentina"
+      ],
+      "timezoneRestrictions": [
+        8
+      ],
+      "categories": [
+        "Video-Editor"
+      ],
+      "parentCategories": [
+        "Content Creator",
+        "Design"
+      ],
+      "description": "<h3>Job Overview</h3><p>We are looking for a creative <strong>Photo &amp; Video Editor</strong>.</p>",
+      "pubDate": 1795106536,
+      "expiryDate": 1799860973,
+      "applicationLink": "https://himalayas.app/companies/exemplo/jobs/youtube-video-editor?utm_source=api",
+      "guid": "https://himalayas.app/companies/exemplo/jobs/motion-designer"
+    }
+  ]
+}

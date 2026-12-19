@@ -45,13 +45,15 @@ packages/
 
 O app usa a identidade **"Espectro 2"**: interface neutra e espaçosa, com tema
 **claro e escuro**, conteúdo solto sobre o fundo (seções separadas por espaço,
-não por caixas), um acento só — a **aurora** (lilás → rosa → pêssego,
-`border-aurora`, `bg-aurora`, `aurora-glow`) — e o amarelo só na ação
-principal de cada tela. Siga estas regras em toda tela nova:
+não por caixas), **monocromática** (preto, branco e cinzas) e o amarelo só na
+ação principal de cada tela. **Sem roxo e sem rosa** (pedido do dono em
+19/12/2026; `tests/unit/no-purple-pink.test.ts` trava). Os utilitários
+`border-aurora`, `bg-aurora` e `aurora-glow` continuam existindo, mas agora são
+cinza. Siga estas regras em toda tela nova:
 
 - **Sempre** envolva páginas inteiras em `LayoutBackground` (`@vippin/ui/layout-background`).
   Ele aplica só a cor de fundo do tema (a grade é opcional, `grid`). Use
-  `background="primary"` (brilho da aurora) só em telas de destaque (ex.: onboarding).
+  `background="primary"` (brilho cinza suave) só em telas de destaque (ex.: onboarding).
 - **Layout aberto** (`@vippin/ui/page-shell`): dentro do `LayoutBackground`, use
   `PageShell` (container `max-w-6xl`; `width="narrow"` para leitura/formulários,
   `"wide"` para tabelas), `PageHeader` (h1, descrição, ações; `glow` só na
@@ -72,6 +74,9 @@ principal de cada tela. Siga estas regras em toda tela nova:
   40–64 px, h2 20–28 px, corpo 16–18 px com linhas de até ~65 caracteres.
   **Sem rótulos em caixa alta** (`uppercase`/`tracking-wide`) e sem metadados
   colados com "·"; use sentence case e elementos separados.
+  **Sem sangria**: nenhuma palavra sozinha (ou duas curtas) na última linha. O
+  `globals.css` já põe `text-wrap: balance` nos títulos e `pretty` nos textos;
+  em frase curta de 2–3 linhas (descrição de diálogo, aviso), use `text-balance`.
 - **Tema claro e escuro**: toda tela funciona nos dois. Use só tokens (eles
   trocam sozinhos com a classe `dark` no `<html>`); para um ajuste pontual,
   `dark:`. A troca é feita pelo `ThemeToggle` (`@vippin/ui/theme-toggle`), que
@@ -163,7 +168,7 @@ principal de cada tela. Siga estas regras em toda tela nova:
     inclina com o mouse e tem reflexo, como no `ProductCard`) e
     `usePointerVars` (`@vippin/ui/lib/pointer-vars`, posição do mouse em
     `--px`/`--py` para efeitos em CSS). Lista que ganha item por ação do
-    usuário anima só os itens novos (ver `comment-thread.tsx`).
+    usuário anima só os itens novos.
     Também: `RollingNumber` (`@vippin/ui/rolling-number`, número formatado
     que rola como odômetro quando muda; o `StatCard` já usa), `useFlipList`
     (`@vippin/ui/lib/flip-list`, lista que desliza ao reordenar) e
@@ -194,6 +199,19 @@ principal de cada tela. Siga estas regras em toda tela nova:
     exemplos; esse servidor extra pede login, então não o commite sem
     combinar com o time.
 
+- **Área de membros** (`app/[creator]/membros/(area)`): **sempre escura**
+  (o modo claro foi testado em 19/12 e o dono preferiu o escuro). A casca
+  aplica `dark member-area` à raiz e ao `<html>` para incluir os portais do
+  Radix. A página pública da área e o checkout (`noir`) seguem o tema do
+  site, claro ou escuro. O
+  `globals.css` ainda tem uma paleta clara em `.member-area`, sem uso; a que
+  vale é a de `.dark.member-area, .dark .member-area`.
+  Use `bg-sidebar` nas colunas, `bg-card` nos cartões, `member-live` para ao vivo
+  e não lidas e `memberGradientClass` para os seis degradês de vídeos sem capa.
+  Sobre fotos, mantenha o texto branco com fundo ou degradê escuro nos dois temas.
+  As abas flutuam sobre o destaque do Início com um degradê leve de `card`
+  (pedido do dono em 19/12), sem desfoque.
+
 - Reuse os primitivos genéricos de `@vippin/ui/*` (`Button`, `Card`, `Input`, `Label`,
   `Textarea`, `Select`...). Componentes compostos específicos do app principal (ex.:
   `UserAvatar`, `Toaster`, `SiteLogo`, que dependem de dados/rotas do `apps/web`)
@@ -201,9 +219,9 @@ principal de cada tela. Siga estas regras em toda tela nova:
   existe um primitivo.
 - Cores: use tokens (`bg-primary`, `bg-secondary`, `bg-muted`, `text-muted-foreground`),
   nunca hex fixo. Paleta: primário = amarelo `#ffe502` (ação principal),
-  secundário = tinta (`#16161d` no claro / `#f2f2f7` no escuro), borda e
-  divisórias finas (`border`), links e foco em violeta (`text-link`, `ring`),
-  acento = aurora. Texto nunca vai em cima do gradiente; contraste 4.5:1 nos
+  secundário = tinta (`#161616` no claro / `#f5f5f5` no escuro), borda e
+  divisórias finas (`border`), links e foco na cor do texto (`text-link`,
+  `ring`), sem cor de acento. Texto nunca vai em cima de imagem sem degradê; contraste 4.5:1 nos
   dois temas.
   Os tokens vivem em `packages/ui/src/styles/globals.css`; o `globals.css` de cada
   app só faz `@import "@vippin/ui/styles/globals.css";`.
@@ -311,9 +329,29 @@ Nunca chame o Supabase direto da UI. O fluxo é:
 - Handle público do criador: `/@{slug}`; produto: `/@{slug}/{productSlug}`.
   A resolução aceita slug com ou sem `@` (removemos o `@` inicial).
 
+## Testes de regressão (obrigatório)
+
+- **Todo bug encontrado ganha um teste** que reproduz o cenário e falha sem a
+  correção, para não voltar. Vale para bug achado em revisão, em produção ou
+  durante o desenvolvimento, e para brecha de segurança. O teste entra no mesmo
+  commit da correção.
+- No começo do teste, um comentário curto diz qual era o bug (ex.:
+  `// Bug: o reembolso devolvia o dinheiro e o acesso continuava.`).
+- Os testes ficam em `apps/web/tests` (ver o README de lá), com o test runner do
+  Node:
+  - `unit/`: regras puras, sem banco (`pnpm --filter @vippin/web test`). Se a
+    regra está presa num componente ou rota, extraia uma função pura para testar.
+  - `integration/`: fluxos com banco e AbacatePay falsa
+    (`pnpm --filter @vippin/web test:integration`). Só rodam com
+    `VIPPIN_TEST_DB_REF` igual ao ref do projeto de teste; nunca aponte para
+    produção.
+- Se um bug não der para testar de forma automática, explique no commit o
+  motivo e como foi conferido.
+
 ## Antes de finalizar
 
-Rode na raiz do monorepo e garanta que passam sem erros:
+Rode na raiz do monorepo e garanta que passam sem erros (e os testes de
+`apps/web/tests`, quando a mudança mexe no que eles cobrem):
 
 ```bash
 pnpm lint

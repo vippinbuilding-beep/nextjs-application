@@ -12,6 +12,9 @@ export {
   AVATARS_BUCKET,
   PROFILE_LINKS_BUCKET,
   ASK_ME_ANSWERS_BUCKET,
+  MEMBER_AREAS_BUCKET,
+  MEMBER_AREA_MEDIA_BUCKET,
+  COMMUNITY_BUCKET,
 } from "@vippin/supabase/constants/buckets";
 
 /**
@@ -55,7 +58,36 @@ export function getProfileLinkImageUrl(
   return `${base}?v=${encodeURIComponent(cacheKey)}`;
 }
 
+/** Public route for a member area cover (versioned by the current `coverPath`). */
+export function getMemberAreaCoverUrl(areaId: string, cacheKey?: string | null): string {
+  const base = `/api/member-areas/${areaId}/cover`;
+  if (!cacheKey) return base;
+  return `${base}?v=${encodeURIComponent(cacheKey)}`;
+}
+
+/** Public route for the area banner (versioned by the current `bannerPath`). */
+export function getMemberAreaBannerUrl(areaId: string, cacheKey?: string | null): string {
+  const base = `/api/member-areas/${areaId}/banner`;
+  if (!cacheKey) return base;
+  return `${base}?v=${encodeURIComponent(cacheKey)}`;
+}
+
+/** Public route for the community logo (versioned by the current `logoPath`). */
+export function getMemberAreaLogoUrl(areaId: string, cacheKey?: string | null): string {
+  const base = `/api/member-areas/${areaId}/logo`;
+  if (!cacheKey) return base;
+  return `${base}?v=${encodeURIComponent(cacheKey)}`;
+}
+
 /** Gated route for an ask-me answer video. */
+/**
+ * Imagem de um post da comunidade. A rota confere se o usuário logado enxerga
+ * o post e redireciona para uma signed URL curta.
+ */
+export function getCommunityAttachmentUrl(path: string): string {
+  return `/api/community/attachments?path=${encodeURIComponent(path)}`;
+}
+
 export function getAskMeAnswerVideoUrl(questionId: string): string {
   return `/api/ask-me/questions/${questionId}/video`;
 }

@@ -13,10 +13,11 @@ export function LayoutBackground({
     background = "default",
     dotsOpacity = 1,
     grid = false,
+    style,
 }: LayoutBackgroundProps) {
     const Element = element;
     return (
-        <Element className={cn("relative isolate min-h-svh bg-background", className)}>
+        <Element className={cn("relative isolate min-h-svh bg-background", className)} style={style}>
             {background === "primary" && (
                 <div aria-hidden className="aurora-glow pointer-events-none absolute inset-0 -z-10" />
             )}
