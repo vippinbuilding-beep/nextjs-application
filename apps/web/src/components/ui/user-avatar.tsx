@@ -28,6 +28,8 @@ export interface UserAvatarProps {
   className?: string;
   imageClassName?: string;
   sizes?: string;
+  /** No border and no offset shadow (large avatar on a profile header). */
+  plain?: boolean;
 }
 
 function shouldUseNextImage(url: string): boolean {
@@ -49,6 +51,7 @@ export function UserAvatar({
   className,
   imageClassName,
   sizes,
+  plain = false,
 }: UserAvatarProps) {
   const preset = SIZE_STYLES[size];
   const initial = name.charAt(0).toUpperCase() || "?";
@@ -64,13 +67,16 @@ export function UserAvatar({
     <span
       className={cn("relative inline-flex shrink-0", preset.box, className)}
     >
-      <span
-        aria-hidden
-        className="absolute inset-0 translate-x-px translate-y-px rounded-full bg-border"
-      />
+      {!plain && (
+        <span
+          aria-hidden
+          className="absolute inset-0 translate-x-px translate-y-px rounded-full bg-border"
+        />
+      )}
       <span
         className={cn(
-          "relative flex size-full items-center justify-center overflow-hidden rounded-full border border-border bg-chart-4 font-semibold text-foreground",
+          "relative flex size-full items-center justify-center overflow-hidden rounded-full bg-chart-4 font-semibold text-foreground",
+          !plain && "border border-border",
           preset.text
         )}
       >

@@ -183,7 +183,8 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
                 avatarUrl={profile.avatar_url}
                 size="xl"
                 sizes="112px"
-                className="size-24 sm:size-28 [&>span]:border-0 [&>span:first-child]:hidden"
+                plain
+                className="size-24 sm:size-28"
               />
             }
             title={handle}
