@@ -327,7 +327,7 @@ function StorefrontCard({ story }: { story: ShowcaseStory }) {
                 className={cn(
                   "flex items-center justify-center rounded-2xl",
                   tile.wide ? "h-24 gap-3" : "aspect-[4/3]",
-                  index === 0 ? "bg-aurora text-white" : "bg-secondary text-secondary-foreground"
+                  index === 0 ? "bg-secondary text-secondary-foreground" : "bg-secondary text-secondary-foreground"
                 )}
               >
                 <tile.icon className="size-7" />

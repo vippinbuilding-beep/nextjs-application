@@ -15,9 +15,17 @@ assert.ok(fake?.products, "rode com VIPPIN_FAKE_GATEWAY=1 (AbacatePay falsa)");
 
 const fx = await createFixture();
 const admin = createSupabaseAdminClient();
+const buyer = {
+  email: "buyer@example.test",
+  billing: {
+    name: "João Silva", document: "39053344705", phone: "11999999999",
+    postalCode: "01310100", street: "Av. Paulista", number: "1000",
+    district: "Bela Vista", city: "São Paulo", state: "SP",
+  },
+};
 const ORIGIN = "https://vippin.test";
 const start = (interval: "month" | "year" = "month", userId = fx.memberId) =>
-  startSubscription({ userId, planId: fx.planId, interval, origin: ORIGIN });
+  startSubscription({ ...buyer, userId, planId: fx.planId, interval, origin: ORIGIN });
 
 async function expireLive() {
   await admin
@@ -114,7 +122,7 @@ test("com acesso pago correndo, assinar de novo só no mesmo plano", async () =>
       abacate_subscription_id: `subs_plan_${fx.tag}`, current_period_end: end,
     }).eq("id", fx.otherRowId);
     await assert.rejects(
-      () => startSubscription({ userId: fx.memberId, planId: premium!.id, interval: "month", origin: ORIGIN }),
+      () => startSubscription({ ...buyer, userId: fx.memberId, planId: premium!.id, interval: "month", origin: ORIGIN }),
       /espere esse acesso acabar/,
       "outro plano: recusa"
     );
@@ -135,6 +143,10 @@ test("checkout aberto é reaproveitado (duas abas não criam dois)", async () =>
   await expireLive();
   const first = await start();
   const second = await start();
+  const { data } = await admin.from("member_subscriptions").select("abacate_customer_id")
+    .eq("id", first.subscriptionId).single();
+  assert.equal(data?.abacate_customer_id, "cust_fake");
+  assert.equal(fake.checkouts.get(first.subscriptionId).customerId, "cust_fake");
   assert.equal(second.subscriptionId, first.subscriptionId);
   assert.equal(second.checkoutUrl, first.checkoutUrl);
   const { count } = await admin

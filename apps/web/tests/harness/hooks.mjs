@@ -22,6 +22,9 @@ function withTs(p) {
 }
 
 export async function resolve(specifier, context, next) {
+  if (process.env.VIPPIN_FAKE_GATEWAY === "1" && specifier === "@vippin/supabase/client/server") {
+    return { url: new URL("./recording-session.ts", import.meta.url).href, shortCircuit: true };
+  }
   if (specifier === "server-only") return { url: "data:text/javascript,export {}", shortCircuit: true };
   if (specifier === "next/headers") {
     return {

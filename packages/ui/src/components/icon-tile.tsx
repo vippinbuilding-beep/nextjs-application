@@ -6,15 +6,15 @@ export type IconTileTone = "violet" | "pink" | "orange" | "green" | "muted";
 
 const TONES: Record<IconTileTone, { tile: string; dot: string }> = {
   violet: {
-    tile: "to-chart-1/15 shadow-chart-1/30 text-violet-600 dark:text-chart-1",
+    tile: "to-chart-1/15 shadow-chart-1/30 text-foreground",
     dot: "bg-chart-1",
   },
   pink: {
-    tile: "to-chart-2/15 shadow-chart-2/30 text-pink-600 dark:text-chart-2",
+    tile: "to-chart-2/15 shadow-chart-2/30 text-foreground",
     dot: "bg-chart-2",
   },
   orange: {
-    tile: "to-chart-3/20 shadow-chart-3/35 text-orange-600 dark:text-chart-3",
+    tile: "to-chart-3/20 shadow-chart-3/35 text-foreground",
     dot: "bg-chart-3",
   },
   green: {

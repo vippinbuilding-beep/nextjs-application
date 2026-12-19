@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CalendarPlus, Pencil, Video } from "lucide-react";
+import { ArrowLeft, CalendarPlus, ChevronDown, Film, Pencil, Video } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -8,6 +8,7 @@ import { useCommunity } from "@/components/community/community-context";
 import { EventPhaseBadge } from "@/components/member-events/event-phase-badge";
 import { MemberEventCover } from "@/components/member-events/member-event-cover";
 import { useNow } from "@/hooks/use-now";
+import { googleCalendarUrl, outlookCalendarUrl } from "@/lib/member-events/calendar-links";
 import {
   formatCountdown,
   formatDuration,
@@ -22,12 +23,17 @@ import {
   memberAgendaPath,
   memberEventEndsAt,
   memberEventJoinWindow,
+  memberEventPath,
 } from "@vippin/core/domain/member-event";
 import type { MemberEvent } from "@vippin/core/models/member-event";
+import { memberRecordingPath } from "@/lib/recordings/format";
+import { recordingRepository } from "@vippin/supabase/factories/repository-factory";
+import type { Recording } from "@vippin/core/models/recording";
 import { memberEventRepository } from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
 import { Card } from "@vippin/ui/card";
 import { Loading } from "@vippin/ui/loading";
+import { Popover, PopoverContent, PopoverTrigger } from "@vippin/ui/popover";
 import { popElement } from "@vippin/ui/lib/pop";
 
 interface MemberEventViewProps {
@@ -47,6 +53,7 @@ type LinkState =
 export function MemberEventView({ eventSlug }: MemberEventViewProps) {
   const { areaId, creatorSlug, isOwner } = useCommunity();
   const [event, setEvent] = useState<MemberEvent | null | undefined>(undefined);
+  const [recording, setRecording] = useState<Recording | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [link, setLink] = useState<LinkState>({ status: "idle" });
   const [zoneNote, setZoneNote] = useState<string | null>(null);
@@ -81,6 +88,23 @@ export function MemberEventView({ eventSlug }: MemberEventViewProps) {
 
   const joinOpen = event ? isMemberEventJoinOpen(event, now) : false;
   const shouldFetchLink = event != null && event.status !== "cancelled" && (isOwner || joinOpen);
+
+  const hasEnded = event != null && getMemberEventPhase(event, now) === "ended";
+  const eventId = event?.id;
+
+  useEffect(() => {
+    if (!eventId || !hasEnded) return;
+    let cancelled = false;
+    recordingRepository
+      .getPublishedByEvent(eventId)
+      .then((found) => {
+        if (!cancelled) setRecording(found);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId, hasEnded]);
 
   const fetchLink = useCallback(async (eventId: string) => {
     setLink({ status: "loading" });
@@ -180,15 +204,12 @@ export function MemberEventView({ eventSlug }: MemberEventViewProps) {
             link={link}
             joinRef={joinRef}
             onRetry={() => void fetchLink(event.id)}
+            recording={recording}
+            creatorSlug={creatorSlug}
           />
           {phase !== "cancelled" && phase !== "ended" && (
             <div className="flex flex-wrap gap-2">
-              <Button asChild variant="outline">
-                <a href={`/api/member-events/${event.id}/ics`} download={`${event.slug}.ics`}>
-                  <CalendarPlus className="size-4" />
-                  Adicionar à agenda
-                </a>
-              </Button>
+              <AddToCalendarMenu event={event} creatorSlug={creatorSlug} />
               {isOwner && (
                 <Button asChild variant="ghost">
                   <Link href={`/painel/membros/eventos/${event.id}`}>
@@ -239,6 +260,8 @@ function JoinPanel({
   link,
   joinRef,
   onRetry,
+  recording,
+  creatorSlug,
 }: {
   event: MemberEvent;
   phase: ReturnType<typeof getMemberEventPhase>;
@@ -248,6 +271,8 @@ function JoinPanel({
   link: LinkState;
   joinRef: React.RefObject<HTMLAnchorElement | null>;
   onRetry: () => void;
+  recording: Recording | null;
+  creatorSlug: string;
 }) {
   if (phase === "cancelled") {
     return (
@@ -259,12 +284,31 @@ function JoinPanel({
   }
 
   const joinOpen = isMemberEventJoinOpen(event, now);
+  if (phase === "ended" && recording) {
+    return (
+      <div className="flex flex-col items-start gap-4">
+        <div className="flex flex-col gap-1">
+          <p className="text-lg font-semibold">Vídeo disponível</p>
+          <p className="text-muted-foreground">
+            Este encontro já aconteceu, mas você pode assistir ao vídeo completo.
+          </p>
+        </div>
+        <Button asChild size="lg">
+          <Link href={memberRecordingPath(creatorSlug, recording.slug)}>
+            <Film className="size-4" />
+            Assistir vídeo
+          </Link>
+        </Button>
+      </div>
+    );
+  }
+
   if (phase === "ended" && !joinOpen && !isOwner) {
     return (
       <div className="flex flex-col gap-1">
         <p className="text-lg font-semibold">Este evento já aconteceu</p>
         <p className="text-muted-foreground">
-          Se tiver gravação, ela aparece aqui quando o criador publicar.
+          Se tiver vídeo, ele aparece aqui quando o criador publicar.
         </p>
       </div>
     );
@@ -334,5 +378,47 @@ function JoinPanel({
         {hint && <p className="text-muted-foreground text-sm">{hint}</p>}
       </div>
     </div>
+  );
+}
+
+function AddToCalendarMenu({ event, creatorSlug }: { event: MemberEvent; creatorSlug: string }) {
+  const { areaName } = useCommunity();
+  const [open, setOpen] = useState(false);
+  const pageUrl =
+    typeof window === "undefined"
+      ? memberEventPath(creatorSlug, event.slug)
+      : new URL(memberEventPath(creatorSlug, event.slug), window.location.origin).toString();
+  const input = { event, areaName, pageUrl };
+
+  const options = [
+    { label: "Google Agenda", href: googleCalendarUrl(input), external: true },
+    { label: "Outlook", href: outlookCalendarUrl(input), external: true },
+    // Sem `download`: no iPhone/Mac o Safari abre "Adicionar ao Calendário" direto.
+    { label: "Apple / outro calendário", href: `/api/member-events/${event.id}/ics`, external: false },
+  ];
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="outline">
+          <CalendarPlus className="size-4" />
+          Adicionar à agenda
+          <ChevronDown className="size-4" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="flex min-w-56 flex-col gap-1">
+        {options.map((option) => (
+          <Button key={option.label} asChild variant="ghost" className="justify-start">
+            <a
+              href={option.href}
+              {...(option.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+              onClick={() => setOpen(false)}
+            >
+              {option.label}
+            </a>
+          </Button>
+        ))}
+      </PopoverContent>
+    </Popover>
   );
 }

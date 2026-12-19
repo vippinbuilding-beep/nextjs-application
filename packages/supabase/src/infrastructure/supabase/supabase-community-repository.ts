@@ -1,14 +1,18 @@
 import { supabase } from "../../client/client";
 import { COMMUNITY_BUCKET } from "../../constants/buckets";
 import { COMMUNITY_LIMITS } from "@vippin/core/domain/community";
+import { readPresenceRows } from "@vippin/core/domain/community-presence";
 import type {
   CommunityAttachment,
   CommunityChannel,
+  CommunityMembersPage,
   CommunityPerson,
   CommunityPost,
   CommunityPostPage,
   CommunityPostPolicy,
   CommunityReactionSummary,
+  PresenceActivity,
+  PresenceEntry,
 } from "@vippin/core/models/community";
 import type {
   CommunityChannelInput,
@@ -23,12 +27,13 @@ const REACTIONS = "community_reactions";
 const READS = "community_channel_reads";
 
 const POST_COLUMNS =
-  "id, channel_id, area_id, author_id, parent_id, body, attachments, mentions, reply_count, last_reply_at, pinned_at, edited_at, deleted_at, created_at";
+  "id, channel_id, area_id, author_id, reply_to_id, from_thread, body, attachments, mentions, pinned_at, edited_at, deleted_at, created_at";
 
 export type CommunityChannelRow = {
   id: string;
   area_id: string;
   name: string;
+  emoji?: string | null;
   description: string | null;
   post_policy: string;
   plan_ids: string[] | null;
@@ -42,12 +47,11 @@ export type CommunityPostRow = {
   channel_id: string;
   area_id: string;
   author_id: string;
-  parent_id: string | null;
+  reply_to_id: string | null;
+  from_thread: boolean | null;
   body: string | null;
   attachments: unknown;
   mentions: string[] | null;
-  reply_count: number | null;
-  last_reply_at: string | null;
   pinned_at: string | null;
   edited_at: string | null;
   deleted_at: string | null;
@@ -106,6 +110,7 @@ export function toCommunityChannel(row: CommunityChannelRow): CommunityChannel {
     id: row.id,
     areaId: row.area_id,
     name: row.name,
+    emoji: row.emoji ?? undefined,
     description: row.description ?? undefined,
     postPolicy: row.post_policy as CommunityPostPolicy,
     planIds: row.plan_ids && row.plan_ids.length > 0 ? row.plan_ids : undefined,
@@ -122,12 +127,11 @@ export function toCommunityPost(row: CommunityPostRow): CommunityPost {
     channelId: row.channel_id,
     areaId: row.area_id,
     authorId: row.author_id,
-    parentId: row.parent_id ?? undefined,
+    replyToId: row.reply_to_id ?? undefined,
+    fromThread: row.from_thread === true,
     body: row.body ?? "",
     attachments: toAttachments(row.attachments),
     mentions: row.mentions ?? [],
-    replyCount: row.reply_count ?? 0,
-    lastReplyAt: row.last_reply_at ? new Date(row.last_reply_at) : undefined,
     pinnedAt: row.pinned_at ? new Date(row.pinned_at) : undefined,
     editedAt: row.edited_at ? new Date(row.edited_at) : undefined,
     deletedAt: row.deleted_at ? new Date(row.deleted_at) : undefined,
@@ -139,6 +143,7 @@ function channelRow(data: CommunityChannelInput) {
   const description = data.description?.trim();
   return {
     name: data.name.trim().toLowerCase(),
+    emoji: data.emoji?.trim() ? data.emoji.trim() : null,
     description: description ? description : null,
     post_policy: data.postPolicy,
     plan_ids: data.planIds && data.planIds.length > 0 ? data.planIds : null,
@@ -220,7 +225,6 @@ export class SupabaseCommunityRepository implements CommunityRepository {
       .from(POSTS)
       .select(POST_COLUMNS)
       .eq("channel_id", channelId)
-      .is("parent_id", null)
       .order("created_at", { ascending: false })
       .limit(COMMUNITY_LIMITS.pageSize + 1);
     if (options?.before) request = request.lt("created_at", options.before.toISOString());
@@ -258,13 +262,10 @@ export class SupabaseCommunityRepository implements CommunityRepository {
     return data ? toCommunityPost(data as CommunityPostRow) : null;
   }
 
-  async listReplies(postId: string): Promise<CommunityPost[]> {
-    const { data, error } = await supabase
-      .from(POSTS)
-      .select(POST_COLUMNS)
-      .eq("parent_id", postId)
-      .order("created_at", { ascending: true })
-      .limit(500);
+  async getPostsByIds(postIds: string[]): Promise<CommunityPost[]> {
+    const ids = [...new Set(postIds)].slice(0, 100);
+    if (ids.length === 0) return [];
+    const { data, error } = await supabase.from(POSTS).select(POST_COLUMNS).in("id", ids);
     if (error) throw new Error(error.message);
     return ((data ?? []) as CommunityPostRow[]).map(toCommunityPost);
   }
@@ -275,7 +276,7 @@ export class SupabaseCommunityRepository implements CommunityRepository {
       .insert({
         channel_id: data.channelId,
         author_id: data.authorId,
-        parent_id: data.parentId ?? null,
+        reply_to_id: data.replyToId ?? null,
         body: data.body.trim(),
         attachments: data.attachments,
         mentions: data.mentions.slice(0, COMMUNITY_LIMITS.mentionsMax),
@@ -391,6 +392,18 @@ export class SupabaseCommunityRepository implements CommunityRepository {
     if (error) throw new Error(error.message);
   }
 
+  async getLastReadAt(channelId: string, userId: string): Promise<Date | undefined> {
+    const { data, error } = await supabase
+      .from(READS)
+      .select("last_read_at")
+      .eq("channel_id", channelId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    const value = (data?.last_read_at as string | null | undefined) ?? null;
+    return value ? new Date(value) : undefined;
+  }
+
   async getUnreadCounts(areaId: string): Promise<Record<string, number>> {
     const { data, error } = await supabase.rpc("get_channel_unread_counts", {
       p_area_id: areaId,
@@ -414,6 +427,25 @@ export class SupabaseCommunityRepository implements CommunityRepository {
     return body.people;
   }
 
+  async touchPresence(areaId: string, activity: PresenceActivity | undefined): Promise<void> {
+    const { error } = await supabase.rpc("touch_area_presence", {
+      p_area_id: areaId,
+      p_activity: activity ?? null,
+    });
+    if (error) throw new Error(error.message);
+  }
+
+  async leavePresence(areaId: string): Promise<void> {
+    const { error } = await supabase.rpc("leave_area_presence", { p_area_id: areaId });
+    if (error) throw new Error(error.message);
+  }
+
+  async listPresence(areaId: string): Promise<PresenceEntry[]> {
+    const { data, error } = await supabase.rpc("list_area_presence", { p_area_id: areaId });
+    if (error) throw new Error(error.message);
+    return readPresenceRows((data ?? []) as { user_id: string; activity: unknown }[]);
+  }
+
   async searchPeople(areaId: string, query: string): Promise<CommunityPerson[]> {
     const params = new URLSearchParams({ q: query });
     const response = await fetch(`/api/community/${areaId}/people?${params}`, {
@@ -422,6 +454,16 @@ export class SupabaseCommunityRepository implements CommunityRepository {
     if (!response.ok) throw await readApiError(response, "Não foi possível buscar membros.");
     const body = (await response.json()) as { people: CommunityPerson[] };
     return body.people;
+  }
+
+  async listMembers(areaId: string, offset: number, query: string): Promise<CommunityMembersPage> {
+    const params = new URLSearchParams({ offset: String(offset) });
+    if (query.trim()) params.set("q", query.trim());
+    const response = await fetch(`/api/community/${areaId}/members?${params}`, {
+      cache: "no-store",
+    });
+    if (!response.ok) throw await readApiError(response, "Não foi possível carregar os membros.");
+    return (await response.json()) as CommunityMembersPage;
   }
 
   async getMyMutedUntil(areaId: string, userId: string): Promise<Date | undefined> {

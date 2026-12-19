@@ -26,7 +26,25 @@ export interface RecurringProduct {
   interval: BillingInterval | null;
 }
 
+export interface CreateSubscriptionCustomerInput {
+  email: string;
+  name: string;
+  taxId: string;
+  cellphone: string;
+  /** Only with Pix (the card page asks for the address itself). */
+  address?: {
+    zipCode: string;
+    street: string;
+    number: string;
+    complement?: string;
+    neighborhood: string;
+    city: string;
+    state: string;
+  };
+}
+
 export interface CreateSubscriptionCheckoutInput {
+  customerId?: string;
   /** O id da nossa `member_subscriptions`. Repetido = o provedor devolve o mesmo checkout. */
   externalId: string;
   productId: string;
@@ -78,6 +96,7 @@ export interface CancelSubscriptionResult {
 }
 
 export interface SubscriptionGateway {
+  createCustomer(input: CreateSubscriptionCustomerInput): Promise<{ id: string }>;
   /** Produto com ciclo pelo `externalId`, ou null. */
   findRecurringProduct(externalId: string): Promise<RecurringProduct | null>;
   createRecurringProduct(input: CreateRecurringProductInput): Promise<RecurringProduct>;
@@ -110,7 +129,7 @@ export interface SubscriptionEventPayment {
   amountCents: number;
   /** Taxa do provedor nesta cobrança (ausente se o evento não trouxer). */
   feeCents?: number;
-  method: SubscriptionPaymentMethod;
+  method?: SubscriptionPaymentMethod;
   /** Status bruto do provedor (`APPROVED`, `PAID`, `FAILED`...). */
   status: string;
   createdAt?: Date;
@@ -133,5 +152,6 @@ export interface SubscriptionEvent {
   card?: { lastFour: string; brand: string };
   /** `cancelledDueTo` bruto; ver `parseCancelledDueTo`. */
   cancelledDueTo?: string | null;
+  rejectCode?: string;
   canceledAt?: Date;
 }

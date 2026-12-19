@@ -136,6 +136,9 @@ export async function createFixture(): Promise<Fixture> {
     tag,
     async cleanup() {
       await admin.from("creator_payout_locks").delete().eq("creator_id", creatorId);
+      // `recordings`/`recording_purchases` apontam para o perfil sem cascata.
+      await admin.from("recording_purchases").delete().eq("creator_id", creatorId);
+      await admin.from("recordings").delete().eq("creator_id", creatorId);
       for (const id of [memberId, creatorId]) {
         const { error } = await admin.auth.admin.deleteUser(id);
         if (error) console.error("[testes] não apagou o usuário de teste:", id, error.message);

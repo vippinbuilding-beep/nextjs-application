@@ -9,7 +9,7 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "test": "node --no-warnings --experimental-transform-types --import ./tests/harness/register.mjs --test 'tests/unit/**/*.test.ts'",
-    "test:integration": "VIPPIN_FAKE_GATEWAY=1 node --no-warnings --experimental-transform-types --import ./tests/harness/register.mjs --test --test-concurrency=1 'tests/integration/**/*.test.ts'"
+    "test:integration": "VIPPIN_FAKE_GATEWAY=1 node --no-warnings --experimental-transform-types --import ./tests/harness/register.mjs --import ./tests/harness/env.ts --test --test-concurrency=1 'tests/integration/**/*.test.ts'"
   },
   "dependencies": {
     "@abacatepay/sdk": "^1.2.0",
@@ -32,7 +32,8 @@
     "react-dom": "^19.0.0",
     "server-only": "^0.0.1",
     "sharp": "^0.33.5",
-    "tailwind-merge": "^2.6.0"
+    "tailwind-merge": "^2.6.0",
+    "tus-js-client": "^4.3.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.0.0",

@@ -1,3 +1,5 @@
+import type { MyMembershipSubscription } from "../models/member-area";
+import type { SubscriptionPaymentMethod } from "../payments/subscription-gateway";
 import type {
   BillingInterval,
   MemberSubscriptionCanceledBy,
@@ -203,3 +205,44 @@ export const SUBSCRIPTION_CANCEL_CAUSE_LABELS: Record<SubscriptionCancelCause, s
   account_closed: "Conta de pagamento encerrada",
   unknown: "Cancelada",
 };
+
+export function subscriptionCheckoutOptions(method: SubscriptionPaymentMethod) {
+  return {
+    methods: [method],
+    ...(method === "card" ? { maxInstallments: 1, retryPolicy: { ...SUBSCRIPTION_RETRY_POLICY } } : {}),
+  };
+}
+
+export function cancellationReversal(cause: SubscriptionCancelCause) {
+  if (cause === "customer_refund") return "refunded";
+  if (cause === "dispute") return "disputed";
+  return undefined;
+}
+
+export function paymentFailedNotice(method: SubscriptionPaymentMethod, accessUntilLabel: string): string {
+  return method === "pix"
+    ? `O banco recusou o débito do Pix Automático. Confira a autorização no app do seu banco para não perder o acesso, que vale até ${accessUntilLabel}.`
+    : `A AbacatePay vai tentar de novo nos próximos dias. Atualize o cartão para não perder o acesso, que vale até ${accessUntilLabel}.`;
+}
+
+export function membershipPaymentText(
+  subscription: Pick<MyMembershipSubscription, "paymentMethod" | "status" | "cardBrand" | "cardLastFour">,
+  graceEnd?: string
+) {
+  const { paymentMethod, status, cardBrand, cardLastFour } = subscription;
+  const suffix = graceEnd ? `; seu acesso vale até ${graceEnd}.` : ".";
+  if (paymentMethod === "pix") {
+    return {
+      label: "Pix Automático",
+      action: "Gerenciar pagamento",
+      failure: "O banco recusou o último débito. Confira a autorização do Pix Automático no app do seu banco" + suffix,
+    };
+  }
+  return {
+    label: cardBrand && cardLastFour
+      ? `${cardBrand.charAt(0).toUpperCase() + cardBrand.slice(1).toLowerCase()} final ${cardLastFour}`
+      : undefined,
+    action: status === "inadimplente" ? "Trocar cartão" : "Gerenciar pagamento",
+    failure: "A última cobrança não passou. A AbacatePay vai tentar de novo" + suffix,
+  };
+}

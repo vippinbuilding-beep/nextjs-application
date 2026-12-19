@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 
 import { MemberAreaCover } from "@/components/member-area/member-area-cover";
+import { MemberAreaGalleryEditor } from "@/components/member-area/member-area-gallery-editor";
 import { ImageUploadField } from "@/components/ui/file-upload-field";
+import { getMemberAreaLogoUrl } from "@/lib/supabase/storage";
 import { toast } from "@/lib/toast";
 import {
   MEMBER_AREA_COVER_ACCEPT,
@@ -40,6 +42,17 @@ export function MemberAreaForm({ creatorId, area, onSaved }: MemberAreaFormProps
   const [description, setDescription] = useState(area?.description ?? "");
   const [rules, setRules] = useState(area?.rules ?? "");
   const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  useEffect(() => {
+    if (!logoFile) {
+      setLogoPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(logoFile);
+    setLogoPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [logoFile]);
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -76,6 +89,10 @@ export function MemberAreaForm({ creatorId, area, onSaved }: MemberAreaFormProps
         saved = await memberAreaRepository.uploadCover(saved.id, coverFile);
         setCoverFile(null);
       }
+      if (logoFile) {
+        saved = await memberAreaRepository.uploadLogo(saved.id, logoFile);
+        setLogoFile(null);
+      }
       onSaved(saved);
       toast.success(area ? "Área atualizada." : "Área criada. Agora crie um plano.");
     } catch (err) {
@@ -88,7 +105,8 @@ export function MemberAreaForm({ creatorId, area, onSaved }: MemberAreaFormProps
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-6">
       <Card className="px-6 py-6 sm:px-10 sm:py-8">
         <FormSection
           title="Capa"
@@ -111,6 +129,33 @@ export function MemberAreaForm({ creatorId, area, onSaved }: MemberAreaFormProps
             onValidationError={setError}
             existingFileName={area?.coverPath && !coverFile ? "Capa atual" : null}
             hint="PNG, JPG, WEBP ou GIF até 5 MB, de preferência na horizontal (16:9)."
+            disabled={submitting}
+          />
+        </FormSection>
+
+        <FormSection
+          title="Logo da comunidade"
+          description="Aparece na barra das áreas, como o ícone de um servidor no Discord."
+        >
+          {(logoPreview || area?.logoPath) && (
+            <span className="bg-card relative block size-20 overflow-hidden rounded-2xl">
+              {/* eslint-disable-next-line @next/next/no-img-element -- blob preview or small API image */}
+              <img
+                src={logoPreview ?? getMemberAreaLogoUrl(area!.id, area!.logoPath)}
+                alt=""
+                className="size-full object-cover"
+              />
+            </span>
+          )}
+          <ImageUploadField
+            id="member-area-logo"
+            accept={MEMBER_AREA_COVER_ACCEPT}
+            file={logoFile}
+            onFileChange={setLogoFile}
+            validate={validateCoverFile}
+            onValidationError={setError}
+            existingFileName={area?.logoPath && !logoFile ? "Logo atual" : null}
+            hint="Imagem quadrada, PNG, JPG ou WEBP até 5 MB."
             disabled={submitting}
           />
         </FormSection>
@@ -141,7 +186,7 @@ export function MemberAreaForm({ creatorId, area, onSaved }: MemberAreaFormProps
               }
               className="min-h-32"
               maxLength={MEMBER_AREA_LIMITS.descriptionMax}
-              placeholder="Encontros ao vivo toda semana, gravações e um espaço para trocar ideia."
+              placeholder="Encontros ao vivo toda semana, vídeos e um espaço para trocar ideia."
               disabled={submitting}
             />
             <p className="text-muted-foreground text-right text-xs">
@@ -183,6 +228,9 @@ export function MemberAreaForm({ creatorId, area, onSaved }: MemberAreaFormProps
           {submitting ? "Salvando..." : area ? "Salvar alterações" : "Criar área"}
         </Button>
       </div>
-    </form>
+      </form>
+
+      {area && <MemberAreaGalleryEditor areaId={area.id} />}
+    </div>
   );
 }

@@ -2,6 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 
+import { toMemberAreaPreview } from "@/lib/member-area/preview";
 import { createSupabaseServerClient } from "@vippin/supabase/client/server";
 
 /**
@@ -65,7 +66,7 @@ export function parseCreatorSlug(raw: string): string {
   return decodeURIComponent(raw).replace(/^@/, "");
 }
 
-const MEMBER_AREA_COLUMNS = "id, creator_id, name, description, rules, cover_path, status";
+const MEMBER_AREA_COLUMNS = "id, creator_id, name, description, rules, cover_path, banner_path, logo_path, status";
 
 /**
  * Área de membros do criador. A RLS devolve só a área publicada para o
@@ -81,6 +82,13 @@ export const getCreatorMemberArea = cache(async (creatorId: string) => {
   return data;
 });
 
+/** Páginas opcionais ligadas pelo admin na área (ex.: `jobs`). Público pela RLS. */
+export const getMemberAreaPages = cache(async (areaId: string): Promise<string[]> => {
+  const supabase = await getRequestSupabase();
+  const { data } = await supabase.from("member_area_pages").select("page").eq("area_id", areaId);
+  return (data ?? []).map((row) => row.page as string);
+});
+
 export const getActiveMemberPlans = cache(async (areaId: string) => {
   const supabase = await getRequestSupabase();
   const { data } = await supabase
@@ -91,4 +99,15 @@ export const getActiveMemberPlans = cache(async (areaId: string) => {
     .order("sort_order", { ascending: true })
     .order("created_at", { ascending: true });
   return data ?? [];
+});
+
+/**
+ * Canais e próximos eventos da apresentação pública da área. Em erro, `null`:
+ * a página segue sem essas seções.
+ */
+export const getMemberAreaPreview = cache(async (areaId: string) => {
+  const supabase = await getRequestSupabase();
+  const { data, error } = await supabase.rpc("get_member_area_preview", { p_area_id: areaId });
+  if (error) return null;
+  return toMemberAreaPreview(data);
 });

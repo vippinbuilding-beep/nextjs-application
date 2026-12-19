@@ -32,7 +32,7 @@ export async function claimProfileSlug(
  * Product slugs that would collide with static routes under `/@{slug}/...`
  * (área de membros). Mirrors the `products_slug_not_reserved` CHECK.
  */
-const RESERVED_PRODUCT_SLUGS = new Set(["membros", "eventos"]);
+const RESERVED_PRODUCT_SLUGS = new Set(["membros", "eventos", "videos", "gravacoes"]);
 
 /** Mirrors `private.claim_product_slug` — server-only, uses service role. */
 export async function claimProductSlug(

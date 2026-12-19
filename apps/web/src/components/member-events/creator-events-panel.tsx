@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { CreatorModuleHeader } from "@/components/creator/creator-module-header";
+import { MemberAreaPanelNav } from "@/components/member-area/member-area-panel-nav";
 import { EventPhaseBadge } from "@/components/member-events/event-phase-badge";
 import { MemberEventCover } from "@/components/member-events/member-event-cover";
 import { MemberEventForm } from "@/components/member-events/member-event-form";
@@ -294,12 +295,7 @@ function EventsList({
   return (
     <div className="flex flex-col gap-16">
       <div className="flex flex-col gap-4">
-        <Button asChild variant="ghost" className="-ml-3 w-fit">
-          <Link href="/painel/membros">
-            <ArrowLeft className="size-4" />
-            Área de membros
-          </Link>
-        </Button>
+        <MemberAreaPanelNav creatorSlug={creatorSlug} />
         <CreatorModuleHeader
           title="Eventos"
           description="Encontros ao vivo pelo Google Meet. O link só aparece para quem participa, a partir de 15 minutos antes."

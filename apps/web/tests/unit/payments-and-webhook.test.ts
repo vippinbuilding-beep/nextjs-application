@@ -101,3 +101,49 @@ test("webhook: subscription.* normalizado, com motivo do cancelamento e cartão"
   assert.deepEqual(event?.card, { lastFour: "4242", brand: "VISA" });
   assert.equal(parseSubscriptionEvent({ id: "log_5", event: "subscription.completed", data: {} }), null);
 });
+
+test("falha de débito aceita rejectCode textual nas duas posições", () => {
+  // A partial payment must not imply card when the method is missing.
+  const parse = (data: object) => parseSubscriptionEvent({
+    id: "log_6", event: "subscription.payment_failed", data: { subscription: { id: "subs_1" }, ...data },
+  });
+  const event = parse({ payment: { id: "pay_1", amount: 100, rejectCode: "AB01" }, rejectCode: "AB02" });
+  assert.equal(event?.rejectCode, "AB01");
+  assert.equal(event?.payment?.method, undefined);
+  assert.equal(parse({ rejectCode: "AB02" })?.rejectCode, "AB02");
+  assert.equal(parse({ payment: { rejectCode: 42 }, rejectCode: false })?.rejectCode, undefined);
+});
+
+test("webhook preserva o motivo de cancelamento do Pix", () => {
+  // The sync uses the raw provider reason to decide access.
+  const reason = "pix_automatic_authorization_refused";
+  assert.equal(parseSubscriptionEvent({
+    id: "log_7", event: "subscription.cancelled",
+    data: { subscription: { id: "subs_1", cancelledDueTo: reason } },
+  })?.cancelledDueTo, reason);
+});
+
+test("webhook: método de pagamento desconhecido conta como cartão (D+30)", () => {
+  // Bug: um método com nome novo (ex.: CREDIT_CARD) ficava sem método e herdava
+  // o Pix da assinatura, liberando em D+7 uma cobrança de cartão.
+  const parse = (payment: object) =>
+    parseSubscriptionEvent({
+      id: "log_m",
+      event: "subscription.renewed",
+      data: { subscription: { id: "subs_1", status: "ACTIVE" }, payment: { id: "pay_m", amount: 100, ...payment } },
+    });
+  assert.equal(parse({ methods: ["CREDIT_CARD"] })?.payment?.method, "card");
+  assert.equal(parse({ methods: ["PIX"] })?.payment?.method, "pix");
+  assert.equal(parse({ methods: ["CARD"] })?.payment?.method, "card");
+  // Sem o campo, a cobrança segue o método da assinatura.
+  assert.equal(parse({})?.payment?.method, undefined);
+});
+
+test("sync uses a matching event customer when the provider omits it", async () => {
+  const { subscriptionCustomerFields } = await import("@/lib/member-subscriptions/sync-server");
+  const provider = { id: "subs_1", customerId: "" };
+  const event = { subscriptionId: "subs_1", customerId: "cust_event" };
+  assert.deepEqual(subscriptionCustomerFields(provider, event), { abacate_customer_id: "cust_event" });
+  assert.deepEqual(subscriptionCustomerFields(provider, { ...event, subscriptionId: "subs_2" }), {});
+  assert.deepEqual(subscriptionCustomerFields(provider), {});
+});

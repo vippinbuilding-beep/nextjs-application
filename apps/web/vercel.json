@@ -6,6 +6,14 @@
     {
       "path": "/api/cron/daily-payments",
       "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/cron/jobs-collect",
+      "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/cron/jobs-collect?turno=tarde",
+      "schedule": "0 21 * * *"
     }
   ]
 }

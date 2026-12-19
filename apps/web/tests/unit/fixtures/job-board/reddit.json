@@ -1,0 +1,57 @@
+[
+  {
+    "id": "t3_1hx0001",
+    "parsedId": "1hx0001",
+    "url": "https://www.reddit.com/r/forhire/comments/1hx0001/hiring_video_editor_for_youtube_shorts/",
+    "username": "contratante_exemplo",
+    "title": "[Hiring] Video editor for YouTube Shorts - $40 per short",
+    "communityName": "r/forhire",
+    "parsedCommunityName": "forhire",
+    "body": "Looking for an editor to cut 10 shorts per week from podcast episodes. Paid trial available.",
+    "createdAt": "2026-12-16T05:23:15.000Z",
+    "dataType": "post"
+  },
+  {
+    "id": "t3_1hx0002",
+    "parsedId": "1hx0002",
+    "url": "https://www.reddit.com/r/forhire/comments/1hx0002/for_hire_video_editor/",
+    "username": "editor_exemplo",
+    "title": "[For Hire] Video editor with 5 years of experience",
+    "communityName": "r/forhire",
+    "parsedCommunityName": "forhire",
+    "body": "I edit YouTube videos, check my portfolio and send me a DM for rates and samples.",
+    "createdAt": "2026-12-16T06:00:00.000Z",
+    "dataType": "post"
+  },
+  {
+    "id": "t3_1hx0003",
+    "parsedId": "1hx0003",
+    "url": "https://www.reddit.com/r/forhire/comments/1hx0003/hiring_web_developer/",
+    "username": "outro",
+    "title": "[Hiring] Web developer for a Shopify store",
+    "communityName": "r/forhire",
+    "parsedCommunityName": "forhire",
+    "body": "Need a developer to build a Shopify theme, budget around $500 for the project.",
+    "createdAt": "2026-12-16T07:00:00.000Z",
+    "dataType": "post"
+  },
+  {
+    "id": "t3_1hx0004",
+    "parsedId": "1hx0004",
+    "url": "https://www.reddit.com/r/HireAVideoEditor/comments/1hx0004/need_an_editor_for_my_gaming_channel/",
+    "username": "gamer_exemplo",
+    "title": "Need an editor for my gaming channel",
+    "communityName": "r/HireAVideoEditor",
+    "parsedCommunityName": "HireAVideoEditor",
+    "body": "Looking for someone to edit 2 long videos per week, around 20 minutes each. Beginners welcome.",
+    "createdAt": "2026-12-16T08:00:00.000Z",
+    "dataType": "post"
+  },
+  {
+    "id": "t1_comment01",
+    "url": "https://www.reddit.com/r/HireAVideoEditor/comments/1hx0004/x/comment01/",
+    "body": "Interested, sent a DM with my portfolio and rates",
+    "createdAt": "2026-12-16T09:00:00.000Z",
+    "dataType": "comment"
+  }
+]

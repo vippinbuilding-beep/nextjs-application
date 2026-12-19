@@ -8,8 +8,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@vippin/ui/card";
 import { StatCard } from "@vippin/ui/stat-card";
 
 import { isAdminEmail } from "@/lib/admin/allowlist";
+import { getCreatorJobsBoard } from "@/lib/admin/member-area-pages";
 
-import { makeUserAdmin } from "./actions";
+import { makeUserAdmin, setCreatorJobsBoard } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,10 @@ export default async function UsuarioDetalhePage({
 
   const displayName =
     user.creatorName || user.displayName || user.name || user.email || user.id;
-  const alreadyAdmin = await isAdminEmail(user.email);
+  const [alreadyAdmin, jobsBoard] = await Promise.all([
+    isAdminEmail(user.email),
+    getCreatorJobsBoard(user.id).catch(() => null),
+  ]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -90,6 +94,29 @@ export default async function UsuarioDetalhePage({
           )}
         </CardContent>
       </Card>
+
+      {jobsBoard && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Página de vagas de edição de vídeo</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form
+              action={setCreatorJobsBoard.bind(null, user.id, !jobsBoard.enabled)}
+              className="flex flex-col gap-2"
+            >
+              <p className="text-muted-foreground text-sm font-medium">
+                {jobsBoard.enabled
+                  ? `Ligada na área "${jobsBoard.areaName}": todos os membros veem o item Vagas.`
+                  : `Desligada na área "${jobsBoard.areaName}". Ligar mostra o item Vagas para todos os membros.`}
+              </p>
+              <Button type="submit" variant="outline" className="w-fit">
+                {jobsBoard.enabled ? "Desligar página de vagas" : "Ligar página de vagas"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      )}
 
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold text-muted-foreground">

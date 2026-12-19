@@ -1,6 +1,8 @@
 import { memberEventEndsAt } from "@vippin/core/domain/member-event";
 import type { MemberEvent } from "@vippin/core/models/member-event";
 
+import { memberEventCalendarDescription } from "./calendar-links";
+
 /**
  * Arquivo `.ics` (RFC 5545) de um evento, sem dependência. Horários em UTC
  * (`...Z`), então não precisa de VTIMEZONE. O link do Meet NUNCA entra: a
@@ -57,12 +59,7 @@ export function buildMemberEventIcs({
   pageUrl,
   now = new Date(),
 }: MemberEventIcsInput): string {
-  const description = [
-    event.description?.trim(),
-    `Para entrar na chamada, abra a página do evento (o link libera 15 minutos antes): ${pageUrl}`,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
+  const description = memberEventCalendarDescription(event, pageUrl);
 
   const lines = [
     "BEGIN:VCALENDAR",

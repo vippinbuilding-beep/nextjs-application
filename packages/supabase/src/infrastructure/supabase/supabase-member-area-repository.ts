@@ -8,6 +8,7 @@ import type {
   MemberArea,
   MemberAreaMember,
   MemberAreaStatus,
+  MemberAreaSummary,
   MemberPlan,
   Membership,
   MembershipSource,
@@ -34,6 +35,10 @@ type MemberAreaRow = {
   rules: string | null;
   cover_path: string | null;
   cover_mime: string | null;
+  banner_path?: string | null;
+  banner_mime?: string | null;
+  logo_path?: string | null;
+  logo_mime?: string | null;
   status: string;
   created_at: string | null;
   updated_at: string | null;
@@ -145,7 +150,35 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
     return { cancelPending: body?.cancelPending === true, inBackground: body?.inBackground === true };
   }
 
-  async uploadCover(areaId: string, file: File): Promise<MemberArea> {
+  uploadCover(areaId: string, file: File): Promise<MemberArea> {
+    return this.uploadImage(areaId, file, "cover");
+  }
+
+  uploadBanner(areaId: string, file: File): Promise<MemberArea> {
+    return this.uploadImage(areaId, file, "banner");
+  }
+
+  uploadLogo(areaId: string, file: File): Promise<MemberArea> {
+    return this.uploadImage(areaId, file, "logo");
+  }
+
+  async removeLogo(areaId: string): Promise<void> {
+    const { error } = await supabase
+      .from(AREAS)
+      .update({ logo_path: null, logo_mime: null })
+      .eq("id", areaId);
+    if (error) throw mapWriteError(error);
+  }
+
+  async removeBanner(areaId: string): Promise<void> {
+    const { error } = await supabase
+      .from(AREAS)
+      .update({ banner_path: null, banner_mime: null })
+      .eq("id", areaId);
+    if (error) throw mapWriteError(error);
+  }
+
+  private async uploadImage(areaId: string, file: File, kind: "cover" | "banner" | "logo"): Promise<MemberArea> {
     const response = await fetch(`/api/member-areas/${areaId}/upload-url`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -153,10 +186,18 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
         fileName: file.name,
         contentType: file.type || undefined,
         size: file.size,
+        kind,
       }),
     });
     if (!response.ok) {
-      throw await readApiError(response, "Falha ao preparar o envio da capa.");
+      throw await readApiError(
+        response,
+        kind === "banner"
+          ? "Falha ao preparar o envio do banner."
+          : kind === "logo"
+            ? "Falha ao preparar o envio da logo."
+            : "Falha ao preparar o envio da capa.",
+      );
     }
 
     const { path, token } = (await response.json()) as { path: string; token: string };
@@ -169,7 +210,7 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
 
     const { data, error } = await supabase
       .from(AREAS)
-      .update({ cover_path: path, cover_mime: mime })
+      .update({ [`${kind}_path`]: path, [`${kind}_mime`]: mime })
       .eq("id", areaId)
       .select("*")
       .single();
@@ -298,11 +339,27 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
     }
   }
 
+  async listMySummaries(): Promise<MemberAreaSummary[]> {
+    const { data, error } = await supabase.rpc("get_my_member_area_summaries");
+    if (error) throw new Error(error.message);
+    return (
+      (data ?? []) as {
+        area_id: string;
+        unread_count: number;
+        next_event_starts_at: string | null;
+      }[]
+    ).map((row) => ({
+      areaId: row.area_id,
+      unreadCount: row.unread_count,
+      nextEventStartsAt: row.next_event_starts_at ? new Date(row.next_event_starts_at) : undefined,
+    }));
+  }
+
   async listMyMemberships(userId: string): Promise<MyMembership[]> {
     const { data, error } = await supabase
       .from(MEMBERSHIPS)
       .select(
-        "*, member_plans ( name ), member_areas ( id, name, description, cover_path, creator_id, status )"
+        "*, member_plans ( name ), member_areas ( id, name, description, cover_path, logo_path, creator_id, status )"
       )
       .eq("user_id", userId)
       .in("status", [...MEMBERSHIP_ACCESS_STATUSES])
@@ -316,6 +373,7 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
         name: string;
         description: string | null;
         cover_path: string | null;
+        logo_path?: string | null;
         creator_id: string;
         status: string;
       } | null;
@@ -350,7 +408,7 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
       const { data: subscriptions, error: subscriptionsError } = await supabase
         .from("member_subscriptions")
         .select(
-          "id, membership_id, interval, amount_cents, status, current_period_end, canceled_at, card_brand, card_last_four, created_at"
+          "id, membership_id, interval, amount_cents, status, current_period_end, canceled_at, checkout_method, card_brand, card_last_four, created_at"
         )
         .in("membership_id", subscribedIds)
         .order("created_at", { ascending: false });
@@ -374,6 +432,7 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
           name: area.name,
           description: area.description ?? undefined,
           coverPath: area.cover_path ?? undefined,
+          logoPath: area.logo_path ?? undefined,
           creatorId: area.creator_id,
           creatorName:
             (creator?.creator_name as string | null) ??
@@ -418,6 +477,10 @@ export function toMemberArea(row: MemberAreaRow): MemberArea {
     rules: row.rules ?? undefined,
     coverPath: row.cover_path ?? undefined,
     coverMime: row.cover_mime ?? undefined,
+    bannerPath: row.banner_path ?? undefined,
+    bannerMime: row.banner_mime ?? undefined,
+    logoPath: row.logo_path ?? undefined,
+    logoMime: row.logo_mime ?? undefined,
     status: row.status as MemberAreaStatus,
     createdAt: row.created_at ? new Date(row.created_at) : new Date(),
     updatedAt: row.updated_at ? new Date(row.updated_at) : new Date(),
@@ -432,6 +495,7 @@ type SubscriptionSummaryRow = {
   status: MyMembershipSubscription["status"];
   current_period_end: string | null;
   canceled_at: string | null;
+  checkout_method: MyMembershipSubscription["paymentMethod"];
   card_brand: string | null;
   card_last_four: string | null;
 };
@@ -444,6 +508,7 @@ function toSubscriptionSummary(row: SubscriptionSummaryRow): MyMembershipSubscri
     status: row.status,
     currentPeriodEnd: row.current_period_end ? new Date(row.current_period_end) : undefined,
     canceledAt: row.canceled_at ? new Date(row.canceled_at) : undefined,
+    paymentMethod: row.checkout_method,
     cardBrand: row.card_brand ?? undefined,
     cardLastFour: row.card_last_four ?? undefined,
   };

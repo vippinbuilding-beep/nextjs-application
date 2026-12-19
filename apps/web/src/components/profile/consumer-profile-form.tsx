@@ -102,7 +102,7 @@ export function ConsumerProfileForm() {
   }
 
   if (!hydrated) {
-    return <ScreenLoading background="primary" />
+    return <ScreenLoading />
   }
 
   const previewName =

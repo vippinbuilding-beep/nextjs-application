@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 
-/** Cores das partículas: só tokens (amarelo, violeta, aurora, verde). */
+/** Cores das partículas: só tokens (amarelo, foco, cinza, verde). */
 const PARTICLE_COLORS = ["var(--primary)", "var(--ring)", "var(--aurora)", "var(--success)"];
 
 /** Partículas da comemoração: ângulo, distância, tamanho e cor de cada uma. */

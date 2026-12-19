@@ -33,6 +33,9 @@ async function once(key: "onGet" | "onCancel" | "onDelete") {
 
 export function getSubscriptionGateway() {
   return {
+    async createCustomer() {
+      return { id: "cust_fake" };
+    },
     async findRecurringProduct(externalId: string) {
       return fake.products.get(externalId) ?? null;
     },
@@ -53,11 +56,12 @@ export function getSubscriptionGateway() {
       fake.products.set(input.externalId, product);
       return product;
     },
-    async createSubscriptionCheckout(input: { externalId: string }) {
+    async createSubscriptionCheckout(input: { externalId: string; customerId?: string }) {
       const existing = fake.checkouts.get(input.externalId);
       if (existing) return { ...existing, status: "pending", amountCents: 0 };
       const checkout = {
         id: `bill_fake_${fake.checkouts.size + 1}_${Date.now()}`,
+        customerId: input.customerId,
         url: `https://pay.example.test/${input.externalId}`,
         externalId: input.externalId,
       };
@@ -84,6 +88,8 @@ export function getSubscriptionGateway() {
 }
 
 export const pix = {
+  chargeStatus: "pending" as "pending" | "paid" | "expired",
+  charges: [] as { amountCents: number; description?: string; metadata: { recordingPurchaseId: string } }[],
   fail: false,
   networkError: false,
   delayMs: 0,
@@ -93,6 +99,11 @@ export const pix = {
 
 export function getPaymentGateway() {
   return {
+    async getPixChargeStatus() { return pix.chargeStatus; },
+    async createPixCharge(input: typeof pix.charges[number]) {
+      pix.charges.push(input);
+      return { id: crypto.randomUUID(), brCode: "code", brCodeBase64: "image", expiresAt: new Date(Date.now() + 3600000) };
+    },
     async sendPix(input: { amountCents: number; externalId: string }) {
       if (pix.fail) throw new AbacatePayApiError("Pix falso recusado", 400);
       if (pix.networkError) throw new TypeError("fetch failed");

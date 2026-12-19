@@ -97,6 +97,19 @@ export class SupabaseMemberEventRepository implements MemberEventRepository {
       .filter((event) => memberEventEndsAt(event).getTime() > now);
   }
 
+  async listInRange(areaId: string, from: Date, to: Date): Promise<MemberEvent[]> {
+    const { data, error } = await supabase
+      .from(EVENTS)
+      .select(EVENT_COLUMNS)
+      .eq("area_id", areaId)
+      // Cancelled events stay, crossed out, as in the list view.
+      .gte("starts_at", from.toISOString())
+      .lt("starts_at", to.toISOString())
+      .order("starts_at", { ascending: true });
+    if (error) throw new Error("Não foi possível carregar a agenda.");
+    return (data as MemberEventRow[]).map(toMemberEvent);
+  }
+
   async listPast(areaId: string, limit = 50): Promise<MemberEvent[]> {
     const now = Date.now();
     const { data, error } = await supabase

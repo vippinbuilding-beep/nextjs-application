@@ -281,6 +281,7 @@ export async function notifyCreatorWithdrawSent(input: {
   orderCount: number;
   askMeCount: number;
   membershipCount?: number;
+  recordingCount?: number;
 }): Promise<void> {
   const parts: string[] = [];
   if (input.orderCount > 0) {
@@ -296,6 +297,9 @@ export async function notifyCreatorWithdrawSent(input: {
     );
   }
 
+  if (input.recordingCount) {
+    parts.push(input.recordingCount === 1 ? "1 vídeo" : `${input.recordingCount} vídeos`);
+  }
   if ((input.membershipCount ?? 0) > 0) {
     parts.push(
       input.membershipCount === 1 ? "1 assinatura" : `${input.membershipCount} assinaturas`
@@ -332,6 +336,7 @@ export async function notifyCreatorWithdrawFailed(input: {
   orderCount: number;
   askMeCount: number;
   membershipCount?: number;
+  recordingCount?: number;
   error: string;
 }): Promise<void> {
   await createNotification({

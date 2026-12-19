@@ -8,6 +8,12 @@ export interface MemberArea {
   rules?: string;
   coverPath?: string;
   coverMime?: string;
+  /** Banner at the top of the area's sidebar; falls back to the cover. */
+  bannerPath?: string;
+  bannerMime?: string;
+  /** Community logo (square), shown in the areas bar instead of the initials. */
+  logoPath?: string;
+  logoMime?: string;
   status: MemberAreaStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -70,6 +76,7 @@ export interface MemberAreaMember extends Membership {
 
 /** Resumo da assinatura que mantém uma membership (`source = 'subscription'`). */
 export interface MyMembershipSubscription {
+  paymentMethod: "card" | "pix";
   id: string;
   interval: "month" | "year";
   amountCents: number;
@@ -90,8 +97,46 @@ export interface MyMembership extends Membership {
     name: string;
     description?: string;
     coverPath?: string;
+    logoPath?: string;
     creatorId: string;
     creatorName: string;
     creatorSlug?: string;
+  };
+}
+
+/** Resumo de uma área para "Minhas áreas": não lidas e próximo evento. */
+export interface MemberAreaSummary {
+  areaId: string;
+  /** Soma das não lidas dos canais (cada canal conta até 100). */
+  unreadCount: number;
+  nextEventStartsAt?: Date;
+}
+
+/** Imagem ou vídeo da galeria da página pública da área (ordem = `sortOrder`). */
+export interface MemberAreaMedia {
+  id: string;
+  kind: "image" | "video";
+  /** URL já pronta para o navegador (signed URL ou arquivo público). */
+  src: string;
+  /** Quadro mostrado antes de o vídeo tocar e na miniatura. */
+  posterSrc?: string;
+  alt: string;
+}
+
+/** Avaliação pública da área, deixada por quem é (ou foi) membro. */
+export interface MemberAreaReview {
+  id: string;
+  /** 1 a 5. */
+  rating: number;
+  text: string;
+  createdAt: Date;
+  /** Quanto tempo a pessoa era membro quando avaliou. */
+  memberForDays: number;
+  stillMember: boolean;
+  author: {
+    id: string;
+    name: string;
+    avatarPath?: string;
+    avatarUrl?: string;
   };
 }

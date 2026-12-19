@@ -74,7 +74,13 @@ export async function requireMemberEventAccess(eventId: string): Promise<MemberE
     areaName: area.name as string,
   };
   if (access.isOwner) return access;
-  if (area.status !== "active") throw notFound;
+  // Buyers already know the linked event, but the purchase never grants Meet access.
+  async function denied() {
+    const { data } = await admin.from("recording_purchases").select("id")
+      .eq("event_id", eventId).eq("buyer_id", access.userId).eq("status", "paid").limit(1).maybeSingle();
+    return data ? new MemberAreaApiError("A compra não inclui o encontro ao vivo.", 403) : notFound;
+  }
+  if (area.status !== "active") throw await denied();
 
   const { data: membership, error: membershipError } = await admin
     .from("memberships")
@@ -83,14 +89,14 @@ export async function requireMemberEventAccess(eventId: string): Promise<MemberE
     .eq("user_id", user.id)
     .maybeSingle();
   if (membershipError) throw new MemberAreaApiError(membershipError.message, 500);
-  if (!membership) throw notFound;
+  if (!membership) throw await denied();
 
   const active = isMembershipActive({
     status: membership.status as MembershipStatus,
     activeUntil: membership.active_until ? new Date(membership.active_until) : undefined,
   });
   const inPlan = !event.planIds || event.planIds.includes(membership.plan_id as string);
-  if (!active || !inPlan) throw notFound;
+  if (!active || !inPlan) throw await denied();
 
   return access;
 }

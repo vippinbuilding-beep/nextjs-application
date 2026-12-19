@@ -1,7 +1,8 @@
 import "server-only";
 
+import { MEMBER_DIRECTORY_PAGE_SIZE, sanitizePeopleQuery } from "@vippin/core/domain/community";
 import { MEMBERSHIP_ACCESS_STATUSES, membershipStatusGrantsAccess } from "@vippin/core/domain/member-area";
-import type { CommunityPerson } from "@vippin/core/models/community";
+import type { CommunityMembersPage, CommunityPerson } from "@vippin/core/models/community";
 import type { MembershipStatus } from "@vippin/core/models/member-area";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import { createSupabaseServerClient } from "@vippin/supabase/client/server";
@@ -133,8 +134,7 @@ export async function searchCommunityPeople(
   viewer: CommunityViewer,
   query: string
 ): Promise<CommunityPerson[]> {
-  // Vírgula, aspas e parênteses quebram a sintaxe do filtro `or`.
-  const term = query.trim().replace(/^@/, "").replace(/[,()"]/g, "").slice(0, 40);
+  const term = sanitizePeopleQuery(query);
   const like = `%${escapeLike(term)}%`;
   const profileFilter = `creator_name.ilike.${like},name.ilike.${like},display_name.ilike.${like},slug.ilike.${like}`;
   const admin = createSupabaseAdminClient();
@@ -161,4 +161,65 @@ export async function searchCommunityPeople(
     ...((members.data ?? []) as unknown as { profiles: PersonRow }[]).map((row) => row.profiles),
   ];
   return rows.slice(0, 8).map((row) => toPerson(row, viewer.creatorId));
+}
+
+/**
+ * "Membros" tab: active members of the area, paginated, with optional search.
+ * Public profile data (name, @, photo) plus the plan name as the member's role
+ * (Discord-style, asked by the owner on 19/12/2026); never e-mail or payments.
+ */
+export async function listCommunityMembers(
+  viewer: CommunityViewer,
+  options: { offset: number; query: string }
+): Promise<CommunityMembersPage> {
+  const term = sanitizePeopleQuery(options.query);
+  const offset = Number.isSafeInteger(options.offset) && options.offset > 0 ? options.offset : 0;
+  const like = `%${escapeLike(term)}%`;
+  const profileFilter = `creator_name.ilike.${like},name.ilike.${like},display_name.ilike.${like},slug.ilike.${like}`;
+  const admin = createSupabaseAdminClient();
+
+  let membersRequest = admin
+    .from("memberships")
+    .select(`user_id, member_plans ( name ), profiles!memberships_user_id_fkey!inner(${PERSON_COLUMNS})`, {
+      count: "exact",
+    })
+    .eq("area_id", viewer.areaId)
+    .in("status", [...MEMBERSHIP_ACCESS_STATUSES])
+    .or(`active_until.is.null,active_until.gt.${new Date().toISOString()}`)
+    .neq("user_id", viewer.creatorId)
+    // user_id breaks ties: rows with the same created_at keep one order, so
+    // pages never repeat or skip anyone.
+    .order("created_at", { ascending: true })
+    .order("user_id", { ascending: true })
+    .range(offset, offset + MEMBER_DIRECTORY_PAGE_SIZE - 1);
+  if (term) membersRequest = membersRequest.or(profileFilter, { referencedTable: "profiles" });
+
+  let ownerRequest = admin.from("profiles").select(PERSON_COLUMNS).eq("id", viewer.creatorId);
+  if (term) ownerRequest = ownerRequest.or(profileFilter);
+
+  const [members, owner] = await Promise.all([
+    membersRequest,
+    offset === 0 ? ownerRequest : Promise.resolve({ data: [], error: null }),
+  ]);
+  // Past the end (members left since the last page): an empty page, not an error.
+  if (members.error?.code === "PGRST103") return { people: [], total: 0, hasMore: false };
+  if (members.error) throw new MemberAreaApiError(members.error.message, 500);
+  if (owner.error) throw new MemberAreaApiError(owner.error.message, 500);
+
+  const ownerPeople = ((owner.data ?? []) as PersonRow[]).map((row) => ({
+    ...toPerson(row, viewer.creatorId),
+    role: "Criador",
+  }));
+  const memberPeople = (
+    (members.data ?? []) as unknown as { profiles: PersonRow; member_plans: { name: string } | null }[]
+  ).map((row) => ({
+    ...toPerson(row.profiles, viewer.creatorId),
+    role: row.member_plans?.name ?? undefined,
+  }));
+  const total = members.count ?? 0;
+  return {
+    people: [...ownerPeople, ...memberPeople],
+    total,
+    hasMore: offset + MEMBER_DIRECTORY_PAGE_SIZE < total,
+  };
 }

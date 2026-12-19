@@ -85,6 +85,13 @@ where area_id = '00000000-0000-4000-b100-000000000001' and name = 'avisos';
 update public.community_channels set id = '00000000-0000-4000-d100-000000000002'
 where area_id = '00000000-0000-4000-b100-000000000001' and name = 'geral';
 
+-- Posts de B (como postgres) para as citações de A: um em #geral e um em #vip.
+insert into public.community_posts (id, channel_id, area_id, author_id, body) values
+  ('00000000-0000-4000-e100-000000000004', '00000000-0000-4000-d100-000000000002',
+   '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000003', 'Bom dia, pessoal'),
+  ('00000000-0000-4000-e100-000000000005', '00000000-0000-4000-d100-000000000003',
+   '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000003', 'Só no vip');
+
 -- ── Membro A (plano A) ──────────────────────────────────────────────────────
 
 set local role authenticated;
@@ -165,6 +172,64 @@ begin
     assert false, 'A: contador de respostas é só do trigger';
   exception when raise_exception then null;
   end;
+
+  -- Resposta citada: cita o post de B em #geral e entra no fluxo do canal.
+  insert into public.community_posts (id, channel_id, area_id, author_id, reply_to_id, body)
+  values (
+    '00000000-0000-4000-e100-000000000006', geral, '00000000-0000-4000-b100-000000000001',
+    '00000000-0000-4000-a100-000000000002', '00000000-0000-4000-e100-000000000004', 'Bom dia, Bia!'
+  )
+  returning * into saved;
+  assert saved.reply_to_id = '00000000-0000-4000-e100-000000000004'
+    and saved.parent_id is null
+    and not saved.from_thread, 'A: resposta citada grava reply_to_id';
+
+  begin
+    update public.community_posts set reply_to_id = null
+    where id = '00000000-0000-4000-e100-000000000006';
+    assert false, 'A: citação não muda depois de enviada';
+  exception when raise_exception then null;
+  end;
+
+  begin
+    insert into public.community_posts (channel_id, area_id, author_id, reply_to_id, body)
+    values (
+      geral, '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000002',
+      '00000000-0000-4000-e100-000000000005', 'Citando o vip'
+    );
+    assert false, 'A: citação de outro canal deveria falhar';
+  exception when raise_exception then null;
+  end;
+
+  -- Citar mensagem apagada.
+  insert into public.community_posts (id, channel_id, area_id, author_id, body)
+  values (
+    '00000000-0000-4000-e100-000000000007', geral, '00000000-0000-4000-b100-000000000001',
+    '00000000-0000-4000-a100-000000000002', 'Vou apagar'
+  );
+  update public.community_posts set deleted_at = now()
+  where id = '00000000-0000-4000-e100-000000000007';
+
+  begin
+    insert into public.community_posts (channel_id, area_id, author_id, reply_to_id, body)
+    values (
+      geral, '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000002',
+      '00000000-0000-4000-e100-000000000007', 'Respondendo ao apagado'
+    );
+    assert false, 'A: não cita mensagem apagada';
+  exception when raise_exception then null;
+  end;
+
+  -- Thread desativada: `parent_id` em post novo é recusado.
+  begin
+    insert into public.community_posts (channel_id, area_id, author_id, parent_id, body)
+    values (
+      geral, '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000002',
+      '00000000-0000-4000-e100-000000000004', 'Na thread'
+    );
+    assert false, 'A: thread não aceita mais posts';
+  exception when check_violation then null;
+  end;
 end $$;
 
 reset role;
@@ -188,13 +253,28 @@ begin
   assert (select count(*) from public.community_channels) = 3, 'B: vê os três canais (inclui #vip)';
   assert (select count(*) from public.community_posts where id = '00000000-0000-4000-e100-000000000001') = 1, 'B: lê o post de A';
 
-  -- Resposta em thread de #avisos é permitida.
-  insert into public.community_posts (id, channel_id, area_id, author_id, parent_id, body)
-  values (
-    '00000000-0000-4000-e100-000000000003', avisos, '00000000-0000-4000-b100-000000000001',
-    '00000000-0000-4000-a100-000000000003', '00000000-0000-4000-e100-000000000002', 'Estarei lá'
-  );
-  assert (select reply_count from public.community_posts where id = '00000000-0000-4000-e100-000000000002') = 1, 'B: resposta soma no contador';
+  -- Bug: a exceção de thread deixava o membro escrever em #avisos.
+  -- #avisos é só leitura: nem em thread (recusada pelo gatilho) nem citando
+  -- o aviso (recusada pela policy).
+  begin
+    insert into public.community_posts (channel_id, area_id, author_id, parent_id, body)
+    values (
+      avisos, '00000000-0000-4000-b100-000000000001',
+      '00000000-0000-4000-a100-000000000003', '00000000-0000-4000-e100-000000000002', 'Estarei lá'
+    );
+    assert false, 'B: membro não publica em #avisos nem respondendo';
+  exception when check_violation or insufficient_privilege then null;
+  end;
+
+  begin
+    insert into public.community_posts (channel_id, area_id, author_id, reply_to_id, body)
+    values (
+      avisos, '00000000-0000-4000-b100-000000000001',
+      '00000000-0000-4000-a100-000000000003', '00000000-0000-4000-e100-000000000002', 'Estarei lá'
+    );
+    assert false, 'B: membro não publica em #avisos nem respondendo';
+  exception when insufficient_privilege then null;
+  end;
 
   -- Não edita nem apaga post de A.
   update public.community_posts set body = 'hackeado'
@@ -260,8 +340,15 @@ begin
   ) = 2, 'aviso vai para os dois membros ativos (não para o removido)';
   assert (
     select count(*) from public.notifications
+    where type = 'community_reply'
+      and user_id = '00000000-0000-4000-a100-000000000003'
+      and metadata ->> 'postId' = '00000000-0000-4000-e100-000000000006'
+      and href like '%?post=00000000-0000-4000-e100-000000000006'
+  ) = 1, 'B recebe a resposta citada de A, com link para a resposta';
+  assert (
+    select count(*) from public.notifications
     where type = 'community_reply' and user_id = '00000000-0000-4000-a100-000000000001'
-  ) = 1, 'criador recebe a resposta no aviso';
+  ) = 0, 'criador não recebe resposta: ninguém respondeu no aviso';
 end $$;
 
 -- ── Criador: fixa e apaga ───────────────────────────────────────────────────
@@ -297,9 +384,37 @@ begin
     assert false, 'lápide é definitiva';
   exception when raise_exception then null;
   end;
+
+  -- Aviso novo (sem citação) e resposta do criador citando um aviso.
+  insert into public.community_posts (id, channel_id, area_id, author_id, body)
+  values (
+    '00000000-0000-4000-e100-000000000008', '00000000-0000-4000-d100-000000000001',
+    '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000001', 'Live remarcada'
+  );
+  insert into public.community_posts (id, channel_id, area_id, author_id, reply_to_id, body)
+  values (
+    '00000000-0000-4000-e100-000000000009', '00000000-0000-4000-d100-000000000001',
+    '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000001',
+    '00000000-0000-4000-e100-000000000002', 'Lembrando: é hoje'
+  );
 end $$;
 
 reset role;
+
+do $$
+begin
+  assert (
+    select count(*) from public.notifications
+    where type = 'community_announcement'
+      and metadata ->> 'postId' = '00000000-0000-4000-e100-000000000008'
+  ) = 2, 'criador: aviso sem citação vai para os membros';
+  -- Bug: a resposta do criador citando um aviso disparava "Novo aviso" para todos.
+  assert (
+    select count(*) from public.notifications
+    where type = 'community_announcement'
+      and metadata ->> 'postId' = '00000000-0000-4000-e100-000000000009'
+  ) = 0, 'criador: citação em avisos não dispara aviso geral';
+end $$;
 
 -- ── Silenciado ──────────────────────────────────────────────────────────────
 
@@ -353,6 +468,135 @@ select set_config('request.jwt.claims', '{"role":"anon"}', true);
 do $$ begin
   assert (select count(*) from public.community_channels) = 0, 'anônimo: nenhum canal';
   assert (select count(*) from public.community_posts) = 0, 'anônimo: nenhum post';
+end $$;
+reset role;
+
+-- ── Resposta citada a quem perdeu o acesso (como postgres) ──────────────────
+--
+-- Posts antigos: um do removido em #geral (de quando era membro), um de A em
+-- #vip (de quando A estava no plano B) e um do criador em #vip. B responde
+-- citando os três.
+
+insert into public.community_posts (id, channel_id, area_id, author_id, body) values
+  ('00000000-0000-4000-e100-000000000013', '00000000-0000-4000-d100-000000000002',
+   '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000005', 'Post antigo do Rui'),
+  ('00000000-0000-4000-e100-000000000015', '00000000-0000-4000-d100-000000000003',
+   '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000002', 'Post antigo da Ana no vip'),
+  ('00000000-0000-4000-e100-000000000017', '00000000-0000-4000-d100-000000000003',
+   '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000001', 'Recado do criador no vip');
+
+insert into public.community_posts (id, channel_id, area_id, author_id, reply_to_id, body) values
+  ('00000000-0000-4000-e100-000000000014', '00000000-0000-4000-d100-000000000002',
+   '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000003',
+   '00000000-0000-4000-e100-000000000013', 'Conteúdo pago respondendo o Rui'),
+  ('00000000-0000-4000-e100-000000000016', '00000000-0000-4000-d100-000000000003',
+   '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000003',
+   '00000000-0000-4000-e100-000000000015', 'Conteúdo do vip respondendo a Ana'),
+  ('00000000-0000-4000-e100-000000000018', '00000000-0000-4000-d100-000000000003',
+   '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000003',
+   '00000000-0000-4000-e100-000000000017', 'Valeu pelo recado');
+
+do $$
+begin
+  -- Bug: a resposta citada notificava o autor da original mesmo sem acesso ao
+  -- canal, e o trecho do post pago ia parar nas notificações dele.
+  assert (
+    select count(*) from public.notifications
+    where type = 'community_reply'
+      and user_id = '00000000-0000-4000-a100-000000000005'
+  ) = 0, 'resposta citada: removido (cancelada) não recebe o trecho';
+  assert (
+    select count(*) from public.notifications
+    where type = 'community_reply'
+      and user_id = '00000000-0000-4000-a100-000000000002'
+      and metadata ->> 'postId' = '00000000-0000-4000-e100-000000000016'
+  ) = 0, 'resposta citada: membro sem o plano do canal não recebe o trecho';
+  assert (
+    select count(*) from public.notifications
+    where type = 'community_reply'
+      and user_id = '00000000-0000-4000-a100-000000000001'
+      and metadata ->> 'postId' = '00000000-0000-4000-e100-000000000018'
+  ) = 1, 'resposta citada: o criador vê todos os canais e recebe';
+end $$;
+
+-- ── Original apagada de vez (como postgres) ─────────────────────────────────
+
+-- Apagar a original de vez (conta excluída, canal removido) passa pela FK
+-- `on delete set null`: a resposta fica e só perde a citação. Se a exceção
+-- do gatilho de update não valesse, o delete falharia com "Esse campo do
+-- post não pode mudar.".
+delete from public.community_posts where id = '00000000-0000-4000-e100-000000000013';
+
+do $$
+begin
+  assert (
+    select reply_to_id is null from public.community_posts
+    where id = '00000000-0000-4000-e100-000000000014'
+  ), 'original apagada de vez: resposta fica, sem citação';
+end $$;
+
+-- ── Conversão das threads antigas (como postgres) ───────────────────────────
+--
+-- Canal novo só para isso: raiz de B antes da última leitura de A e duas
+-- respostas legadas (com `parent_id`, gravadas sem os gatilhos) depois dela.
+
+insert into public.community_channels (id, area_id, name, post_policy, position) values
+  ('00000000-0000-4000-d100-000000000004', '00000000-0000-4000-b100-000000000001', 'legado', 'members', 3);
+
+alter table public.community_posts disable trigger user;
+
+insert into public.community_posts (id, channel_id, area_id, author_id, parent_id, body, created_at) values
+  ('00000000-0000-4000-e100-000000000010', '00000000-0000-4000-d100-000000000004',
+   '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000003',
+   null, 'Pergunta antiga', now() - interval '3 hours'),
+  ('00000000-0000-4000-e100-000000000011', '00000000-0000-4000-d100-000000000004',
+   '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000001',
+   '00000000-0000-4000-e100-000000000010', 'Resposta 1', now() - interval '1 hour'),
+  ('00000000-0000-4000-e100-000000000012', '00000000-0000-4000-d100-000000000004',
+   '00000000-0000-4000-b100-000000000001', '00000000-0000-4000-a100-000000000003',
+   '00000000-0000-4000-e100-000000000010', 'Resposta 2', now() - interval '30 minutes');
+
+alter table public.community_posts enable trigger user;
+
+insert into public.community_channel_reads (channel_id, user_id, last_read_at) values
+  ('00000000-0000-4000-d100-000000000004', '00000000-0000-4000-a100-000000000002', now() - interval '2 hours');
+
+do $$
+declare
+  converted integer;
+begin
+  converted := private.convert_thread_replies();
+  assert converted = 2, 'conversão: converte as duas respostas legadas';
+
+  assert (
+    select count(*) from public.community_posts
+    where id in ('00000000-0000-4000-e100-000000000011', '00000000-0000-4000-e100-000000000012')
+      and parent_id is null
+      and reply_to_id = '00000000-0000-4000-e100-000000000010'
+      and from_thread
+  ) = 2, 'conversão: resposta vira citação da raiz';
+
+  assert (
+    select created_at = now() - interval '1 hour' from public.community_posts
+    where id = '00000000-0000-4000-e100-000000000011'
+  ), 'conversão: created_at mantido';
+
+  assert (
+    select not from_thread and reply_to_id is null from public.community_posts
+    where id = '00000000-0000-4000-e100-000000000010'
+  ), 'conversão: raiz não muda';
+
+  assert private.convert_thread_replies() = 0, 'conversão: rodar de novo não converte nada';
+end $$;
+
+-- As convertidas não contam como não lidas (A leu antes delas).
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a100-000000000002","role":"authenticated"}', true);
+do $$ begin
+  assert (
+    select unread_count from public.get_channel_unread_counts('00000000-0000-4000-b100-000000000001')
+    where channel_id = '00000000-0000-4000-d100-000000000004'
+  ) = 0, 'conversão: respostas convertidas não contam como não lidas';
 end $$;
 reset role;
 
