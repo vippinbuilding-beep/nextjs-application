@@ -4,6 +4,16 @@ import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
 import { MEMBER_AREAS_BUCKET } from "@/lib/supabase/storage";
 
 const SIGNED_TTL_SECONDS = 60;
+const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+
+/**
+ * Only raster images are served, whatever the storage says: a second barrier
+ * in case the bucket allow-list ever changes (SVG/HTML would run script).
+ */
+export function servedImageType(upstream: string | null, stored: string | null | undefined): string | null {
+  const type = (upstream || stored || "image/jpeg").split(";")[0]!.trim().toLowerCase();
+  return IMAGE_TYPES.has(type) ? type : null;
+}
 /** Safe to cache long: the URL is versioned by `?v=<path>`. */
 const CACHE_SECONDS = 60 * 60 * 24 * 30;
 
@@ -31,8 +41,11 @@ export async function memberAreaImageResponse(areaId: string, kind: "cover" | "b
   const upstream = await fetch(signed.signedUrl, { cache: "no-store" });
   if (!upstream.ok || !upstream.body) return new Response("Not found", { status: 404 });
 
+  const type = servedImageType(upstream.headers.get("content-type"), mime);
+  if (!type) return new Response("Not found", { status: 404 });
   const headers = new Headers();
-  headers.set("content-type", upstream.headers.get("content-type") || mime || "image/jpeg");
+  headers.set("content-type", type);
+  headers.set("x-content-type-options", "nosniff");
   const contentLength = upstream.headers.get("content-length");
   if (contentLength) headers.set("content-length", contentLength);
   headers.set(

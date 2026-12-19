@@ -165,7 +165,8 @@ export async function searchCommunityPeople(
 
 /**
  * "Membros" tab: active members of the area, paginated, with optional search.
- * Only public profile data (name, @, photo); never e-mail, plan or payments.
+ * Public profile data (name, @, photo) plus the plan name as the member's role
+ * (Discord-style, asked by the owner on 19/12/2026); never e-mail or payments.
  */
 export async function listCommunityMembers(
   viewer: CommunityViewer,
