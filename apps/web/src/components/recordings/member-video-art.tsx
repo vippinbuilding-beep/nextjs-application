@@ -7,10 +7,6 @@ export type MemberVideoArtRingSize = "sm" | "md" | "lg";
 export interface MemberVideoArtProps {
   recordingId: string;
   coverPath?: string | null;
-  /** Optional title overlaid at the bottom-left with a dark scrim for contrast. */
-  title?: string;
-  /** Optional pill badge at the top-left (e.g. "Novo"). */
-  badge?: string;
   /** Optional watch progress percentage (0–100) rendered as a thin bottom bar. */
   progressPercent?: number | null;
   /** Adjusts the decorative translucent ring thickness for thumbnail, card, or hero sizes. */
@@ -35,8 +31,6 @@ const RING_STYLES: Record<MemberVideoArtRingSize, string> = {
 export function MemberVideoArt({
   recordingId,
   coverPath,
-  title,
-  badge,
   progressPercent,
   ringSize = "md",
   aspectClassName = "aspect-video",
@@ -53,7 +47,7 @@ export function MemberVideoArt({
   return (
     <span
       className={cn(
-        "relative block w-full overflow-hidden rounded-2xl",
+        "relative block w-full overflow-hidden rounded-xl",
         aspectClassName,
         !hasCover && memberGradientClass(recordingId),
         className
@@ -77,31 +71,13 @@ export function MemberVideoArt({
         />
       )}
 
-      {badge && (
-        <span className="pointer-events-none absolute top-3 left-3 z-10 inline-flex items-center rounded-full bg-black/75 px-2.5 py-0.5 text-xs font-medium text-white">
-          {badge}
-        </span>
-      )}
-
-      {title && (
-        <>
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-black/80 via-black/45 to-transparent"
-          />
-          <span className="pointer-events-none absolute inset-x-3.5 bottom-3 z-10 line-clamp-2 text-base font-semibold leading-snug tracking-[-0.015em] text-white break-words">
-            {title}
-          </span>
-        </>
-      )}
-
       {clampedProgress !== null && (
         <span
           aria-hidden
           className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-1 bg-white/20"
         >
           <span
-            className="block h-full origin-left bg-primary transition-transform duration-300 ease-spring-soft"
+            className="block h-full origin-left bg-white transition-transform duration-300 ease-spring-soft"
             style={{ transform: `scaleX(${clampedProgress / 100})` }}
           />
         </span>
