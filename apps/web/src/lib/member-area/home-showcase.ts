@@ -35,23 +35,23 @@ export const buildHomeShowcase: BuildHomeShowcase = ({ recordings, progressList,
   const live = activeEvents.find(item => item.live);
   const next = activeEvents.find(item => !item.live);
   if (live) hero.push({ kind: "event", ...live });
-  if (next) hero.push({ kind: "event", ...next });
   for (const recording of videos.slice(0, HERO_LIMIT - hero.length)) {
     hero.push({ kind: "video", recording, progressPercent: percent(recording) });
   }
+  if (!videos.length && next) hero.push({ kind: "event", ...next });
 
   const shelves: HomeShelf[] = [];
-  const watching = selectContinueWatching(videos, progressList, SHELF_LIMIT);
-  if (watching.length) {
-    shelves.push({ id: "continue", title: "Continue assistindo", items: watching.map(videoItem) });
-  }
   if (activeEvents.length) {
-    shelves.push({ id: "events", title: "Próximas lives", items: activeEvents.slice(0, SHELF_LIMIT) });
+    shelves.push({ id: "events", title: "Próximos encontros", items: activeEvents.slice(0, SHELF_LIMIT) });
   }
   if (videos.length) {
     shelves.push({
-      id: "recent", title: "Vídeos recentes", items: videos.slice(0, SHELF_LIMIT).map(videoItem),
+      id: "recent", title: "Últimos encontros", items: videos.slice(0, SHELF_LIMIT).map(videoItem),
     });
+  }
+  const watching = selectContinueWatching(videos, progressList, SHELF_LIMIT);
+  if (watching.length) {
+    shelves.push({ id: "continue", title: "Continue assistindo", items: watching.map(videoItem) });
   }
   const rated = videos.filter(recording => recording.ratingCount >= 1);
   if (rated.length >= 3) {
