@@ -12,7 +12,6 @@ import {
   memberEventPath,
 } from "@vippin/core/domain/member-event";
 import type { MemberEvent } from "@vippin/core/models/member-event";
-import { Button } from "@vippin/ui/button";
 
 interface NextEventCardProps {
   events: MemberEvent[];
@@ -110,26 +109,13 @@ export function NextEventCard({
             </time>
           </div>
 
-          {live ? (
+          {live && (
             <LiveJoinLink
               event={event}
               creatorSlug={creatorSlug}
               onNavigate={onNavigate}
               className="relative z-10 w-full"
             />
-          ) : (
-            <div className="relative z-10">
-              <Button
-                asChild
-                variant="outline"
-                size="sm"
-                className="h-8 border-border bg-card px-3.5 text-xs font-medium text-foreground shadow-none hover:bg-accent"
-              >
-                <Link href={eventHref} onClick={onNavigate}>
-                  Me lembra
-                </Link>
-              </Button>
-            </div>
           )}
         </div>
       </div>
