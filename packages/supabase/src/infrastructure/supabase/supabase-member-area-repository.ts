@@ -35,6 +35,8 @@ type MemberAreaRow = {
   rules: string | null;
   cover_path: string | null;
   cover_mime: string | null;
+  banner_path?: string | null;
+  banner_mime?: string | null;
   status: string;
   created_at: string | null;
   updated_at: string | null;
@@ -146,7 +148,23 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
     return { cancelPending: body?.cancelPending === true, inBackground: body?.inBackground === true };
   }
 
-  async uploadCover(areaId: string, file: File): Promise<MemberArea> {
+  uploadCover(areaId: string, file: File): Promise<MemberArea> {
+    return this.uploadImage(areaId, file, "cover");
+  }
+
+  uploadBanner(areaId: string, file: File): Promise<MemberArea> {
+    return this.uploadImage(areaId, file, "banner");
+  }
+
+  async removeBanner(areaId: string): Promise<void> {
+    const { error } = await supabase
+      .from(AREAS)
+      .update({ banner_path: null, banner_mime: null })
+      .eq("id", areaId);
+    if (error) throw mapWriteError(error);
+  }
+
+  private async uploadImage(areaId: string, file: File, kind: "cover" | "banner"): Promise<MemberArea> {
     const response = await fetch(`/api/member-areas/${areaId}/upload-url`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -154,10 +172,14 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
         fileName: file.name,
         contentType: file.type || undefined,
         size: file.size,
+        kind,
       }),
     });
     if (!response.ok) {
-      throw await readApiError(response, "Falha ao preparar o envio da capa.");
+      throw await readApiError(
+        response,
+        kind === "banner" ? "Falha ao preparar o envio do banner." : "Falha ao preparar o envio da capa.",
+      );
     }
 
     const { path, token } = (await response.json()) as { path: string; token: string };
@@ -170,7 +192,7 @@ export class SupabaseMemberAreaRepository implements MemberAreaRepository {
 
     const { data, error } = await supabase
       .from(AREAS)
-      .update({ cover_path: path, cover_mime: mime })
+      .update(kind === "banner" ? { banner_path: path, banner_mime: mime } : { cover_path: path, cover_mime: mime })
       .eq("id", areaId)
       .select("*")
       .single();
@@ -435,6 +457,8 @@ export function toMemberArea(row: MemberAreaRow): MemberArea {
     rules: row.rules ?? undefined,
     coverPath: row.cover_path ?? undefined,
     coverMime: row.cover_mime ?? undefined,
+    bannerPath: row.banner_path ?? undefined,
+    bannerMime: row.banner_mime ?? undefined,
     status: row.status as MemberAreaStatus,
     createdAt: row.created_at ? new Date(row.created_at) : new Date(),
     updatedAt: row.updated_at ? new Date(row.updated_at) : new Date(),

@@ -8,6 +8,9 @@ export interface MemberArea {
   rules?: string;
   coverPath?: string;
   coverMime?: string;
+  /** Banner at the top of the area's sidebar; falls back to the cover. */
+  bannerPath?: string;
+  bannerMime?: string;
   status: MemberAreaStatus;
   createdAt: Date;
   updatedAt: Date;

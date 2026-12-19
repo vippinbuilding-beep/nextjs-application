@@ -6,7 +6,6 @@ import {
   Lock,
   Menu,
 } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -19,11 +18,11 @@ import { NextEventCard } from "@/components/community/next-event-card";
 import { LiveJoinLink } from "@/components/member-events/live-join-link";
 import { nextEventHighlight } from "@/lib/member-events/highlight";
 import { AreaRail, useAreaLinks } from "@/components/community/shell/area-rail";
+import { AreaBanner } from "@/components/community/shell/area-banner";
 import { OnlineMembersCard } from "@/components/community/shell/online-members-card";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { useAuth } from "@/components/providers/auth-provider";
 import { UserAvatar } from "@/components/ui/user-avatar";
-import { getMemberAreaCoverUrl } from "@/lib/supabase/storage";
 import { useLoginRedirect } from "@/hooks/use-login-redirect";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useNow } from "@/hooks/use-now";
@@ -65,6 +64,8 @@ interface CommunityShellProps {
   areaName: string;
   /** Area cover, shown as the banner at the top of the sidebar (Discord style). */
   areaCoverPath?: string;
+  /** Banner chosen only for the sidebar; falls back to the cover. */
+  areaBannerPath?: string;
   creatorId: string;
   creatorSlug: string;
   creatorName: string;
@@ -82,6 +83,7 @@ export function CommunityShell({
   areaId,
   areaName,
   areaCoverPath,
+  areaBannerPath,
   creatorId,
   creatorSlug,
   creatorName,
@@ -459,13 +461,9 @@ export function CommunityShell({
   );
   const sidebar = (
     <>
-      <AreaBanner
-        areaId={areaId}
-        areaName={areaName}
-        coverPath={areaCoverPath}
-        creatorSlug={creatorSlug}
-        isOwner={isOwner}
-      />
+      <AreaBanner areaId={areaId} bannerPath={areaBannerPath} coverPath={areaCoverPath} isOwner={isOwner}>
+        <AreaMenu areaName={areaName} creatorSlug={creatorSlug} isOwner={isOwner} className="w-full" />
+      </AreaBanner>
       {events && <div className="px-4 pt-4 xl:hidden">{events}</div>}
       <ChannelList
         channels={value.channels}
@@ -560,43 +558,6 @@ function areaLinks(creatorSlug: string, isOwner: boolean) {
     ...(isOwner ? [] : [{ href: "/my-memberships", label: "Gerenciar assinatura" }]),
     { href: `/@${creatorSlug}`, label: "Perfil do criador" },
   ];
-}
-
-/**
- * Top of the sidebar, like a Discord server header: the area cover as a banner
- * with the area name over a dark fade. Without a cover,
- * the same row sits on the sidebar background.
- */
-function AreaBanner({
-  areaId,
-  areaName,
-  coverPath,
-  creatorSlug,
-  isOwner,
-}: {
-  areaId: string;
-  areaName: string;
-  coverPath?: string;
-  creatorSlug: string;
-  isOwner: boolean;
-}) {
-  const header = (
-    <AreaMenu areaName={areaName} creatorSlug={creatorSlug} isOwner={isOwner} className="w-full" />
-  );
-  if (!coverPath) return <div className="px-4 pt-4">{header}</div>;
-  return (
-    <div className="relative aspect-video w-full overflow-hidden">
-      <Image
-        src={getMemberAreaCoverUrl(areaId, coverPath)}
-        alt=""
-        fill
-        sizes="240px"
-        className="object-cover"
-      />
-      <div aria-hidden className="absolute inset-x-0 top-0 h-2/3 bg-gradient-to-b from-black/75 to-transparent" />
-      <div className="relative px-3 pt-2.5 text-white">{header}</div>
-    </div>
-  );
 }
 
 /** Nome da área como gatilho do menu com os atalhos da área. */

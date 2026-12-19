@@ -65,6 +65,13 @@ export function getMemberAreaCoverUrl(areaId: string, cacheKey?: string | null):
   return `${base}?v=${encodeURIComponent(cacheKey)}`;
 }
 
+/** Public route for the area banner (versioned by the current `bannerPath`). */
+export function getMemberAreaBannerUrl(areaId: string, cacheKey?: string | null): string {
+  const base = `/api/member-areas/${areaId}/banner`;
+  if (!cacheKey) return base;
+  return `${base}?v=${encodeURIComponent(cacheKey)}`;
+}
+
 /** Gated route for an ask-me answer video. */
 /**
  * Imagem de um post da comunidade. A rota confere se o usuário logado enxerga

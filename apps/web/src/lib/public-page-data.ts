@@ -66,7 +66,7 @@ export function parseCreatorSlug(raw: string): string {
   return decodeURIComponent(raw).replace(/^@/, "");
 }
 
-const MEMBER_AREA_COLUMNS = "id, creator_id, name, description, rules, cover_path, status";
+const MEMBER_AREA_COLUMNS = "id, creator_id, name, description, rules, cover_path, banner_path, status";
 
 /**
  * Área de membros do criador. A RLS devolve só a área publicada para o
