@@ -16,6 +16,7 @@ import {
 import { formatFileSize } from "@/lib/products";
 import { supabase } from "@vippin/supabase/client/client";
 import { getProfileAvatarPreviewUrl, getProfileAvatarUrl } from "@/lib/supabase/storage";
+import { CROP_AVATAR, useImageCrop } from "@/components/ui/image-crop-dialog";
 
 export type AvatarSelection =
   | { kind: "google" }
@@ -42,6 +43,7 @@ export function AvatarPicker({
   avatarFallbackLabel = "Criador",
   onChange,
 }: AvatarPickerProps) {
+  const { withCrop, cropDialog } = useImageCrop();
   const onChangeRef = useRef(onChange);
   const initializedRef = useRef(false);
   const userModifiedRef = useRef(false);
@@ -163,12 +165,13 @@ export function AvatarPicker({
     <div className="flex flex-col gap-2">
       <Label htmlFor="avatar">Sua foto de perfil</Label>
       <div className="flex flex-col items-center gap-3">
+        {cropDialog}
         <ImageOverlayPicker
           id="avatar"
           shape="circle"
           icon={Camera}
           accept={AVATAR_ACCEPT}
-          onFileChange={handleUploadFile}
+          onFileChange={withCrop(CROP_AVATAR, handleUploadFile)}
           validate={validateAvatarFile}
           onValidationError={setError}
           ariaLabel="Escolher foto de perfil"

@@ -36,6 +36,7 @@ import {
   SelectValue,
 } from "@vippin/ui/select";
 import { Textarea } from "@vippin/ui/textarea";
+import { CROP_COVER, useImageCrop } from "@/components/ui/image-crop-dialog";
 
 const NO_EVENT_VALUE = "__none__";
 const COVER_MAX_BYTES = 5 * 1024 * 1024;
@@ -70,6 +71,7 @@ export function RecordingForm({
   recording,
   onSaved,
 }: RecordingFormProps) {
+  const { withCrop, cropDialog } = useImageCrop();
   const router = useRouter();
 
   const [title, setTitle] = useState(recording?.title ?? "");
@@ -284,11 +286,12 @@ export function RecordingForm({
             </p>
           </div>
 
+          {cropDialog}
           <CoverDropzone
             id="recording-cover"
             accept={RECORDING_COVER_ACCEPT}
             file={coverFile}
-            onFileChange={setCoverFile}
+            onFileChange={withCrop(CROP_COVER, setCoverFile)}
             previewUrl={dropzonePreviewUrl}
             existingLabel={recording?.coverPath ? "Capa atual" : null}
             validate={validateCoverFile}

@@ -40,6 +40,7 @@ import { Input } from "@vippin/ui/input";
 import { Label } from "@vippin/ui/label";
 import { cn } from "@vippin/ui/lib/utils";
 import { Textarea } from "@vippin/ui/textarea";
+import { CROP_COVER, useImageCrop } from "@/components/ui/image-crop-dialog";
 
 const CUSTOM_DATE_VALUE = "__custom__";
 const SAVED_FEEDBACK_MS = 420;
@@ -90,6 +91,7 @@ export function MemberEventForm({
   variant = "page",
   onCancel,
 }: MemberEventFormProps) {
+  const { withCrop, cropDialog } = useImageCrop();
   const router = useRouter();
   const isDialog = variant === "dialog";
 
@@ -533,11 +535,12 @@ export function MemberEventForm({
           </p>
         </div>
 
+        {cropDialog}
         <CoverDropzone
           id="event-cover"
           accept={MEMBER_EVENT_COVER_ACCEPT}
           file={coverFile}
-          onFileChange={setCoverFile}
+          onFileChange={withCrop(CROP_COVER, setCoverFile)}
           previewUrl={dropzonePreviewUrl}
           existingLabel={event?.coverPath ? "Capa atual" : null}
           validate={validateCoverFile}

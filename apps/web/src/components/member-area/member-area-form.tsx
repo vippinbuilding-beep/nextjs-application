@@ -20,6 +20,7 @@ import { Input } from "@vippin/ui/input";
 import { Label } from "@vippin/ui/label";
 import { FormSection } from "@vippin/ui/page-shell";
 import { Textarea } from "@vippin/ui/textarea";
+import { CROP_COVER, CROP_SQUARE, useImageCrop } from "@/components/ui/image-crop-dialog";
 
 interface MemberAreaFormProps {
   creatorId: string;
@@ -38,6 +39,7 @@ function validateCoverFile(file: File): string | null {
 }
 
 export function MemberAreaForm({ creatorId, area, onSaved }: MemberAreaFormProps) {
+  const { withCrop, cropDialog } = useImageCrop();
   const [name, setName] = useState(area?.name ?? "");
   const [description, setDescription] = useState(area?.description ?? "");
   const [rules, setRules] = useState(area?.rules ?? "");
@@ -120,11 +122,12 @@ export function MemberAreaForm({ creatorId, area, onSaved }: MemberAreaFormProps
               className="max-w-md"
             />
           )}
+          {cropDialog}
           <ImageUploadField
             id="member-area-cover"
             accept={MEMBER_AREA_COVER_ACCEPT}
             file={coverFile}
-            onFileChange={setCoverFile}
+            onFileChange={withCrop(CROP_COVER, setCoverFile)}
             validate={validateCoverFile}
             onValidationError={setError}
             existingFileName={area?.coverPath && !coverFile ? "Capa atual" : null}
@@ -151,7 +154,7 @@ export function MemberAreaForm({ creatorId, area, onSaved }: MemberAreaFormProps
             id="member-area-logo"
             accept={MEMBER_AREA_COVER_ACCEPT}
             file={logoFile}
-            onFileChange={setLogoFile}
+            onFileChange={withCrop(CROP_SQUARE, setLogoFile)}
             validate={validateCoverFile}
             onValidationError={setError}
             existingFileName={area?.logoPath && !logoFile ? "Logo atual" : null}
