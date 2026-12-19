@@ -3,15 +3,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  calendarEmptyMessage,
-  eventsInMonth,
-  scheduleStartForDay,
+  SHORT_MONTH_LABELS,
   WEEKDAY_LABELS,
   buildMonthWeeks,
+  calendarEmptyMessage,
+  dayTileTiltIndex,
+  eventsInMonth,
   formatCalendarClock,
   formatMonthHeading,
   groupEventsByDay,
   mergeAgendaEvents,
+  scheduleStartForDay,
+  selectMonthListEvents,
   toLocalDayKey,
 } from "@/lib/member-events/calendar";
 
@@ -223,4 +226,44 @@ test("empty month counts only events inside the month", (t) => {
   assert.deepEqual(eventsInMonth(events.slice(0, 2), 2026, 11), []);
   assert.deepEqual(eventsInMonth(events, 2026, 11).map((event) => event.id), ["dec-15"]);
   assert.deepEqual(eventsInMonth(events, 2027, 0).map((event) => event.id), ["jan-1"]);
+});
+
+test("short month labels list all 12 months in sentence case pt-BR", () => {
+  assert.equal(SHORT_MONTH_LABELS.length, 12);
+  assert.equal(SHORT_MONTH_LABELS[0], "Jan");
+  assert.equal(SHORT_MONTH_LABELS[11], "Dez");
+});
+
+test("dayTileTiltIndex is deterministic and stays within bounds", () => {
+  const first = dayTileTiltIndex("2026-12-22", 4);
+  const second = dayTileTiltIndex("2026-12-22", 4);
+  assert.equal(first, second);
+  assert.ok(first >= 0 && first < 4);
+  assert.equal(dayTileTiltIndex("2026-12-22", 0), 0);
+});
+
+test("selectMonthListEvents prefers upcoming events and falls back to past month events", () => {
+  const now = new Date(2026, 11, 19, 12, 0);
+  const events = [
+    { id: "past", startsAt: new Date(2026, 11, 10, 19, 0), durationMinutes: 60, status: "scheduled" as const },
+    { id: "cancelled", startsAt: new Date(2026, 11, 21, 19, 0), durationMinutes: 60, status: "cancelled" as const },
+    { id: "later", startsAt: new Date(2026, 11, 28, 19, 0), durationMinutes: 60, status: "scheduled" as const },
+    { id: "soon", startsAt: new Date(2026, 11, 22, 19, 0), durationMinutes: 60, status: "scheduled" as const },
+    { id: "next-month", startsAt: new Date(2027, 0, 5, 19, 0), durationMinutes: 60, status: "scheduled" as const },
+  ];
+
+  const dec = selectMonthListEvents(events, 2026, 11, now);
+  assert.equal(dec.kind, "upcoming");
+  assert.deepEqual(dec.events.map((e) => e.id), ["soon", "later"]);
+
+  // When every event in the month has already passed, fall back to listing them chronologically.
+  const endOfDec = new Date(2026, 11, 31, 23, 0);
+  const decPast = selectMonthListEvents(events, 2026, 11, endOfDec);
+  assert.equal(decPast.kind, "past");
+  assert.deepEqual(decPast.events.map((e) => e.id), ["past", "cancelled", "soon", "later"]);
+
+  // Empty month returns empty.
+  const nov = selectMonthListEvents(events, 2026, 10, now);
+  assert.equal(nov.kind, "empty");
+  assert.deepEqual(nov.events, []);
 });
