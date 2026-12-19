@@ -357,7 +357,7 @@ export function CheckoutDialog({
 
           <fieldset className="flex flex-col">
             <legend className="mb-3 text-base font-semibold">Pagamento</legend>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3">
               <label className={cn(OPTION_CLASS, "items-center gap-3.5 p-4")}>
                 <input
                   type="radio"
@@ -372,7 +372,7 @@ export function CheckoutDialog({
                   <CreditCard className="size-5" aria-hidden />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="text-base font-semibold">Cartão</span>
+                  <span className="text-base font-semibold">Cartão de crédito</span>
                 </span>
                 <RadioDot />
               </label>
