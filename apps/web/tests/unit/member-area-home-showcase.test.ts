@@ -119,3 +119,78 @@ test("continue follows progress order, skipping completed and missing videos", (
   assert.deepEqual(first.items.map(item => [item.recording.id, item.progressPercent]), [["2", 35], ["0", 35]]);
   assert.deepEqual(hero.map(slide => slide.kind === "video" && slide.progressPercent), [35, 100, 35]);
 });
+
+// Casos de borda da vitrine do Início.
+test("with a live event and no videos the hero shows the live one, then the next", () => {
+  const live = event(-5);
+  const next = event(120);
+  assert.deepEqual(buildHomeShowcase({ ...empty, events: [next, live] }).hero, [
+    { kind: "event", event: live, live: true },
+    { kind: "event", event: next, live: false },
+  ]);
+});
+
+test("the hero stops at five slides", () => {
+  const recordings = Array.from({ length: 9 }, (_, i) => video(i));
+  const { hero } = buildHomeShowcase({ ...empty, recordings });
+  assert.deepEqual(hero.map(slide => slide.kind === "video" && slide.recording.id), ["0", "1", "2", "3", "4"]);
+});
+
+test("only the earliest live event leads the hero", () => {
+  const first = event(-30);
+  const second = event(5);
+  const { hero, shelves } = buildHomeShowcase({ ...empty, events: [second, first], recordings: [video(0)] });
+  assert.deepEqual(hero.map(slide => slide.kind === "event" ? slide.event.id : slide.recording.id), ["-30", "0"]);
+  assert.deepEqual(shelves[0].items.map(item => "event" in item && [item.event.id, item.live]), [
+    ["-30", true], ["5", true],
+  ]);
+});
+
+// "Ao vivo" vale a partir de 15 min antes (sala aberta) até o fim do encontro.
+test("live window: opens 15 minutes before and ends exactly at the end time", () => {
+  const phases = [event(16), event(15), event(0), event(-59), event(-60)].map(item => {
+    const shelf = buildHomeShowcase({ ...empty, events: [item] }).shelves[0];
+    return shelf ? shelf.items.map(entry => "live" in entry && entry.live) : [];
+  });
+  assert.deepEqual(phases, [[false], [true], [true], [true], []]);
+});
+
+test("videos without a date go last and are never new; future dates are not new", () => {
+  const undated = { ...video(30), id: "undated", publishedAt: undefined };
+  const future = { ...video(-2), id: "future" };
+  const { shelves } = buildHomeShowcase({ ...empty, recordings: [undated, video(1), future] });
+  assert.deepEqual(shelves[0].items.map(item => "recording" in item && [item.recording.id, item.isNew]), [
+    ["future", false], ["1", true], ["undated", false],
+  ]);
+});
+
+test("videos never opened have no progress and no continue shelf", () => {
+  const recordings = [video(0), video(1)];
+  const { hero, shelves } = buildHomeShowcase({ ...empty, recordings });
+  assert.ok(hero.every(slide => slide.kind === "video" && slide.progressPercent === null));
+  assert.deepEqual(shelves.map(s => s.id), ["recent"]);
+  assert.ok(shelves[0].items.every(item => "progressPercent" in item && item.progressPercent === null));
+});
+
+test("progress without a known duration shows no percentage but still continues", () => {
+  const recording = { ...video(0), durationSeconds: undefined };
+  const { shelves } = buildHomeShowcase({ ...empty, recordings: [recording], progressList: [progress("0")] });
+  const continueShelf = shelves.find(s => s.id === "continue");
+  assert.deepEqual(continueShelf?.items.map(item => "progressPercent" in item && item.progressPercent), [null]);
+});
+
+test("unpublished videos never reach continue or top rated", () => {
+  const hidden = { ...video(0, 5), published: false };
+  const recordings = [hidden, video(1, 4), video(2, 3), video(3, 2)];
+  const { hero, shelves } = buildHomeShowcase({ ...empty, recordings, progressList: [progress("0")] });
+  assert.ok(hero.every(slide => slide.kind === "video" && slide.recording.id !== "0"));
+  assert.deepEqual(shelves.map(s => s.id), ["recent", "top-rated"]);
+  assert.deepEqual(shelves[1].items.map(item => "recording" in item && item.recording.id), ["1", "2", "3"]);
+});
+
+test("top rated ignores unrated videos and keeps newest first on ties", () => {
+  const noAverage = { ...video(4), ratingCount: 2, ratingAverage: undefined };
+  const recordings = [video(0), video(1, 4), video(2, 4), video(3, 5), noAverage];
+  const top = buildHomeShowcase({ ...empty, recordings }).shelves.find(s => s.id === "top-rated");
+  assert.deepEqual(top?.items.map(item => "recording" in item && item.recording.id), ["3", "1", "2", "4"]);
+});

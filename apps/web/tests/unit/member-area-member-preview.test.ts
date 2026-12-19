@@ -18,3 +18,10 @@ test("member preview flag is per area and safe without storage", () => {
   assert.equal(readMemberPreview(undefined, "a"), false);
   assert.equal(readMemberPreview({ getItem: () => { throw new Error("blocked"); } }, "a"), false);
 });
+
+test("only the stored value 1 turns the member preview on", () => {
+  assert.equal(memberPreviewStorageKey("area-1"), "vippin:member-preview:area-1");
+  for (const value of ["0", "true", "", " 1", null]) {
+    assert.equal(readMemberPreview({ getItem: () => value }, "area-1"), false, String(value));
+  }
+});

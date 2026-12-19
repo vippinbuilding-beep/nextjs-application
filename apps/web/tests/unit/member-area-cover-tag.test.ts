@@ -23,3 +23,28 @@ test("newestId picks the latest date", () => {
   assert.equal(newestId(items, (i) => i.at), "b");
   assert.equal(newestId([], (i: { id: string; at: Date }) => i.at), null);
 });
+
+test("cover tag labels in pt-BR", async () => {
+  const { COVER_TAG_LABEL } = await import("@/lib/member-area/cover-tag");
+  assert.deepEqual(COVER_TAG_LABEL, { live: "Ao vivo", soon: "Em breve", recent: "Recente" });
+});
+
+test("event tags: live always wins, cancelled never tagged, ended only when newest", () => {
+  assert.equal(eventCoverTag("live", false), "live");
+  assert.equal(eventCoverTag("open", true), "recent");
+  assert.equal(eventCoverTag("ended", true), "recent");
+  assert.equal(eventCoverTag("cancelled", false), null);
+});
+
+test("newestId keeps the first item on a tie and works with one item", () => {
+  const at = new Date("2026-12-10");
+  assert.equal(newestId([{ id: "a", at }, { id: "b", at: new Date(at) }], (i) => i.at), "a");
+  assert.equal(newestId([{ id: "only", at }], (i) => i.at), "only");
+});
+
+// Bug: com uma data inválida no primeiro item, `date(item) > NaN` nunca é
+// verdadeiro e o item inválido vence sempre (cover-tag.ts, linha 18).
+test("newestId ignores an invalid date", { skip: "bug: invalid first date always wins (cover-tag.ts:18)" }, () => {
+  const items = [{ id: "bad", at: new Date("invalid") }, { id: "good", at: new Date("2026-12-10") }];
+  assert.equal(newestId(items, (i) => i.at), "good");
+});

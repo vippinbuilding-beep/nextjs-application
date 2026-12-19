@@ -14,3 +14,23 @@ test("channel emoji keeps one emoji and drops anything else", () => {
   assert.equal(normalizeChannelEmoji(""), "");
   for (const emoji of CHANNEL_EMOJI_SUGGESTIONS) assert.equal(normalizeChannelEmoji(emoji), emoji);
 });
+
+test("channel emoji: ZWJ sequences, flags and text-style symbols stay whole", () => {
+  assert.equal(normalizeChannelEmoji("👨‍👩‍👧"), "👨‍👩‍👧");
+  assert.equal(normalizeChannelEmoji("🧑🏽‍💻"), "🧑🏽‍💻");
+  assert.equal(normalizeChannelEmoji("🏳️‍🌈"), "🏳️‍🌈");
+  assert.equal(normalizeChannelEmoji("❤️"), "❤️");
+  assert.equal(normalizeChannelEmoji("©️"), "©️");
+  assert.equal(normalizeChannelEmoji("🔥fogo"), "🔥");
+  assert.equal(normalizeChannelEmoji("🎬 🎥"), "🎬");
+});
+
+test("channel emoji: keycaps, text first, symbols and blanks become empty", () => {
+  assert.equal(normalizeChannelEmoji("1️⃣"), "");
+  assert.equal(normalizeChannelEmoji("#️⃣"), "");
+  assert.equal(normalizeChannelEmoji("a🔥"), "");
+  assert.equal(normalizeChannelEmoji("*"), "");
+  assert.equal(normalizeChannelEmoji("#"), "");
+  assert.equal(normalizeChannelEmoji("   "), "");
+  assert.equal(normalizeChannelEmoji("é"), "");
+});
