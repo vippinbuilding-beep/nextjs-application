@@ -137,7 +137,7 @@ export function HomeHero({ slides, creatorSlug, now }: HomeHeroProps) {
       {/* Soft top edge: the cover fades into the page instead of a hard line under the tabs. */}
       <div
         aria-hidden
-        className="from-background pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b to-transparent"
+        className="from-background/50 pointer-events-none absolute inset-x-0 top-0 h-10 bg-gradient-to-b to-transparent"
       />
 
       <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-col gap-6 px-5 pt-24 pb-44 sm:flex-row sm:items-end sm:justify-between sm:px-8 sm:pb-48 lg:px-10 lg:pb-52">
