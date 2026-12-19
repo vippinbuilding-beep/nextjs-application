@@ -30,6 +30,7 @@ import {
 } from "@vippin/core/domain/profile-links";
 import { profileLinkRepository } from "@vippin/supabase/factories/repository-factory";
 import { toast } from "@/lib/toast";
+import { CROP_SQUARE, useImageCrop } from "@/components/ui/image-crop-dialog";
 
 interface ProfileLinksEditorProps {
   creatorId: string;
@@ -559,6 +560,7 @@ function LinkForm({
   submitLabel,
   disabled,
 }: LinkFormProps) {
+  const { withCrop, cropDialog } = useImageCrop();
   const isEdit = storedPreview != null;
   const [customFile, setCustomFile] = useState<File | null>(null);
   const [useAutoImage, setUseAutoImage] = useState(
@@ -638,11 +640,12 @@ function LinkForm({
       <div className="flex flex-col gap-2">
         <Label htmlFor="link-image" className="text-center md:mb-0 mb-2">Imagem (opcional)</Label>
         <div className="flex flex-col gap-2 justify-center items-center">
+          {cropDialog}
           <ImageOverlayPicker
             id="link-image"
             shape="rounded"
             accept={PROFILE_LINK_IMAGE_ACCEPT}
-            onFileChange={handleCustomFileChange}
+            onFileChange={withCrop(CROP_SQUARE, handleCustomFileChange)}
             validate={validateProfileLinkImageFile}
             onValidationError={setImageError}
             disabled={disabled}
