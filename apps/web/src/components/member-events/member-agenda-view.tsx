@@ -20,7 +20,6 @@ import { useNow } from "@/hooks/use-now";
 import {
   buildMonthWeeks,
   calendarEmptyMessage,
-  eventsInMonth,
   mergeAgendaEvents,
 } from "@/lib/member-events/calendar";
 import {
@@ -50,8 +49,6 @@ import { cn } from "@vippin/ui/lib/utils";
 import { Loading } from "@vippin/ui/loading";
 import { Section } from "@vippin/ui/page-shell";
 
-const MOBILE_BREAKPOINT_QUERY = "(max-width: 639px)";
-
 function calendarGridRange(cursor: CalendarCursor): { from: Date; to: Date } {
   const weeks = buildMonthWeeks(cursor.year, cursor.month);
   const first = weeks[0]![0]!;
@@ -63,9 +60,9 @@ function calendarGridRange(cursor: CalendarCursor): { from: Date; to: Date } {
   };
 }
 
-/** Member area agenda with monthly calendar (desktop default) and list view (mobile default). */
+/** Member area agenda with visual monthly calendar and full list view. */
 export function MemberAgendaView() {
-  const { areaId, areaName, creatorSlug, isOwner } = useCommunity();
+  const { areaId, creatorSlug, isOwner } = useCommunity();
   const [upcoming, setUpcoming] = useState<MemberEvent[] | null>(null);
   const [past, setPast] = useState<MemberEvent[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -89,12 +86,6 @@ export function MemberAgendaView() {
   useEffect(() => {
     setPlans(null);
   }, [areaId]);
-
-  useEffect(() => {
-    if (typeof window !== "undefined" && window.matchMedia(MOBILE_BREAKPOINT_QUERY).matches) {
-      setView("list");
-    }
-  }, []);
 
   useEffect(() => {
     setZoneNote(viewerTimeZoneNote());
@@ -182,31 +173,24 @@ export function MemberAgendaView() {
 
   const emptyMessage = calendarEmptyMessage(isOwner, false);
 
-  const showHeaderControls = view === "list" || loadError !== null || upcoming === null;
-
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-5 py-8 sm:px-8 sm:py-10">
-        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="flex flex-col gap-2">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-7 sm:px-8 sm:py-10">
+        <header className="flex items-center justify-between gap-4">
+          <div className="flex flex-col gap-1">
             <h1 className="text-3xl font-semibold tracking-[-0.025em] sm:text-4xl">Agenda</h1>
-            <p className="text-muted-foreground text-base sm:text-lg">
-              Encontros ao vivo de {areaName}. O link da chamada libera 15 minutos antes.
-            </p>
             {view === "list" && zoneNote && (
-              <p className="text-muted-foreground text-sm">{zoneNote}.</p>
+              <p className="text-[13px] text-muted-foreground">{zoneNote}</p>
             )}
           </div>
-          {showHeaderControls && (
-            <div className="shrink-0">
-              <AgendaViewControls
-                view={view}
-                onViewChange={setView}
-                isOwner={isOwner}
-                onCreateEvent={isOwner ? () => openScheduleDialog() : undefined}
-              />
-            </div>
-          )}
+          <div className="shrink-0">
+            <AgendaViewControls
+              view={view}
+              onViewChange={setView}
+              isOwner={isOwner}
+              onCreateEvent={isOwner ? () => openScheduleDialog() : undefined}
+            />
+          </div>
         </header>
 
         {loadError ? (
@@ -216,27 +200,18 @@ export function MemberAgendaView() {
         ) : upcoming === null ? (
           <Loading className="text-muted-foreground size-6" />
         ) : view === "calendar" ? (
-          <div className="flex flex-col gap-6">
-            <AgendaCalendar
-              events={displayedCalendarEvents}
-              creatorSlug={creatorSlug}
-              now={now}
-              isOwner={isOwner}
-              view={view}
-              onViewChange={setView}
-              cursor={cursor}
-              onCursorChange={setCursor}
-              loading={calendarLoading}
-              onCreateEvent={isOwner ? () => openScheduleDialog() : undefined}
-              onScheduleDay={isOwner ? openScheduleDialog : undefined}
-            />
-            {eventsInMonth(displayedCalendarEvents, cursor.year, cursor.month).length === 0
-              && !calendarLoading && (
-              <p className="text-muted-foreground text-base">
-                {calendarEmptyMessage(isOwner, allEvents.length > 0)}
-              </p>
-            )}
-          </div>
+          <AgendaCalendar
+            events={displayedCalendarEvents}
+            agendaHasEvents={allEvents.length > 0}
+            creatorSlug={creatorSlug}
+            now={now}
+            isOwner={isOwner}
+            cursor={cursor}
+            onCursorChange={setCursor}
+            loading={calendarLoading}
+            timeZoneNote={zoneNote}
+            onScheduleDay={isOwner ? openScheduleDialog : undefined}
+          />
         ) : (
           <div className="flex max-w-3xl flex-col gap-12">
             {today && <TodayEvent event={today} creatorSlug={creatorSlug} now={now} />}
@@ -341,7 +316,7 @@ function EventList({
                     Começa {formatCountdown(event.startsAt, now)}
                   </p>
                 ) : (
-                  <EventPhaseBadge phase={phase} className="mt-1 px-2.5 py-0.5 text-xs" />
+                  <EventPhaseBadge phase={phase} className="mt-1 px-2.5 py-0.5 text-[13px]" />
                 )}
               </div>
             </Link>
@@ -386,7 +361,7 @@ function TodayEvent({
               Começa {formatCountdown(event.startsAt, now)}
             </p>
           ) : (
-            <EventPhaseBadge phase={phase} className="mt-1 w-fit px-2.5 py-0.5 text-xs" />
+            <EventPhaseBadge phase={phase} className="mt-1 w-fit px-2.5 py-0.5 text-[13px]" />
           )}
         </div>
       </Link>

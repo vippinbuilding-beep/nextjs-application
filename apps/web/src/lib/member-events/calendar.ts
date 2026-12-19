@@ -1,9 +1,27 @@
+import { getMemberEventPhase } from "@vippin/core/domain/member-event";
+import type { MemberEvent } from "@vippin/core/models/member-event";
+
 /**
  * Pure calendar utilities for the member area agenda view.
- * All calendar grids start on Monday ("seg") and group events by local day.
+ * All calendar grids start on Monday ("Seg") and group events by local day.
  */
 
-export const WEEKDAY_LABELS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"] as const;
+export const WEEKDAY_LABELS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"] as const;
+
+export const SHORT_MONTH_LABELS = [
+  "Jan",
+  "Fev",
+  "Mar",
+  "Abr",
+  "Mai",
+  "Jun",
+  "Jul",
+  "Ago",
+  "Set",
+  "Out",
+  "Nov",
+  "Dez",
+] as const;
 
 export interface CalendarDay {
   /** Local day key in YYYY-MM-DD format. */
@@ -152,9 +170,10 @@ const MONTH_HEADING_FORMAT = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "UTC",
 });
 
-/** Formats month and year in pt-BR sentence case (e.g. "dezembro de 2026"). */
+/** Formats month and year in pt-BR with capitalized month (e.g. "Dezembro de 2026"). */
 export function formatMonthHeading(year: number, month: number): string {
-  return MONTH_HEADING_FORMAT.format(new Date(Date.UTC(year, month, 1)));
+  const formatted = MONTH_HEADING_FORMAT.format(new Date(Date.UTC(year, month, 1)));
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
 const PORTUGUESE_CITY_NAMES: Record<string, string> = {
@@ -260,4 +279,50 @@ export function eventsInMonth<T extends { startsAt: Date }>(
   return events.filter(
     (event) => event.startsAt.getFullYear() === year && event.startsAt.getMonth() === month
   );
+}
+
+/**
+ * Deterministic index for subtle card tilt in the calendar grid so each day's
+ * event tile keeps the same organic angle across renders.
+ */
+export function dayTileTiltIndex(seed: string, variantCount: number): number {
+  if (variantCount <= 0) return 0;
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  return hash % variantCount;
+}
+
+export type MonthListSelection<T> =
+  | { kind: "upcoming"; events: T[] }
+  | { kind: "past"; events: T[] }
+  | { kind: "empty"; events: [] };
+
+/**
+ * Selects the events listed alongside/below the monthly calendar so viewers
+ * never rely solely on cover thumbnails. Prefers active upcoming/live events
+ * in the displayed month, falling back to that month's past/cancelled events
+ * when none remain upcoming.
+ */
+export function selectMonthListEvents<
+  T extends Pick<MemberEvent, "startsAt" | "durationMinutes" | "status">,
+>(events: readonly T[], year: number, month: number, now: Date): MonthListSelection<T> {
+  const inMonth = eventsInMonth(events, year, month).sort(
+    (a, b) => a.startsAt.getTime() - b.startsAt.getTime(),
+  );
+  if (inMonth.length === 0) {
+    return { kind: "empty", events: [] };
+  }
+
+  const upcoming = inMonth.filter((event) => {
+    const phase = getMemberEventPhase(event, now);
+    return phase === "live" || phase === "open" || phase === "upcoming";
+  });
+
+  if (upcoming.length > 0) {
+    return { kind: "upcoming", events: upcoming };
+  }
+
+  return { kind: "past", events: inMonth };
 }
