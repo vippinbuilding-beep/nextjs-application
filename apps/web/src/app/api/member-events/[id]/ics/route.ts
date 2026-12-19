@@ -29,7 +29,9 @@ export async function GET(
     return new Response(body, {
       headers: {
         "content-type": "text/calendar; charset=utf-8",
-        "content-disposition": `attachment; filename="${event.slug}.ics"`,
+        // inline: no iPhone/Mac o Safari abre "Adicionar ao Calendário" direto,
+        // em vez de salvar um arquivo.
+        "content-disposition": `inline; filename="${event.slug}.ics"`,
         "cache-control": "private, no-store",
       },
     });

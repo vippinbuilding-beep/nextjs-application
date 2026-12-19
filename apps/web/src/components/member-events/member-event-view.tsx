@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CalendarPlus, Film, Pencil, Video } from "lucide-react";
+import { ArrowLeft, CalendarPlus, ChevronDown, Film, Pencil, Video } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -8,6 +8,7 @@ import { useCommunity } from "@/components/community/community-context";
 import { EventPhaseBadge } from "@/components/member-events/event-phase-badge";
 import { MemberEventCover } from "@/components/member-events/member-event-cover";
 import { useNow } from "@/hooks/use-now";
+import { googleCalendarUrl, outlookCalendarUrl } from "@/lib/member-events/calendar-links";
 import {
   formatCountdown,
   formatDuration,
@@ -22,6 +23,7 @@ import {
   memberAgendaPath,
   memberEventEndsAt,
   memberEventJoinWindow,
+  memberEventPath,
 } from "@vippin/core/domain/member-event";
 import type { MemberEvent } from "@vippin/core/models/member-event";
 import { memberRecordingPath } from "@/lib/recordings/format";
@@ -31,6 +33,7 @@ import { memberEventRepository } from "@vippin/supabase/factories/repository-fac
 import { Button } from "@vippin/ui/button";
 import { Card } from "@vippin/ui/card";
 import { Loading } from "@vippin/ui/loading";
+import { Popover, PopoverContent, PopoverTrigger } from "@vippin/ui/popover";
 import { popElement } from "@vippin/ui/lib/pop";
 
 interface MemberEventViewProps {
@@ -206,12 +209,7 @@ export function MemberEventView({ eventSlug }: MemberEventViewProps) {
           />
           {phase !== "cancelled" && phase !== "ended" && (
             <div className="flex flex-wrap gap-2">
-              <Button asChild variant="outline">
-                <a href={`/api/member-events/${event.id}/ics`} download={`${event.slug}.ics`}>
-                  <CalendarPlus className="size-4" />
-                  Adicionar à agenda
-                </a>
-              </Button>
+              <AddToCalendarMenu event={event} creatorSlug={creatorSlug} />
               {isOwner && (
                 <Button asChild variant="ghost">
                   <Link href={`/painel/membros/eventos/${event.id}`}>
@@ -380,5 +378,47 @@ function JoinPanel({
         {hint && <p className="text-muted-foreground text-sm">{hint}</p>}
       </div>
     </div>
+  );
+}
+
+function AddToCalendarMenu({ event, creatorSlug }: { event: MemberEvent; creatorSlug: string }) {
+  const { areaName } = useCommunity();
+  const [open, setOpen] = useState(false);
+  const pageUrl =
+    typeof window === "undefined"
+      ? memberEventPath(creatorSlug, event.slug)
+      : new URL(memberEventPath(creatorSlug, event.slug), window.location.origin).toString();
+  const input = { event, areaName, pageUrl };
+
+  const options = [
+    { label: "Google Agenda", href: googleCalendarUrl(input), external: true },
+    { label: "Outlook", href: outlookCalendarUrl(input), external: true },
+    // Sem `download`: no iPhone/Mac o Safari abre "Adicionar ao Calendário" direto.
+    { label: "Apple / outro calendário", href: `/api/member-events/${event.id}/ics`, external: false },
+  ];
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="outline">
+          <CalendarPlus className="size-4" />
+          Adicionar à agenda
+          <ChevronDown className="size-4" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="flex min-w-56 flex-col gap-1">
+        {options.map((option) => (
+          <Button key={option.label} asChild variant="ghost" className="justify-start">
+            <a
+              href={option.href}
+              {...(option.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+              onClick={() => setOpen(false)}
+            >
+              {option.label}
+            </a>
+          </Button>
+        ))}
+      </PopoverContent>
+    </Popover>
   );
 }
