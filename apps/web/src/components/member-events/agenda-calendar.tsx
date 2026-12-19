@@ -83,8 +83,8 @@ const NAV_ARROW_CLASS =
 
 /**
  * Visual monthly calendar panel inspired by minimalist photo calendars:
- * borderless 7-column day grid on a dark rounded-3xl surface where days with
- * events display tilted cover squares (or graphite time tiles), paired with
+ * borderless 7-column day grid on a rounded-3xl surface where days with
+ * events display tilted cover squares (or monochrome time tiles), paired with
  * a readable list of the month's upcoming events below (or beside on wide screens).
  */
 export function AgendaCalendar({
@@ -153,10 +153,10 @@ export function AgendaCalendar({
 
   return (
     <div className="grid grid-cols-1 gap-10 xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start">
-      {/* Dark rounded calendar panel */}
+      {/* Rounded calendar panel */}
       <section
         aria-label={formatMonthHeading(cursor.year, cursor.month)}
-        className="w-full rounded-3xl border border-white/10 bg-card/85 p-4 sm:p-8 lg:p-10"
+        className="w-full rounded-3xl border border-border bg-card p-4 sm:p-8 lg:p-10"
       >
         <div className="flex items-center justify-between gap-2">
           <MonthYearPicker
@@ -281,7 +281,7 @@ export function AgendaCalendar({
                         <span
                           aria-hidden
                           className={cn(
-                            "pointer-events-none absolute inset-0 overflow-hidden rounded-xl opacity-80 shadow-md shadow-black/50 transition-transform duration-300 ease-spring-soft sm:rounded-2xl",
+                            "pointer-events-none absolute inset-0 overflow-hidden rounded-xl opacity-80 shadow-elevated-sm transition-transform duration-300 ease-spring-soft sm:rounded-2xl",
                             memberGradientClass(backEvent.id),
                             tilt.back,
                             tilt.backHover,
@@ -553,7 +553,7 @@ function EventTileSurface({
   return (
     <span
       className={cn(
-        "relative flex size-full items-center justify-center overflow-hidden rounded-xl shadow-lg shadow-black/55 transition-[transform,opacity] duration-300 ease-spring-soft mouse:group-hover/tile:rotate-0 mouse:group-hover/tile:scale-105 sm:rounded-2xl",
+        "relative flex size-full items-center justify-center overflow-hidden rounded-xl shadow-elevated transition-[transform,opacity] duration-300 ease-spring-soft mouse:group-hover/tile:rotate-0 mouse:group-hover/tile:scale-105 sm:rounded-2xl",
         memberGradientClass(event.id),
         tiltClass,
         outsideMonth && "opacity-45 mouse:group-hover/tile:opacity-100",
@@ -572,8 +572,8 @@ function EventTileSurface({
       ) : (
         <span
           className={cn(
-            "px-1 text-[13px] font-medium text-white tabular-nums sm:text-base",
-            phase === "cancelled" && "text-white/60 line-through",
+            "px-1 text-[13px] font-medium text-foreground tabular-nums sm:text-base",
+            phase === "cancelled" && "text-muted-foreground line-through",
           )}
         >
           {timeLabel}
@@ -626,7 +626,7 @@ function DayPopoverEventItem({
             className="object-cover"
           />
         ) : (
-          <span className="text-[13px] font-medium text-white tabular-nums">
+          <span className="text-[13px] font-medium text-foreground tabular-nums">
             {timeLabel}
           </span>
         )}
@@ -691,7 +691,7 @@ function MonthEventRow({
             className="object-cover"
           />
         ) : (
-          <span className="text-xs font-medium text-white tabular-nums">
+          <span className="text-xs font-medium text-foreground tabular-nums">
             {timeLabel}
           </span>
         )}
@@ -750,9 +750,9 @@ function DayNumber({
       className={cn(
         "text-lg font-normal leading-none tabular-nums sm:text-3xl lg:text-[34px]",
         !inCurrentMonth
-          ? "text-muted-foreground/30"
+          ? "text-muted-foreground/40"
           : isPast
-            ? "text-foreground/45"
+            ? "text-foreground/55"
             : "text-foreground",
       )}
     >

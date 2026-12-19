@@ -36,7 +36,7 @@ export function MemberEventCover({
   return (
     <span
       className={cn(
-        "bg-secondary relative block aspect-video w-full overflow-hidden rounded-2xl",
+        "bg-muted relative block aspect-video w-full overflow-hidden rounded-2xl",
         className
       )}
     >
