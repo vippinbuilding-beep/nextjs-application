@@ -61,7 +61,7 @@ export function NextEventCard({
         </p>
 
         <div className="group relative flex flex-col gap-3">
-          <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-white/10 transition-[border-color] duration-200 mouse:group-hover:border-white/25">
+          <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-border transition-[border-color] duration-200 mouse:group-hover:border-muted-foreground">
             <div className="size-full transition-transform duration-300 ease-spring-soft mouse:group-hover:scale-[1.03]">
               <MemberEventArt
                 eventId={event.id}
@@ -130,7 +130,7 @@ export function NextEventCard({
                   onClick={onNavigate}
                   className="group -mx-2 flex items-center gap-3 rounded-xl p-2 outline-none transition-colors hover:bg-accent focus-visible:ring-4 focus-visible:ring-ring/30"
                 >
-                  <div className="w-20 shrink-0 overflow-hidden rounded-lg border border-white/10 transition-[border-color] duration-200 mouse:group-hover:border-white/25">
+                  <div className="w-20 shrink-0 overflow-hidden rounded-lg border border-border transition-[border-color] duration-200 mouse:group-hover:border-muted-foreground">
                     <MemberEventArt
                       eventId={item.id}
                       coverPath={item.coverPath}

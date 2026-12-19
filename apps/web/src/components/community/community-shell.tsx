@@ -23,6 +23,7 @@ import { nextEventHighlight } from "@/lib/member-events/highlight";
 import { AreaRail, useAreaLinks } from "@/components/community/shell/area-rail";
 import { AreaBanner } from "@/components/community/shell/area-banner";
 import { MemberPreviewBar } from "@/components/community/shell/member-preview-bar";
+import { memberAreaClasses } from "@/components/community/shell/member-area-classes";
 import { MemberAreaTabs } from "@/components/community/shell/member-area-tabs";
 import { OnlineMembersCard } from "@/components/community/shell/online-members-card";
 import { PageTransition } from "@/components/community/shell/page-transition";
@@ -62,6 +63,7 @@ import { Button } from "@vippin/ui/button";
 import { LayoutBackground } from "@vippin/ui/layout-background";
 import { cn } from "@vippin/ui/lib/utils";
 import { effectiveIsOwner, memberPreviewStorageKey, readMemberPreview } from "@/lib/member-area/member-preview";
+import { ThemeToggle } from "@vippin/ui/theme-toggle";
 import { ScreenLoading } from "@vippin/ui/screen-loading";
 import { Popover, PopoverContent, PopoverTrigger } from "@vippin/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@vippin/ui/sheet";
@@ -136,7 +138,7 @@ export function CommunityShell({
 
   useEffect(() => {
     const classes = document.documentElement.classList;
-    const added = ["dark", "member-area"].filter((name) => !classes.contains(name));
+    const added = memberAreaClasses().filter((name) => !classes.contains(name));
     classes.add(...added);
     return () => classes.remove(...added);
   }, []);
@@ -400,7 +402,7 @@ export function CommunityShell({
 
   if (loadError) {
     return (
-      <LayoutBackground element="main" className="dark member-area text-foreground flex min-h-svh items-center justify-center p-6">
+      <LayoutBackground element="main" className={cn(memberAreaClasses(), "text-foreground flex min-h-svh items-center justify-center p-6")}>
         <p className="text-destructive" role="alert">
           {loadError}
         </p>
@@ -410,7 +412,7 @@ export function CommunityShell({
 
   if (loading || !user || !value) {
     return (
-      <div className="dark member-area text-foreground">
+      <div className={cn(memberAreaClasses(), "text-foreground")}>
         <ScreenLoading />
       </div>
     );
@@ -419,7 +421,7 @@ export function CommunityShell({
   // Sem canal visível = não participa (o dono ainda abre a agenda, gravações e vagas).
   if (value.channels.length === 0 && !(isOwner && outsideChannels)) {
     return (
-      <LayoutBackground element="main" className="dark member-area text-foreground flex min-h-svh items-center justify-center p-6">
+      <LayoutBackground element="main" className={cn(memberAreaClasses(), "text-foreground flex min-h-svh items-center justify-center p-6")}>
         <div className="flex max-w-md flex-col items-start gap-5">
           <span className="bg-secondary text-secondary-foreground flex size-14 items-center justify-center rounded-2xl">
             <Lock className="size-6" aria-hidden />
@@ -445,7 +447,7 @@ export function CommunityShell({
   if (focus) {
     return (
       <CommunityContext.Provider value={value}>
-        <LayoutBackground element="main" className="dark member-area text-foreground">
+        <LayoutBackground element="main" className={cn(memberAreaClasses(), "text-foreground")}>
           <PageTransition>{children}</PageTransition>
           {previewAsMember && isRealOwner && <MemberPreviewBar onExit={() => setPreviewAsMember(false)} />}
         </LayoutBackground>
@@ -515,7 +517,7 @@ export function CommunityShell({
 
   return (
     <CommunityContext.Provider value={value}>
-      <LayoutBackground element="main" className="dark member-area text-foreground flex h-svh flex-col overflow-hidden lg:flex-row">
+      <LayoutBackground element="main" className={cn(memberAreaClasses(), "text-foreground flex h-svh flex-col overflow-hidden lg:flex-row")}>
         <div className="hidden lg:flex">{rail}</div>
         <aside className="bg-sidebar hidden w-60 shrink-0 overflow-y-auto lg:block">
           {sidebar}
@@ -532,6 +534,7 @@ export function CommunityShell({
               {name.trim() ? `Oi, ${name.trim().split(/\s+/)[0]}` : "Oi!"}
             </span>
           </div>
+          <ThemeToggle />
           <NotificationBell className="bg-card size-10" />
         </header>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -545,7 +548,7 @@ export function CommunityShell({
               <LiveJoinLink event={liveNow} creatorSlug={creatorSlug} className="shrink-0" />
             </div>
           )}
-          <nav aria-label="Área de membros" className="shrink-0 overflow-x-auto px-3 py-3 lg:px-16 lg:py-4 xl:px-6">
+          <nav aria-label="Área de membros" className="shrink-0 overflow-x-auto px-3 py-3 lg:max-xl:mr-36 lg:py-4 xl:px-6">
             <MemberAreaTabs tabs={tabs} />
           </nav>
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -609,7 +612,7 @@ function AreaMenu({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         className={cn(
-          "mouse:hover:bg-white/10 focus-visible:ring-ring/30 flex min-h-9 items-start gap-1 rounded-lg px-1 py-1.5 text-left text-[15px] font-semibold outline-none transition-colors focus-visible:ring-4",
+          "mouse:hover:bg-accent focus-visible:ring-ring/30 flex min-h-9 items-start gap-1 rounded-lg px-1 py-1.5 text-left text-[15px] font-semibold outline-none transition-colors focus-visible:ring-4",
           className,
         )}
       >

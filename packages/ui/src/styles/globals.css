@@ -131,13 +131,40 @@
   --glow-3: rgb(255 255 255 / 0.02);
 }
 
-/*
- * Área de membros (redesign 18/12): exceção ao Espectro 2. Sempre escura,
- * com o amarelo na ação principal e seis tons de grafite como arte dos vídeos.
- * Vale só dentro de `.member-area` (a casca põe `dark member-area` na raiz e
- * no <html> enquanto a área está aberta, para os portais do Radix).
- */
+/* Scope the palette to the shell and to portals mounted under <html>. */
 .member-area {
+  color-scheme: light;
+  --background: #fafafa;
+  --foreground: #0a0a0b;
+  --card: #ffffff;
+  --card-foreground: #0a0a0b;
+  --popover: #ffffff;
+  --popover-foreground: #0a0a0b;
+  --primary: #ffe502;
+  --primary-foreground: #0a0a0b;
+  --secondary: #0a0a0b;
+  --secondary-foreground: #fafafa;
+  --muted: #f4f4f5;
+  --muted-foreground: #52525b;
+  --accent: #ececef;
+  --accent-foreground: #0a0a0b;
+  --border: #e4e4e7;
+  --sidebar: #f4f4f5;
+  --sidebar-foreground: #0a0a0b;
+  --sidebar-accent: #ececef;
+  --sidebar-accent-foreground: #0a0a0b;
+  --sidebar-border: #e4e4e7;
+  --member-live: #d70015;
+  --member-gradient-1: linear-gradient(135deg, #e9e9ec, #f6f6f7);
+  --member-gradient-2: linear-gradient(135deg, #dedee2, #f4f4f5);
+  --member-gradient-3: linear-gradient(135deg, #ededf0, #fafafa);
+  --member-gradient-4: linear-gradient(135deg, #d9d9de, #eeeef0);
+  --member-gradient-5: linear-gradient(135deg, #e4e4e7, #f8f8f8);
+  --member-gradient-6: linear-gradient(135deg, #efeff1, #ffffff);
+}
+
+.dark.member-area,
+.dark .member-area {
   color-scheme: dark;
   --background: #0a0a0b;
   --foreground: #f4f4f5;

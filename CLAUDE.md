@@ -199,14 +199,13 @@ cinza. Siga estas regras em toda tela nova:
     exemplos; esse servidor extra pede login, então não o commite sem
     combinar com o time.
 
-- **Exceção: área de membros** (`app/[creator]/membros/(area)`, redesign de
-  18/12). Ela é sempre escura e usa a paleta própria do bloco `.member-area`
-  do `globals.css`: fundo `#0A0A0B`, colunas `bg-sidebar`, cards `bg-card`,
-  amarelo na ação principal, vermelho `member-live` para ao vivo e não lidas,
-  e seis tons de grafite (`bg-member-gradient-1..6`, escolhidos por
-  `memberGradientClass` em `lib/member-area/look.ts`) como arte dos vídeos sem
-  capa. A casca põe `dark member-area` na raiz e no `<html>`. O
-  resto do Espectro 2 (tipografia, cantos, movimento) continua valendo lá.
+- **Área de membros** (`app/[creator]/membros/(area)`): segue o tema do site,
+  com `ThemeToggle` ao lado do sino. A casca aplica só `member-area` à raiz e
+  ao `<html>` para incluir os portais do Radix. O `globals.css` define a paleta
+  clara em `.member-area` e a escura em `.dark.member-area, .dark .member-area`.
+  Use `bg-sidebar` nas colunas, `bg-card` nos cartões, `member-live` para ao vivo
+  e não lidas e `memberGradientClass` para os seis degradês de vídeos sem capa.
+  Sobre fotos, mantenha o texto branco com fundo ou degradê escuro nos dois temas.
 
 - Reuse os primitivos genéricos de `@vippin/ui/*` (`Button`, `Card`, `Input`, `Label`,
   `Textarea`, `Select`...). Componentes compostos específicos do app principal (ex.:
