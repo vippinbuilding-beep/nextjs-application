@@ -55,6 +55,7 @@ export function MemberAreaForm({ creatorId, area, onSaved }: MemberAreaFormProps
   const [description, setDescription] = useState(area?.description ?? "");
   const [rules, setRules] = useState(area?.rules ?? "");
   const [buttonColor, setButtonColor] = useState<string | null>(area?.buttonColor ?? null);
+  const isCustomColor = buttonColor !== null && !BUTTON_COLORS.some((option) => option.value === buttonColor);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
@@ -208,7 +209,12 @@ export function MemberAreaForm({ creatorId, area, onSaved }: MemberAreaFormProps
                 value={buttonColor ?? "#ffe502"}
                 onChange={(e) => setButtonColor(normalizeButtonColor(e.target.value))}
                 disabled={submitting}
-                className="size-9 cursor-pointer rounded-full border-0 bg-transparent p-0"
+                aria-label="Escolher outra cor"
+                className={cn(
+                  "size-9 cursor-pointer appearance-none rounded-full border-0 bg-transparent p-0 outline-none focus-visible:ring-4 focus-visible:ring-ring/30",
+                  "[&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0 [&::-moz-color-swatch]:rounded-full [&::-moz-color-swatch]:border-0",
+                  isCustomColor && "ring-foreground ring-offset-background ring-2 ring-offset-2",
+                )}
               />
               Outra cor
             </label>
