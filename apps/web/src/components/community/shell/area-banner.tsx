@@ -21,7 +21,8 @@ interface AreaBannerProps {
 
 /**
  * Top of the sidebar, like a Discord server header: the banner (or the cover,
- * while there is no banner) with the area name over a dark fade. The creator
+ * while there is no banner) with the area name right below it, never over the
+ * image (a logo in the art would collide with the text). The creator
  * swaps only this image with the button on the banner.
  */
 export function AreaBanner({ areaId, bannerPath: initialBanner, coverPath, isOwner, children }: AreaBannerProps) {
@@ -95,11 +96,12 @@ export function AreaBanner({ areaId, bannerPath: initialBanner, coverPath, isOwn
     );
   }
   return (
-    <div className="group relative aspect-video w-full overflow-hidden">
-      <Image src={src} alt="" fill sizes="240px" className="object-cover" />
-      <div aria-hidden className="absolute inset-x-0 top-0 h-2/3 bg-gradient-to-b from-black/75 to-transparent" />
-      <div className="relative px-3 pt-2.5 text-white">{children}</div>
-      {changeButton}
+    <div>
+      <div className="group relative aspect-video w-full overflow-hidden">
+        <Image src={src} alt="" fill sizes="240px" className="object-cover" />
+        {changeButton}
+      </div>
+      <div className="px-3 pt-3">{children}</div>
     </div>
   );
 }
