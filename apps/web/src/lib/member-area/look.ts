@@ -51,6 +51,8 @@ export function areaInitials(name: string): string {
 }
 
 export interface MemberListGroup<T> {
+  /** Stable React key ("owner", "plan:VIP", "none", "offline"). */
+  key: string;
   title: string;
   online: boolean;
   people: T[];
@@ -72,13 +74,22 @@ export function groupMemberList<T extends { id: string; isOwner: boolean; role?:
       offline.push(person);
       continue;
     }
-    const role = person.isOwner ? "Criador" : person.role?.trim() || "Membros";
-    byRole.set(role, [...(byRole.get(role) ?? []), person]);
+    const plan = person.role?.trim();
+    const key = person.isOwner ? "owner" : plan ? `plan:${plan}` : "none";
+    byRole.set(key, [...(byRole.get(key) ?? []), person]);
   }
-  const rank = (role: string) => (role === "Criador" ? 0 : role === "Membros" ? 2 : 1);
+  // A plan named like a fixed group ("Offline", "Criador", "Membros") reads "Plano X".
+  const reserved = new Set(["criador", "membros", "offline"]);
+  const titleOf = (key: string) => {
+    if (key === "owner") return "Criador";
+    if (key === "none") return "Membros";
+    const plan = key.slice("plan:".length);
+    return reserved.has(plan.toLocaleLowerCase("pt-BR")) ? `Plano ${plan}` : plan;
+  };
+  const rank = (key: string) => (key === "owner" ? 0 : key === "none" ? 2 : 1);
   const groups: MemberListGroup<T>[] = [...byRole.entries()]
-    .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b, "pt-BR"))
-    .map(([title, list]) => ({ title, online: true, people: list }));
-  if (offline.length) groups.push({ title: "Offline", online: false, people: offline });
+    .sort(([a], [b]) => rank(a) - rank(b) || titleOf(a).localeCompare(titleOf(b), "pt-BR"))
+    .map(([key, list]) => ({ key, title: titleOf(key), online: true, people: list }));
+  if (offline.length) groups.push({ key: "offline", title: "Offline", online: false, people: offline });
   return groups;
 }

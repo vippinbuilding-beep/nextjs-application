@@ -15,7 +15,9 @@ export const COVER_TAG_LABEL: Record<CoverTag, string> = {
 export function newestId<T extends { id: string }>(items: readonly T[], date: (item: T) => Date): string | null {
   let best: T | null = null;
   for (const item of items) {
-    if (!best || date(item).getTime() > date(best).getTime()) best = item;
+    const time = date(item).getTime();
+    if (Number.isNaN(time)) continue;
+    if (!best || time > date(best).getTime()) best = item;
   }
   return best?.id ?? null;
 }

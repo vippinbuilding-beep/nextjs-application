@@ -132,7 +132,7 @@ test("member list: empty, owner offline, blank role and pt-BR order", async () =
 // cartão usa `key={group.title}` (online-members-card.tsx), chave repetida.
 test(
   "a plan named Offline does not collide with the offline group",
-  { skip: "bug: plan titled Offline duplicates the group title used as React key (look.ts:75)" },
+
   async () => {
     const { groupMemberList } = await import("@/lib/member-area/look");
     const groups = groupMemberList(

@@ -69,7 +69,7 @@ export function OnlineMembersCard({ areaId, members: online }: OnlineMembersCard
   return (
     <section aria-label="Membros" className="flex flex-col gap-5">
       {groups.map((group) => (
-        <div key={group.title} className="flex flex-col gap-1.5">
+        <div key={group.key} className="flex flex-col gap-1.5">
           <h3 className="text-muted-foreground text-[13px] font-medium">
             {group.title} <span className="tabular-nums">— {group.people.length}</span>
           </h3>

@@ -371,7 +371,7 @@ test("scheduleStartForDay on New Year's Eve stays on Dec 31", (t) => {
 // março; a sugestão cai em outro dia (calendar.ts, linhas 255-260).
 test(
   "scheduleStartForDay rejects impossible dates",
-  { skip: "bug: 2027-02-30 returns March 2 at 19:00 instead of null (calendar.ts:259)" },
+
   (t) => {
     withTimeZone(t, "America/Sao_Paulo");
     assert.equal(scheduleStartForDay("2027-02-30", new Date(2027, 0, 1, 9)), null);

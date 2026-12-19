@@ -44,7 +44,7 @@ test("newestId keeps the first item on a tie and works with one item", () => {
 
 // Bug: com uma data inválida no primeiro item, `date(item) > NaN` nunca é
 // verdadeiro e o item inválido vence sempre (cover-tag.ts, linha 18).
-test("newestId ignores an invalid date", { skip: "bug: invalid first date always wins (cover-tag.ts:18)" }, () => {
+test("newestId ignores an invalid date", () => {
   const items = [{ id: "bad", at: new Date("invalid") }, { id: "good", at: new Date("2026-12-10") }];
   assert.equal(newestId(items, (i) => i.at), "good");
 });

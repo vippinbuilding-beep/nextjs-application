@@ -47,7 +47,7 @@ test("time options with other steps and values that are not added", () => {
 // "2027-13-45" aparece como "45/13/2027" (date-time.ts, linhas 17-26).
 test(
   "date helpers reject impossible calendar dates",
-  { skip: "bug: 2027-02-30 parses as March 2 and 2027-13-45 formats as 45/13/2027 (date-time.ts:17-26)" },
+
   () => {
     assert.equal(parseDateInput("2027-02-30"), undefined);
     assert.equal(formatDateInput("2027-13-45"), "");
@@ -57,7 +57,7 @@ test(
 // Bug: "25:99" tem o formato HH:mm e entra na lista de horários (date-time.ts, linha 9).
 test(
   "time options never add an impossible time",
-  { skip: "bug: an out-of-range value like 25:99 is added to the options (date-time.ts:9)" },
+
   () => {
     assert.equal(timeOptions("25:99").includes("25:99"), false);
   },

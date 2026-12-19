@@ -1,5 +1,6 @@
 import { getMemberEventPhase } from "@vippin/core/domain/member-event";
 import type { MemberEvent } from "@vippin/core/models/member-event";
+import { parseDayKey } from "@/lib/forms/date-time";
 
 /**
  * Pure calendar utilities for the member area agenda view.
@@ -252,9 +253,9 @@ export const SCHEDULE_MIN_LEAD_MS = 15 * 60_000;
  * left (or a past day) it is null.
  */
 export function scheduleStartForDay(dayKey: string, now: Date): Date | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
-  if (!match) return null;
-  const [year, month, day] = [Number(match[1]), Number(match[2]) - 1, Number(match[3])];
+  const parts = parseDayKey(dayKey);
+  if (!parts) return null;
+  const [year, month, day] = [parts.year, parts.month - 1, parts.day];
   const earliest = now.getTime() + SCHEDULE_MIN_LEAD_MS;
   const suggested = new Date(year, month, day, CALENDAR_DEFAULT_HOUR, 0, 0, 0);
   if (suggested.getTime() >= earliest) return suggested;
