@@ -132,7 +132,7 @@ export function HomeHero({ slides, creatorSlug, now }: HomeHeroProps) {
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-background via-black/50 to-transparent"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-background via-background/60 to-transparent dark:via-black/50"
       />
 
       <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-col gap-6 px-5 pt-24 pb-44 sm:flex-row sm:items-end sm:justify-between sm:px-8 sm:pb-48 lg:px-10 lg:pb-52">

@@ -84,7 +84,7 @@ export function MemberAreaTabs({
           onClick={(event) => handleClick(event, href)}
           aria-current={active ? "page" : undefined}
           className={cn(
-            "text-muted-foreground flex min-h-10 items-center rounded-full px-4 text-sm font-medium outline-none transition-colors duration-300 focus-visible:ring-4 focus-visible:ring-ring/30",
+            "text-muted-foreground focus-visible:bg-accent focus-visible:text-foreground flex min-h-10 items-center rounded-full px-4 text-sm font-medium outline-none transition-colors duration-300",
             !active && "mouse:hover:text-foreground",
           )}
         >
