@@ -7,6 +7,7 @@ import {
   EMPTY_JOB_FILTERS,
   countByFacet,
   filterJobs,
+  hasActiveJobFilters,
   normalizeSearch,
   sortJobs,
 } from "@vippin/core/domain/job-board";
@@ -154,4 +155,12 @@ test("inscritos do canal em pt-BR", async () => {
   assert.equal(formatSubscribers(1_250_000), "1,3 mi inscritos");
   assert.equal(formatSubscribers(null), "");
   assert.equal(formatSubscribers(0), "");
+});
+
+test("hasActiveJobFilters: vazio e busca só com espaços não contam", () => {
+  assert.equal(hasActiveJobFilters(EMPTY_JOB_FILTERS), false);
+  assert.equal(hasActiveJobFilters({ ...EMPTY_JOB_FILTERS, query: "   " }), false);
+  assert.equal(hasActiveJobFilters({ ...EMPTY_JOB_FILTERS, query: "shorts" }), true);
+  assert.equal(hasActiveJobFilters({ ...EMPTY_JOB_FILTERS, source: "reddit" }), true);
+  assert.equal(hasActiveJobFilters({ ...EMPTY_JOB_FILTERS, badges: ["goodPay"] }), true);
 });

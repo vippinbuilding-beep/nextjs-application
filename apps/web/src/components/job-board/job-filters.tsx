@@ -60,14 +60,18 @@ function Pill({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "interactive-press inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30",
-        active
-          ? "bg-secondary text-secondary-foreground border-transparent"
-          : "border-border text-muted-foreground hover:bg-accent hover:text-foreground"
+        // Preenchido em vez de borda: a borda (#26262b sobre #0a0a0b) quase não
+        // aparecia. O rótulo fica no texto principal e a contagem no cinza.
+        "interactive-press inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30",
+        active ? "bg-secondary text-secondary-foreground" : "bg-card text-foreground hover:bg-accent"
       )}
     >
       {children}
-      {count != null && <span className={active ? "opacity-80" : "opacity-70"}>{count}</span>}
+      {count != null && (
+        <span className={cn("tabular-nums", active ? "text-secondary-foreground/70" : "text-muted-foreground")}>
+          {count}
+        </span>
+      )}
     </button>
   );
 }
@@ -128,7 +132,10 @@ export function JobFiltersBar({ filters, sort, counts, total, onChange, onSortCh
   return (
     <div className="flex flex-col gap-5">
       <div className="relative">
-        <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2" aria-hidden />
+        <Search
+          className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2"
+          aria-hidden
+        />
         <Input
           type="search"
           value={filters.query}
@@ -216,9 +223,12 @@ export function JobFiltersBar({ filters, sort, counts, total, onChange, onSortCh
             </Pill>
           ))}
         </div>
-        <p className="text-muted-foreground text-sm">Paga bem: {GOOD_PAY_NOTE}</p>
+        {/* As notas só aparecem quando valem: antes o critério do Paga bem ficava sempre na tela. */}
+        {filters.badges.includes("goodPay") && (
+          <p className="text-muted-foreground max-w-[65ch] text-sm">Paga bem: {GOOD_PAY_NOTE}</p>
+        )}
         {sort === "pay" && (
-          <p className="text-muted-foreground text-sm">
+          <p className="text-muted-foreground max-w-[65ch] text-sm">
             Maior valor ordena sem olhar o período. Para comparar, ligue Paga bem e escolha um formato.
           </p>
         )}

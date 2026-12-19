@@ -23,7 +23,9 @@ function Tag({ children, accent = false }: { children: React.ReactNode; accent?:
     <li
       className={cn(
         "rounded-full px-2.5 py-1 text-xs font-medium",
-        accent ? "border-aurora text-foreground" : "bg-secondary/60 text-muted-foreground dark:bg-secondary/30"
+        // Sem `bg-secondary`: na área de membros ele é quase branco, e o cinza
+        // por cima ficava com contraste ~2:1. `accent` é o cinza do cartão.
+        accent ? "bg-foreground text-background" : "bg-accent text-foreground/80"
       )}
     >
       {children}
@@ -69,9 +71,9 @@ export function JobCard({ job, now, className }: { job: JobPost; now: Date; clas
         )}
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="truncate font-medium">{job.employerName || JOB_SOURCES[job.source].label}</span>
-          <span className="text-muted-foreground flex min-w-0 gap-2 text-sm">
+          <span className="text-muted-foreground flex min-w-0 gap-3 text-sm">
             <span className="truncate">{byline}</span>
-            <span className="shrink-0">{formatJobAge(job.postedAt, now)}</span>
+            <span className="shrink-0 tabular-nums">{formatJobAge(job.postedAt, now)}</span>
           </span>
         </div>
         <LangFlag lang={job.lang} />
@@ -79,7 +81,7 @@ export function JobCard({ job, now, className }: { job: JobPost; now: Date; clas
 
       <div className="flex flex-col gap-1.5">
         <h3 className="text-lg leading-snug font-semibold">{job.title}</h3>
-        <p className={cn("font-medium", job.pay ? "text-foreground" : "text-muted-foreground")}>
+        <p className={cn("font-medium tabular-nums", job.pay ? "text-foreground" : "text-muted-foreground")}>
           {formatPayLabel(job.pay)}
         </p>
       </div>
@@ -97,7 +99,8 @@ export function JobCard({ job, now, className }: { job: JobPost; now: Date; clas
       )}
 
       {url && (
-        <Button asChild variant="secondary" className="self-start">
+        // `mt-auto`: na grade de duas colunas, os botões ficam alinhados na base.
+        <Button asChild variant="secondary" className="mt-auto self-start">
           <a href={url} target="_blank" rel="noopener noreferrer nofollow">
             Aplicar
             <ExternalLink aria-hidden />

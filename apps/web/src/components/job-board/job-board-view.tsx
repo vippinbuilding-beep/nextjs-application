@@ -1,7 +1,7 @@
 "use client";
 
 import { BriefcaseBusiness } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 
 import { useCommunity } from "@/components/community/community-context";
 import { useNow } from "@/hooks/use-now";
@@ -10,6 +10,7 @@ import {
   JOB_BOARD_PAGE_SIZE,
   countByFacet,
   filterJobs,
+  hasActiveJobFilters,
   sortJobs,
   type JobFilters,
   type JobSort,
@@ -17,7 +18,6 @@ import {
 import type { JobBoardStatus, JobPost } from "@vippin/core/models/job-post";
 import { jobBoardRepository } from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
-import { Loading } from "@vippin/ui/loading";
 
 import { JobCard } from "./job-card";
 import { JobFiltersBar } from "./job-filters";
@@ -32,6 +32,46 @@ function updatedLabel(updatedAt: string | null, now: Date): string | null {
   if (Number.isNaN(date.getTime())) return null;
   const today = DAY_KEY.format(now) === DAY_KEY.format(date);
   return today ? `Atualizado hoje às ${TIME.format(date)}` : `Atualizado em ${DAY.format(date)}`;
+}
+
+/** Ocupa o lugar dos filtros e de quatro vagas enquanto carrega (sem pulo quando chegam). */
+function JobBoardSkeleton() {
+  return (
+    <div className="flex flex-col gap-10" aria-busy="true" aria-label="Carregando vagas">
+      <div className="flex flex-col gap-5">
+        <span className="bg-card h-9 animate-pulse rounded-xl" />
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          {[0, 1, 2, 3, 4].map((index) => (
+            <span
+              key={index}
+              className={`bg-card h-9 animate-pulse rounded-xl${index === 4 ? " col-span-2 md:col-span-1" : ""}`}
+            />
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {[64, 88, 72, 96, 80].map((width) => (
+            <span key={width} className="bg-card h-9 animate-pulse rounded-full" style={{ width }} />
+          ))}
+        </div>
+      </div>
+      <ul className="grid gap-4 md:grid-cols-2">
+        {[0, 1, 2, 3].map((index) => (
+          <li key={index} className="border-border flex h-64 flex-col gap-4 rounded-2xl border p-5">
+            <div className="flex items-center gap-3">
+              <span className="bg-card size-11 animate-pulse rounded-xl" />
+              <div className="flex flex-1 flex-col gap-2">
+                <span className="bg-card h-4 w-1/2 animate-pulse rounded-full" />
+                <span className="bg-card h-3 w-1/3 animate-pulse rounded-full" />
+              </div>
+            </div>
+            <span className="bg-card h-5 w-3/4 animate-pulse rounded-full" />
+            <span className="bg-card h-4 w-full animate-pulse rounded-full" />
+            <span className="bg-card h-4 w-5/6 animate-pulse rounded-full" />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 /**
@@ -70,7 +110,14 @@ export function JobBoardView() {
   }, []);
 
   const counts = useMemo(() => countByFacet(jobs ?? [], now), [jobs, now]);
-  const results = useMemo(() => sortJobs(filterJobs(jobs ?? [], filters, now), sort), [jobs, filters, sort, now]);
+  // A busca filtra a cada tecla: com a lista adiada, o campo responde na hora
+  // e a grade acompanha logo depois (sem travar a digitação em celular fraco).
+  const deferredFilters = useDeferredValue(filters);
+  const results = useMemo(
+    () => sortJobs(filterJobs(jobs ?? [], deferredFilters, now), sort),
+    [jobs, deferredFilters, sort, now]
+  );
+  const filtering = hasActiveJobFilters(filters);
 
   // Mudar um filtro volta para as primeiras vagas.
   const changeFilters = (next: JobFilters) => {
@@ -117,10 +164,10 @@ export function JobBoardView() {
             {loadError}
           </p>
         ) : jobs === null ? (
-          <Loading className="text-muted-foreground size-6" />
+          <JobBoardSkeleton />
         ) : jobs.length === 0 ? (
           <div className="flex flex-col items-start gap-3">
-            <span className="bg-secondary text-secondary-foreground flex size-12 items-center justify-center rounded-2xl">
+            <span className="bg-card flex size-12 items-center justify-center rounded-2xl">
               <BriefcaseBusiness className="size-5" aria-hidden />
             </span>
             <p className="text-muted-foreground text-lg">
@@ -139,25 +186,42 @@ export function JobBoardView() {
             />
 
             <section aria-label="Vagas" className="flex flex-col gap-4">
-              <p className="text-muted-foreground text-sm" aria-live="polite">
-                {results.length === 1 ? "1 vaga" : `${results.length.toLocaleString("pt-BR")} vagas`}
-              </p>
+              <div className="flex min-h-9 items-center gap-4">
+                <p className="text-muted-foreground text-sm tabular-nums" aria-live="polite">
+                  {results.length === 1 ? "1 vaga" : `${results.length.toLocaleString("pt-BR")} vagas`}
+                </p>
+                {filtering && results.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-foreground"
+                    onClick={() => changeFilters(EMPTY_JOB_FILTERS)}
+                  >
+                    Limpar filtros
+                  </Button>
+                )}
+              </div>
               {results.length === 0 ? (
                 <div className="flex flex-col items-start gap-3">
-                  <p className="text-lg">Nenhuma vaga com esses filtros</p>
+                  <p className="text-muted-foreground text-lg">Nenhuma vaga com esses filtros.</p>
                   <Button variant="outline" onClick={() => changeFilters(EMPTY_JOB_FILTERS)}>
                     Limpar filtros
                   </Button>
                 </div>
               ) : (
-                <ul className="grid gap-4 md:grid-cols-2">
+                // Enquanto a lista adiada não alcança o filtro, a grade fica um pouco apagada.
+                <ul
+                  className={`grid gap-4 transition-opacity duration-150 md:grid-cols-2${
+                    deferredFilters !== filters ? " opacity-60" : ""
+                  }`}
+                >
                   {results.slice(0, shown).map((job, index) => (
                     <li key={job.id} className="flex">
                       <JobCard
                         job={job}
                         now={now}
                         // Só as vagas novas do "Mostrar mais" entram com fade.
-                        className={index >= firstNew ? "animate-in fade-in-0 w-full duration-300" : "w-full"}
+                        className={index >= firstNew ? "animate-in fade-in-0 slide-in-from-bottom-2 ease-spring-soft w-full duration-300" : "w-full"}
                       />
                     </li>
                   ))}

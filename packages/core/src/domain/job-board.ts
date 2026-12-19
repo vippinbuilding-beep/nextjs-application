@@ -380,6 +380,19 @@ function searchText(job: JobPost): string {
   );
 }
 
+/** Algum filtro ligado (busca só com espaços não conta). Mostra o "Limpar filtros". */
+export function hasActiveJobFilters(filters: JobFilters): boolean {
+  return (
+    filters.query.trim() !== "" ||
+    filters.source !== null ||
+    filters.format !== null ||
+    filters.workMode !== null ||
+    filters.origin !== null ||
+    filters.lang !== null ||
+    filters.badges.length > 0
+  );
+}
+
 /** A vaga precisa passar em todos os filtros; cada palavra da busca precisa aparecer. */
 export function filterJobs(jobs: readonly JobPost[], filters: JobFilters, now: Date): JobPost[] {
   const terms = normalizeSearch(filters.query).split(" ").filter(Boolean);
