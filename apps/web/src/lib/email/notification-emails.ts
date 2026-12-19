@@ -2,7 +2,7 @@ import "server-only";
 
 import type { NotificationType } from "@vippin/core/models/notification";
 import { createSupabaseAdminClient } from "@vippin/supabase/client/admin";
-import { renderEmail, type EmailContent } from "@/lib/email/layout";
+import { renderEmail, type EmailContent, type RenderedEmail } from "@/lib/email/layout";
 import { isEmailEnabled, sendEmail } from "@/lib/email/resend";
 import { RETURN_WINDOW_DAYS, siteUrl } from "@/lib/shipping/config";
 
@@ -143,9 +143,9 @@ function buildContent(n: NotificationEmailInput, rule: EmailRule): EmailContent 
   };
 }
 
-type AdminClient = ReturnType<typeof createSupabaseAdminClient>;
+export type AdminClient = ReturnType<typeof createSupabaseAdminClient>;
 
-async function resolveRecipientEmail(admin: AdminClient, userId: string): Promise<string | null> {
+export async function resolveRecipientEmail(admin: AdminClient, userId: string): Promise<string | null> {
   const { data } = await admin.from("profiles").select("email").eq("id", userId).maybeSingle();
   const fromProfile = (data as { email?: string | null } | null)?.email?.trim();
   if (fromProfile) return fromProfile;
@@ -161,8 +161,14 @@ interface OutboxRow {
   subject: string;
   html: string;
   text_body: string;
+  /** Coluna de 20270201_member_event_emails.sql: pode não existir ainda. */
+  headers?: Record<string, string> | null;
   attempts: number;
 }
+
+// `*` e não a lista: o código pode subir antes da migration que cria
+// `headers`, e os e-mails de produto físico (produção) não podem parar.
+const OUTBOX_COLUMNS = "*";
 
 async function deliver(admin: AdminClient, row: OutboxRow): Promise<boolean> {
   const result = await sendEmail({
@@ -171,6 +177,7 @@ async function deliver(admin: AdminClient, row: OutboxRow): Promise<boolean> {
     html: row.html,
     text: row.text_body,
     idempotencyKey: row.dedupe_key,
+    headers: row.headers ?? undefined,
   });
   const attempts = row.attempts + 1;
 
@@ -213,34 +220,72 @@ export async function sendNotificationEmail(n: NotificationEmailInput): Promise<
     }
 
     const rendered = renderEmail(buildContent(n, rule));
-    const { data, error } = await admin
-      .from("email_outbox")
-      .upsert(
-        {
-          dedupe_key: emailDedupeKey(n),
-          user_id: n.userId,
-          notification_type: n.type,
-          to_email: to,
-          subject: rendered.subject.slice(0, 300),
-          html: rendered.html,
-          text_body: rendered.text,
-        },
-        { onConflict: "dedupe_key", ignoreDuplicates: true }
-      )
-      .select("id, dedupe_key, to_email, subject, html, text_body, attempts");
-
-    if (error) {
-      console.error("[email] failed to enqueue:", n.type, error.message);
-      return;
-    }
-    const row = (data as OutboxRow[] | null)?.[0];
-    // Sem linha = já existia (evento repetido): nada a fazer.
-    if (!row) return;
-
-    await deliver(admin, row);
+    await enqueueEmail(admin, {
+      dedupeKey: emailDedupeKey(n),
+      userId: n.userId,
+      type: n.type,
+      to,
+      rendered,
+    });
   } catch (err) {
     console.error("[email] unexpected error:", err instanceof Error ? err.message : err);
   }
+}
+
+export interface EnqueueEmailInput {
+  dedupeKey: string;
+  userId: string;
+  type: string;
+  to: string;
+  rendered: RenderedEmail;
+  headers?: Record<string, string>;
+}
+
+export type EnqueueEmailResult =
+  | { status: "sent" | "failed"; outboxId: string }
+  /** A mesma `dedupeKey` já estava na fila: não manda de novo. */
+  | { status: "duplicate"; outboxId: string | null }
+  | { status: "error" };
+
+/**
+ * Põe o e-mail na fila (uma vez por `dedupeKey`) e tenta mandar na hora. O que
+ * falhar fica para o cron diário (`runEmailOutbox`). Nunca lança.
+ */
+export async function enqueueEmail(admin: AdminClient, input: EnqueueEmailInput): Promise<EnqueueEmailResult> {
+  const { data, error } = await admin
+    .from("email_outbox")
+    .upsert(
+      {
+        dedupe_key: input.dedupeKey.slice(0, 256),
+        user_id: input.userId,
+        notification_type: input.type,
+        to_email: input.to,
+        subject: input.rendered.subject.slice(0, 300),
+        html: input.rendered.html,
+        text_body: input.rendered.text,
+        ...(input.headers ? { headers: input.headers } : {}),
+      },
+      { onConflict: "dedupe_key", ignoreDuplicates: true }
+    )
+    .select(OUTBOX_COLUMNS);
+
+  if (error) {
+    console.error("[email] failed to enqueue:", input.type, error.message);
+    return { status: "error" };
+  }
+  const row = (data as OutboxRow[] | null)?.[0];
+  if (!row) {
+    // Já existia (evento repetido): nada a fazer.
+    const { data: existing } = await admin
+      .from("email_outbox")
+      .select("id")
+      .eq("dedupe_key", input.dedupeKey.slice(0, 256))
+      .maybeSingle();
+    return { status: "duplicate", outboxId: (existing as { id: string } | null)?.id ?? null };
+  }
+
+  const ok = await deliver(admin, row);
+  return { status: ok ? "sent" : "failed", outboxId: row.id };
 }
 
 export interface EmailOutboxSummary {
@@ -257,7 +302,7 @@ export async function runEmailOutbox(now = new Date()): Promise<EmailOutboxSumma
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
     .from("email_outbox")
-    .select("id, dedupe_key, to_email, subject, html, text_body, attempts")
+    .select(OUTBOX_COLUMNS)
     .in("status", ["pending", "failed"])
     .lt("attempts", MAX_ATTEMPTS)
     .gte("created_at", new Date(now.getTime() - RETRY_WINDOW_MS).toISOString())

@@ -30,6 +30,7 @@ export type NotificationType =
   | "community_announcement"
   | "event_created"
   | "event_cancelled"
+  | "event_rescheduled"
   | "event_reminder_24h"
   | "event_reminder_15m"
   | "event_recording_ready"

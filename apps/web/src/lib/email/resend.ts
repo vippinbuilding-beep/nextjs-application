@@ -24,6 +24,8 @@ export interface SendEmailInput {
   text: string;
   /** Mesmo key + mesmo corpo em 24h = a Resend não manda de novo. */
   idempotencyKey: string;
+  /** Cabeçalhos extras do e-mail (ex.: `List-Unsubscribe`). */
+  headers?: Record<string, string>;
 }
 
 export type SendEmailResult =
@@ -58,6 +60,7 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
         html: input.html,
         text: input.text,
         ...(replyTo ? { reply_to: replyTo } : {}),
+        ...(input.headers && Object.keys(input.headers).length ? { headers: input.headers } : {}),
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });

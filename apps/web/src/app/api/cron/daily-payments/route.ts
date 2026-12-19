@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { isCronAuthorized } from "@/lib/cron/auth";
 import { runEmailOutbox } from "@/lib/email/notification-emails";
+import { runMemberEventEmails } from "@/lib/member-events/event-emails";
 import { runAskMeDeadlineReminders, runAskMeExpirations } from "@/lib/payments/ask-me-finalize";
 import { runOpenReturnsReminder } from "@/lib/alerts/return-alert";
 import { runEscrowJobs } from "@/lib/payments/escrow";
@@ -58,6 +59,13 @@ export async function GET(request: NextRequest) {
     error: err instanceof Error ? err.message : String(err),
   }));
 
+  // Reserva do pg_cron (a cada 5 min): agenda da área de membros. Isolado no
+  // catch: antes da migration 20270201 a coluna não existe e não pode parar o
+  // resto (e-mails de produto físico).
+  const memberEventEmails = await runMemberEventEmails().catch((err) => ({
+    error: err instanceof Error ? err.message : String(err),
+  }));
+
   // Last: the jobs above may have just queued e-mails; this retries what failed.
   const emails = await runEmailOutbox().catch((err) => ({
     error: err instanceof Error ? err.message : String(err),
@@ -72,6 +80,7 @@ export async function GET(request: NextRequest) {
     shippingBalance,
     openReturns,
     memberSubscriptions,
+    memberEventEmails,
     emails,
   });
 }
