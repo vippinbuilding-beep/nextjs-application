@@ -45,7 +45,7 @@ export async function POST(
   const fileName = typeof body.fileName === "string" ? body.fileName : "";
   const contentType = typeof body.contentType === "string" ? body.contentType : "";
   const size = typeof body.size === "number" ? body.size : 0;
-  const kind = body.kind === "banner" ? "banner" : "cover";
+  const kind = body.kind === "banner" || body.kind === "logo" ? body.kind : "cover";
 
   if (!fileName) {
     return Response.json({ error: "Nome de arquivo ausente." }, { status: 400 });

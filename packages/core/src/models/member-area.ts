@@ -11,6 +11,9 @@ export interface MemberArea {
   /** Banner at the top of the area's sidebar; falls back to the cover. */
   bannerPath?: string;
   bannerMime?: string;
+  /** Community logo (square), shown in the areas bar instead of the initials. */
+  logoPath?: string;
+  logoMime?: string;
   status: MemberAreaStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -94,6 +97,7 @@ export interface MyMembership extends Membership {
     name: string;
     description?: string;
     coverPath?: string;
+    logoPath?: string;
     creatorId: string;
     creatorName: string;
     creatorSlug?: string;

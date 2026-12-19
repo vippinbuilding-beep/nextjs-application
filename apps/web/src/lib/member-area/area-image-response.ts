@@ -8,19 +8,19 @@ const SIGNED_TTL_SECONDS = 60;
 const CACHE_SECONDS = 60 * 60 * 24 * 30;
 
 /**
- * Streams the area cover or banner (not sensitive: both show to visitors).
+ * Streams the area cover, banner or logo (not sensitive: both show to visitors).
  * Proxies the bytes instead of redirecting because the Next image optimizer
  * does not follow redirects.
  */
-export async function memberAreaImageResponse(areaId: string, kind: "cover" | "banner") {
+export async function memberAreaImageResponse(areaId: string, kind: "cover" | "banner" | "logo") {
   const admin = createSupabaseAdminClient();
   const { data: area } = await admin
     .from("member_areas")
-    .select("cover_path, cover_mime, banner_path, banner_mime")
+    .select("cover_path, cover_mime, banner_path, banner_mime, logo_path, logo_mime")
     .eq("id", areaId)
     .maybeSingle();
-  const path = kind === "banner" ? area?.banner_path : area?.cover_path;
-  const mime = kind === "banner" ? area?.banner_mime : area?.cover_mime;
+  const path = area?.[`${kind}_path`];
+  const mime = area?.[`${kind}_mime`];
   if (!path) return new Response("Not found", { status: 404 });
 
   const { data: signed, error } = await admin.storage

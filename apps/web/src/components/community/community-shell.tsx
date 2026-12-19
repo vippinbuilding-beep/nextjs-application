@@ -73,6 +73,8 @@ interface CommunityShellProps {
   areaCoverPath?: string;
   /** Banner chosen only for the sidebar; falls back to the cover. */
   areaBannerPath?: string;
+  /** Community logo for the areas bar. */
+  areaLogoPath?: string;
   creatorId: string;
   creatorSlug: string;
   creatorName: string;
@@ -91,6 +93,7 @@ export function CommunityShell({
   areaName,
   areaCoverPath,
   areaBannerPath,
+  areaLogoPath,
   creatorId,
   creatorSlug,
   creatorName,
@@ -466,6 +469,7 @@ export function CommunityShell({
         id: areaId,
         name: areaName,
         slug: creatorSlug,
+        logoPath: areaLogoPath,
         unread: Object.values(unread).some((count) => count > 0) ||
           (!hasChannelCounts && links.some((area) => area.id === areaId && area.unread)),
       }}

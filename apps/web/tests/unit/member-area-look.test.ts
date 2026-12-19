@@ -52,3 +52,12 @@ test("entering the member area opens the Início showcase", async () => {
   assert.equal(memberAreaHomePath("sme"), "/@sme/membros/videos");
   assert.equal(memberAreaHomePath("@sme"), "/@sme/membros/videos");
 });
+
+// Bug: "SME - Seleção dos Melhores Editores" aparecia como "S-" na barra das áreas.
+test("area initials skip symbols", async () => {
+  const { areaInitials } = await import("@/lib/member-area/look");
+  assert.equal(areaInitials("SME - Seleção dos Melhores Editores"), "SS");
+  assert.equal(areaInitials("Clube 9"), "C9");
+  assert.equal(areaInitials("  ✨ arte "), "A");
+  assert.equal(areaInitials("—"), "");
+});
