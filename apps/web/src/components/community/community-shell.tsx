@@ -7,6 +7,7 @@ import {
   Menu,
   Settings,
 } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -23,6 +24,7 @@ import { OnlineMembersCard } from "@/components/community/shell/online-members-c
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { useAuth } from "@/components/providers/auth-provider";
 import { UserAvatar } from "@/components/ui/user-avatar";
+import { getMemberAreaCoverUrl } from "@/lib/supabase/storage";
 import { useLoginRedirect } from "@/hooks/use-login-redirect";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useNow } from "@/hooks/use-now";
@@ -62,6 +64,10 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@vippin/ui/sh
 interface CommunityShellProps {
   areaId: string;
   areaName: string;
+  /** Area cover, shown as the banner at the top of the sidebar (Discord style). */
+  areaCoverPath?: string;
+  creatorAvatarPath?: string;
+  creatorAvatarUrl?: string;
   creatorId: string;
   creatorSlug: string;
   creatorName: string;
@@ -78,6 +84,9 @@ interface CommunityShellProps {
 export function CommunityShell({
   areaId,
   areaName,
+  areaCoverPath,
+  creatorAvatarPath,
+  creatorAvatarUrl,
   creatorId,
   creatorSlug,
   creatorName,
@@ -471,9 +480,19 @@ export function CommunityShell({
   );
   const sidebar = (
     <>
-      <div className="border-border flex items-center gap-1 border-b px-5 py-4">
+      <AreaBanner
+        areaId={areaId}
+        areaName={areaName}
+        coverPath={areaCoverPath}
+        creatorId={creatorId}
+        creatorName={creatorName}
+        creatorAvatarPath={creatorAvatarPath}
+        creatorAvatarUrl={creatorAvatarUrl}
+        creatorSlug={creatorSlug}
+        isOwner={isOwner}
+      />
+      <div className="border-border flex items-center gap-1 border-b px-5 pt-2 pb-4">
         <div className="min-w-0 flex-1">
-          <AreaMenu areaName={areaName} creatorSlug={creatorSlug} isOwner={isOwner} className="max-w-full" />
           <p className="text-muted-foreground truncate text-sm">{creatorName}</p>
           {memberCount !== null && (
             <Link
@@ -584,6 +603,61 @@ function areaLinks(creatorSlug: string, isOwner: boolean) {
   ];
 }
 
+/**
+ * Top of the sidebar, like a Discord server header: the area cover as a banner
+ * with the creator's photo and the area name over a dark fade. Without a cover,
+ * the same row sits on the sidebar background.
+ */
+function AreaBanner({
+  areaId,
+  areaName,
+  coverPath,
+  creatorId,
+  creatorName,
+  creatorAvatarPath,
+  creatorAvatarUrl,
+  creatorSlug,
+  isOwner,
+}: {
+  areaId: string;
+  areaName: string;
+  coverPath?: string;
+  creatorId: string;
+  creatorName: string;
+  creatorAvatarPath?: string;
+  creatorAvatarUrl?: string;
+  creatorSlug: string;
+  isOwner: boolean;
+}) {
+  const header = (
+    <div className="flex items-start gap-2">
+      <UserAvatar
+        userId={creatorId}
+        name={creatorName}
+        avatarPath={creatorAvatarPath}
+        avatarUrl={creatorAvatarUrl}
+        size="xs"
+        className="mt-1 shrink-0"
+      />
+      <AreaMenu areaName={areaName} creatorSlug={creatorSlug} isOwner={isOwner} className="min-w-0 flex-1" />
+    </div>
+  );
+  if (!coverPath) return <div className="px-4 pt-4">{header}</div>;
+  return (
+    <div className="relative aspect-video w-full overflow-hidden">
+      <Image
+        src={getMemberAreaCoverUrl(areaId, coverPath)}
+        alt=""
+        fill
+        sizes="240px"
+        className="object-cover"
+      />
+      <div aria-hidden className="absolute inset-x-0 top-0 h-2/3 bg-gradient-to-b from-black/75 to-transparent" />
+      <div className="relative px-3 pt-2.5 text-white">{header}</div>
+    </div>
+  );
+}
+
 /** Nome da área como gatilho do menu com os atalhos da área. */
 function AreaMenu({
   areaName,
@@ -601,12 +675,12 @@ function AreaMenu({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         className={cn(
-          "mouse:hover:bg-muted focus-visible:ring-ring/30 -ml-1 flex min-h-10 items-start gap-1 rounded-lg px-1 py-1.5 text-left leading-snug font-semibold outline-none transition-colors focus-visible:ring-4",
+          "mouse:hover:bg-white/10 focus-visible:ring-ring/30 flex min-h-9 items-start gap-1 rounded-lg px-1 py-1.5 text-left text-[15px] font-semibold outline-none transition-colors focus-visible:ring-4",
           className,
         )}
       >
-        <span className="min-w-0 text-pretty break-words">{areaName}</span>
-        <ChevronDown className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <span className="line-clamp-2 min-w-0 leading-tight text-pretty">{areaName}</span>
+        <ChevronDown className="mt-px size-4 shrink-0" aria-hidden />
       </PopoverTrigger>
       <PopoverContent align="start" className="flex w-56 flex-col gap-0.5">
         {areaLinks(creatorSlug, isOwner).map((link) => (
