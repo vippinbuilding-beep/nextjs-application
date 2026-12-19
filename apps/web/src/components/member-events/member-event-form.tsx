@@ -4,7 +4,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { MemberEventCover } from "@/components/member-events/member-event-cover";
+import { DateField } from "@/components/ui/date-field";
 import { ImageUploadField } from "@/components/ui/file-upload-field";
+import { TimeField } from "@/components/ui/time-field";
 import { formatDuration } from "@/lib/member-events/format";
 import { COVER_FAILED_MESSAGE, saveMemberEvent } from "@/lib/member-events/save";
 import { toast } from "@/lib/toast";
@@ -207,22 +209,20 @@ export function MemberEventForm({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2">
               <Label htmlFor="event-date">Data</Label>
-              <Input
+              <DateField
                 id="event-date"
-                type="date"
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
+                onChange={setDate}
                 required
                 disabled={submitting}
               />
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="event-time">Hora</Label>
-              <Input
+              <TimeField
                 id="event-time"
-                type="time"
                 value={time}
-                onChange={(e) => setTime(e.target.value)}
+                onChange={setTime}
                 required
                 disabled={submitting}
               />

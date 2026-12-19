@@ -64,6 +64,20 @@ export function formatEventTimeRange(start: Date, end: Date): string {
   return `${formatEventTime(start)} até ${formatEventTime(end)}`;
 }
 
+/**
+ * Relative day + time in the viewer's timezone:
+ * "Hoje às 19:00", "Amanhã às 19:00", or "Ter., 22 de dez. às 19:00".
+ */
+export function formatEventRelativeDateTime(date: Date, now: Date): string {
+  const time = formatEventTime(date);
+  const startOfDate = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const startOfNow = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const diffDays = Math.round((startOfDate - startOfNow) / (24 * 60 * 60 * 1000));
+  if (diffDays === 0) return `Hoje às ${time}`;
+  if (diffDays === 1) return `Amanhã às ${time}`;
+  return `${formatEventShortDay(date)} às ${time}`;
+}
+
 /** "1 h 30 min", "45 min", "2 h" */
 export function formatDuration(minutes: number): string {
   const hours = Math.floor(minutes / 60);
