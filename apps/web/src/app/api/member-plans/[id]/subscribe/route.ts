@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 
+import { parseSubscriptionBilling } from "@vippin/core/domain/member-checkout";
 import { isBillingInterval } from "@vippin/core/domain/member-subscription";
 import { createSupabaseServerClient } from "@vippin/supabase/client/server";
 import { MemberAreaApiError, memberAreaErrorResponse } from "@/lib/member-area/members-server";
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 /**
  * Começa a assinatura de um plano: devolve a URL do checkout hospedado da
  * AbacatePay (o cartão é digitado lá, nunca na Vippin).
- * Corpo: `{ interval: "month" | "year", method?: "card" | "pix" }`.
+ * Billing is required. Email comes from the authenticated account.
  */
 export async function POST(
   request: NextRequest,
@@ -20,9 +21,9 @@ export async function POST(
 ) {
   const { id: planId } = await params;
 
-  let body: { interval?: unknown; method?: unknown };
+  let body: { interval?: unknown; method?: unknown; billing?: unknown };
   try {
-    body = (await request.json()) as { interval?: unknown; method?: unknown };
+    body = await request.json();
   } catch {
     return Response.json({ error: "Requisição inválida." }, { status: 400 });
   }
@@ -37,7 +38,19 @@ export async function POST(
     } = await server.auth.getUser();
     if (!user) throw new MemberAreaApiError("Entre na sua conta para assinar.", 401);
 
+    if (!user.email?.trim()) {
+      throw new MemberAreaApiError("Sua conta precisa de um e-mail para assinar.", 400);
+    }
+    let billing;
+    try {
+      billing = parseSubscriptionBilling(body.billing);
+    } catch (error) {
+      throw new MemberAreaApiError(error instanceof Error ? error.message : "Dados inválidos.", 400);
+    }
+
     const result = await startSubscription({
+      billing,
+      email: user.email.trim(),
       userId: user.id,
       planId,
       interval: body.interval,

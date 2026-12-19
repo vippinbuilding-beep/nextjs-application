@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { canReuseCheckout, resolveSubscribeMethod } from "@vippin/core/domain/member-checkout";
+import { canReuseCheckout, resolveSubscribeMethod, type SubscriptionBilling } from "@vippin/core/domain/member-checkout";
 import type { SubscriptionPaymentMethod } from "@vippin/core/payments/subscription-gateway";
 import { isMembershipActive } from "@vippin/core/domain/member-area";
 import {
@@ -207,6 +207,8 @@ async function ensurePlanProduct(
  */
 export async function startSubscription(input: {
   userId: string;
+  email: string;
+  billing: SubscriptionBilling;
   planId: string;
   interval: BillingInterval;
   method?: SubscriptionPaymentMethod;
@@ -257,7 +259,7 @@ export async function startSubscription(input: {
   // Assinatura viva da mesma pessoa nesta área.
   const { data: live, error: liveError } = await admin
     .from("member_subscriptions")
-    .select("id, status, plan_id, interval, amount_cents, checkout_method, checkout_url, checkout_expires_at, abacate_checkout_id, created_at")
+    .select("id, status, plan_id, interval, amount_cents, checkout_method, checkout_url, checkout_expires_at, abacate_checkout_id, abacate_customer_id, created_at")
     .eq("area_id", context.area.id)
     .eq("user_id", input.userId)
     .in("status", ["pendente", "ativa", "inadimplente"])
@@ -268,15 +270,6 @@ export async function startSubscription(input: {
   if (live) {
     if (live.status !== "pendente") {
       throw new MemberAreaApiError("Você já tem uma assinatura nesta área.", 409);
-    }
-    const reusable = canReuseCheckout(live, {
-      planId: context.plan.id,
-      interval: input.interval,
-      priceCents,
-      method,
-    });
-    if (reusable) {
-      return { subscriptionId: live.id as string, checkoutUrl: live.checkout_url as string };
     }
     // Outra aba está criando o checkout agora: não encerra o dela.
     if (
@@ -297,7 +290,37 @@ export async function startSubscription(input: {
     throw new MemberAreaApiError("Muitas tentativas de assinar. Tente de novo em alguns minutos.", 429);
   }
 
+  const { billing } = input;
+  const { id: customerId } = await gateway.createCustomer({
+    email: input.email,
+    name: billing.name,
+    taxId: billing.document,
+    cellphone: billing.phone,
+    address: {
+      zipCode: billing.postalCode,
+      street: billing.street,
+      number: billing.number,
+      complement: billing.complement,
+      neighborhood: billing.district,
+      city: billing.city,
+      state: billing.state,
+    },
+  }).catch(() => {
+    // Provider errors can echo billing details.
+    throw new MemberAreaApiError("Não foi possível preparar o pagamento. Tente de novo.", 502);
+  });
+
   if (live) {
+    const reusable = canReuseCheckout(live, {
+      customerId,
+      planId: context.plan.id,
+      interval: input.interval,
+      priceCents,
+      method,
+    });
+    if (reusable) {
+      return { subscriptionId: live.id as string, checkoutUrl: live.checkout_url as string };
+    }
     // Outro plano/intervalo, preço mudou ou link vencido: encerra o anterior.
     if (live.abacate_checkout_id) {
       await gateway.deleteSubscriptionCheckout(live.abacate_checkout_id as string).catch((err) => {
@@ -331,6 +354,7 @@ export async function startSubscription(input: {
       interval: input.interval,
       amount_cents: priceCents,
       checkout_method: method,
+      abacate_customer_id: customerId,
       status: "pendente",
     })
     .select("id")
@@ -347,6 +371,7 @@ export async function startSubscription(input: {
     const checkout = await gateway.createSubscriptionCheckout({
       // Repetir o mesmo externalId devolve o mesmo checkout: retry seguro.
       externalId: subscriptionId,
+      customerId,
       productId: product.abacate_product_id as string,
       ...subscriptionCheckoutOptions(method),
       completionUrl: `${input.origin}${subscriptionReturnPath(context.creatorSlug, subscriptionId)}`,

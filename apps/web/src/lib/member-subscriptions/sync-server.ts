@@ -33,6 +33,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Pagamento aprovado (cartão) ou pago (Pix). */
 const PAID_PAYMENT_STATUSES = new Set(["APPROVED", "PAID"]);
 
+export function subscriptionCustomerFields(
+  provider: Pick<ProviderSubscription, "id" | "customerId">,
+  event?: Pick<SubscriptionEvent, "subscriptionId" | "customerId">
+) {
+  const customerId = provider.customerId?.trim() ||
+    (event?.subscriptionId === provider.id ? event.customerId?.trim() : undefined);
+  return customerId ? { abacate_customer_id: customerId } : {};
+}
+
 export type SubscriptionRow = {
   id: string;
   membership_id: string | null;
@@ -589,7 +598,7 @@ export async function syncMemberSubscription(
     status: "ativa",
     ...(activatingNow ? { carried_over_seconds: carriedOverSeconds } : {}),
     abacate_subscription_id: provider.id,
-    abacate_customer_id: provider.customerId ?? null,
+    ...subscriptionCustomerFields(provider, event),
     current_period_end: activeUntil.toISOString(),
     ...(normalizeCard(event?.card) ?? {}),
   };
@@ -798,7 +807,7 @@ async function settleUnwantedSubscription(
       canceled_by: "sistema",
       cancel_reason: `${why}: cancelada automaticamente; reembolso manual.`,
       abacate_subscription_id: provider.id,
-      abacate_customer_id: provider.customerId ?? null,
+      ...subscriptionCustomerFields(provider, event),
     })
     .eq("id", row.id)
     .eq("status", "expirada");

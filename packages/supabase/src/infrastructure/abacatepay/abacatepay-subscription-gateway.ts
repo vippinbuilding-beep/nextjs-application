@@ -5,6 +5,7 @@ import type {
   CancelSubscriptionResult,
   CreateRecurringProductInput,
   CreateSubscriptionCheckoutInput,
+  CreateSubscriptionCustomerInput,
   ProviderSubscription,
   RecurringProduct,
   SubscriptionCheckout,
@@ -166,6 +167,14 @@ export class AbacatePaySubscriptionGateway implements SubscriptionGateway {
     return toProduct(data);
   }
 
+  async createCustomer(input: CreateSubscriptionCustomerInput): Promise<{ id: string }> {
+    const data = await this.client.request<{ id: string }>("POST", "/customers/create", {
+      body: { ...input, zipCode: input.address.zipCode },
+    });
+    if (typeof data?.id !== "string" || !data.id.trim()) throw new Error("Missing customer ID");
+    return { id: data.id };
+  }
+
   async createSubscriptionCheckout(
     input: CreateSubscriptionCheckoutInput
   ): Promise<SubscriptionCheckout> {
@@ -174,6 +183,7 @@ export class AbacatePaySubscriptionGateway implements SubscriptionGateway {
       "/subscriptions/create",
       {
         body: {
+          customerId: input.customerId,
           items: [{ id: input.productId, quantity: 1 }],
           methods: input.methods.map(toMethod),
           externalId: input.externalId,

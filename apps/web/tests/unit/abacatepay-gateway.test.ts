@@ -71,6 +71,7 @@ test("checkout de assinatura: só cartão, sem parcelas, com retryPolicy e exter
   reply = { status: 200, body: { data: { id: "bill_1", externalId: "row-1", url: "https://pay", amount: 1990, status: "PENDING" } } };
   const checkout = await new AbacatePaySubscriptionGateway().createSubscriptionCheckout({
     externalId: "row-1",
+    customerId: "cust_1",
     productId: "prod_1",
     methods: ["card"],
     maxInstallments: 1,
@@ -79,8 +80,23 @@ test("checkout de assinatura: só cartão, sem parcelas, com retryPolicy e exter
   });
   assert.equal(checkout.status, "pending");
   const body = JSON.parse(String(calls[0]!.init.body));
+  assert.equal(body.customerId, "cust_1");
   assert.deepEqual(body.methods, ["CARD"]);
   assert.deepEqual(body.card, { maxInstallments: 1 });
   assert.deepEqual(body.retryPolicy, { maxRetry: 4, retryEvery: 2 });
   assert.equal(body.externalId, "row-1");
+});
+
+test("customer creation sends both zip codes and returns only the provider id", async () => {
+  const input = {
+    email: "buyer@example.test", name: "João Silva", taxId: "39053344705", cellphone: "11999999999",
+    address: { zipCode: "01310100", street: "Av. Paulista", number: "1000", complement: "Apto 1",
+      neighborhood: "Bela Vista", city: "São Paulo", state: "SP" },
+  };
+  reply = { status: 200, body: { data: { id: "cust_1", ...input } } };
+  assert.deepEqual(await new AbacatePaySubscriptionGateway().createCustomer(input), { id: "cust_1" });
+  const { url, init } = calls[0]!;
+  assert.match(url, /\/v2\/customers\/create$/);
+  assert.equal(init.method, "POST");
+  assert.deepEqual(JSON.parse(String(init.body)), { ...input, zipCode: input.address.zipCode });
 });

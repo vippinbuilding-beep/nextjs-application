@@ -26,7 +26,24 @@ export interface RecurringProduct {
   interval: BillingInterval | null;
 }
 
+export interface CreateSubscriptionCustomerInput {
+  email: string;
+  name: string;
+  taxId: string;
+  cellphone: string;
+  address: {
+    zipCode: string;
+    street: string;
+    number: string;
+    complement?: string;
+    neighborhood: string;
+    city: string;
+    state: string;
+  };
+}
+
 export interface CreateSubscriptionCheckoutInput {
+  customerId?: string;
   /** O id da nossa `member_subscriptions`. Repetido = o provedor devolve o mesmo checkout. */
   externalId: string;
   productId: string;
@@ -78,6 +95,7 @@ export interface CancelSubscriptionResult {
 }
 
 export interface SubscriptionGateway {
+  createCustomer(input: CreateSubscriptionCustomerInput): Promise<{ id: string }>;
   /** Produto com ciclo pelo `externalId`, ou null. */
   findRecurringProduct(externalId: string): Promise<RecurringProduct | null>;
   createRecurringProduct(input: CreateRecurringProductInput): Promise<RecurringProduct>;

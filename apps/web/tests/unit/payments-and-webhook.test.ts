@@ -138,3 +138,12 @@ test("webhook: método de pagamento desconhecido conta como cartão (D+30)", () 
   // Sem o campo, a cobrança segue o método da assinatura.
   assert.equal(parse({})?.payment?.method, undefined);
 });
+
+test("sync uses a matching event customer when the provider omits it", async () => {
+  const { subscriptionCustomerFields } = await import("@/lib/member-subscriptions/sync-server");
+  const provider = { id: "subs_1", customerId: "" };
+  const event = { subscriptionId: "subs_1", customerId: "cust_event" };
+  assert.deepEqual(subscriptionCustomerFields(provider, event), { abacate_customer_id: "cust_event" });
+  assert.deepEqual(subscriptionCustomerFields(provider, { ...event, subscriptionId: "subs_2" }), {});
+  assert.deepEqual(subscriptionCustomerFields(provider), {});
+});

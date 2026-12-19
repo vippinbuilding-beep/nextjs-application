@@ -222,3 +222,4 @@ export function parseSubscriptionEvent(payload: unknown): SubscriptionEvent | nu
     canceledAt: asDate(subscription?.canceledAt),
   };
 }
+
