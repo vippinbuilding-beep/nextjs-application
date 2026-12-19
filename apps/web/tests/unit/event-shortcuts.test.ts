@@ -52,3 +52,59 @@ test("compact duration labels stay concise for segmented pills", () => {
   assert.equal(formatCompactDuration(90), "1 h 30");
   assert.equal(formatCompactDuration(120), "2 h");
 });
+
+function shortcutPairs(now: Date) {
+  return buildEventDateShortcuts(now).map((s) => [s.label, s.value]);
+}
+
+// O dia vira à meia-noite de Brasília (03:00 UTC), não à meia-noite UTC.
+test("shortcuts follow Brasília midnight, not UTC midnight", () => {
+  // Fri Dec 18 23:30 BRT = Sat 02:30 UTC.
+  assert.deepEqual(shortcutPairs(new Date("2026-12-19T02:30:00Z")), [
+    ["Hoje", "2026-12-18"],
+    ["Amanhã", "2026-12-19"],
+    ["Domingo", "2026-12-20"],
+  ]);
+  // Sat Dec 19 00:00 BRT exactly.
+  assert.deepEqual(shortcutPairs(new Date("2026-12-19T03:00:00Z")), [
+    ["Hoje", "2026-12-19"],
+    ["Amanhã", "2026-12-20"],
+    ["Sábado", "2026-12-26"],
+  ]);
+});
+
+test("shortcuts on Sunday point to the coming Saturday", () => {
+  assert.deepEqual(shortcutPairs(new Date("2026-12-20T15:00:00Z")), [
+    ["Hoje", "2026-12-20"],
+    ["Amanhã", "2026-12-21"],
+    ["Sábado", "2026-12-26"],
+  ]);
+});
+
+test("shortcuts cross the year on New Year's Eve in Brasília", () => {
+  // Thu Dec 31 23:00 BRT = Jan 1 02:00 UTC.
+  assert.deepEqual(shortcutPairs(new Date("2027-01-01T02:00:00Z")), [
+    ["Hoje", "2026-12-31"],
+    ["Amanhã", "2027-01-01"],
+    ["Sábado", "2027-01-02"],
+  ]);
+});
+
+test("the three shortcuts are always distinct, ordered and the weekend is Sat or Sun", () => {
+  for (let day = 0; day < 7; day++) {
+    for (const hourUtc of [0, 2, 3, 15, 23]) {
+      const now = new Date(Date.UTC(2026, 11, 14 + day, hourUtc, 30));
+      const [today, tomorrow, weekend] = buildEventDateShortcuts(now);
+      assert.ok(today.value < tomorrow.value && tomorrow.value < weekend.value, now.toISOString());
+      const weekday = new Date(`${weekend.value}T12:00:00Z`).getUTCDay();
+      assert.equal(weekday, weekend.label === "Sábado" ? 6 : 0, now.toISOString());
+    }
+  }
+});
+
+test("compact duration: zero, quarter hours and long events", () => {
+  assert.equal(formatCompactDuration(0), "0 min");
+  assert.equal(formatCompactDuration(15), "15 min");
+  assert.equal(formatCompactDuration(135), "2 h 15");
+  assert.equal(formatCompactDuration(600), "10 h");
+});
