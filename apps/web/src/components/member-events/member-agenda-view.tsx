@@ -240,9 +240,9 @@ export function MemberAgendaView() {
 
         {isOwner && (
           <Dialog open={scheduleOpen} onOpenChange={setScheduleOpen}>
-            <DialogContent className="max-w-2xl">
+            <DialogContent className="max-h-[92vh] max-w-4xl gap-6 sm:p-8">
               <DialogHeader>
-                <DialogTitle>Novo evento</DialogTitle>
+                <DialogTitle className="text-2xl">Novo evento</DialogTitle>
                 <DialogDescription>
                   Defina data, hora e acesso. Seus membros recebem um aviso assim que salvar.
                 </DialogDescription>
