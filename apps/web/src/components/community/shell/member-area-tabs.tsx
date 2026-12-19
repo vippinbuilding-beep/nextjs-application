@@ -16,7 +16,15 @@ interface MemberAreaTab {
  * Pure CSS: a copy of the labels in the "active" colors sits on top and is
  * clipped (`clip-path`) to the active tab, so only `clip-path` animates.
  */
-export function MemberAreaTabs({ tabs, onNavigate }: { tabs: MemberAreaTab[]; onNavigate?: () => void }) {
+export function MemberAreaTabs({
+  tabs,
+  onNavigate,
+  className,
+}: {
+  tabs: MemberAreaTab[];
+  onNavigate?: () => void;
+  className?: string;
+}) {
   const listRef = useRef<HTMLDivElement>(null);
   const [clip, setClip] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
@@ -49,7 +57,7 @@ export function MemberAreaTabs({ tabs, onNavigate }: { tabs: MemberAreaTab[]; on
   }, [clip, ready]);
 
   return (
-    <div ref={listRef} className="bg-card relative mx-auto flex w-max gap-1 rounded-full p-1">
+    <div ref={listRef} className={cn("bg-card relative mx-auto flex w-max gap-1 rounded-full p-1", className)}>
       {tabs.map(({ label, href, active }) => (
         <Link
           key={href}

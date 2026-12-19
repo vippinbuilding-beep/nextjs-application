@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { CreatorModuleHeader } from "@/components/creator/creator-module-header";
+import { MemberAreaPanelNav } from "@/components/member-area/member-area-panel-nav";
 import { useAuth } from "@/components/providers/auth-provider";
 import { RecordingCover } from "@/components/recordings/recording-cover";
 import { RecordingForm } from "@/components/recordings/recording-form";
@@ -335,12 +336,7 @@ function RecordingsList({
   return (
     <div className="flex flex-col gap-16">
       <div className="flex flex-col gap-4">
-        <Button asChild variant="ghost" className="-ml-3 w-fit">
-          <Link href="/painel/membros">
-            <ArrowLeft className="size-4" />
-            Área de membros
-          </Link>
-        </Button>
+        <MemberAreaPanelNav creatorSlug={creatorSlug} />
         <CreatorModuleHeader
           title="Vídeos"
           description="Aulas e encontros gravados para os seus membros, com opção de venda avulsa por Pix."

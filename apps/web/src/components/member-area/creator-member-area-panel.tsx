@@ -1,7 +1,7 @@
 "use client";
 
-import { CalendarDays, Eye, Film, MessagesSquare, Users } from "lucide-react";
-import Link from "next/link";
+import { Users } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { CommunityChannelsEditor } from "@/components/community/community-channels-editor";
@@ -10,13 +10,13 @@ import { PayoutDetailsNotice } from "@/components/creator/payout-details-notice"
 import { MemberAreaForm } from "@/components/member-area/member-area-form";
 import { JobsBoardNotice } from "@/components/job-board/jobs-board-notice";
 import { MemberAreaMembers } from "@/components/member-area/member-area-members";
+import { MemberAreaPanelNav } from "@/components/member-area/member-area-panel-nav";
 import { MemberPlansEditor } from "@/components/member-area/member-plans-editor";
 import { useAuth } from "@/components/providers/auth-provider";
 import { liveSubscriptionsFromResponse } from "@/lib/member-area/unpublish";
-import { buyerPreviewHref } from "@/lib/member-area/viewer-mode";
+import { panelSection } from "@/lib/member-area/panel-nav";
 import { hasPayoutDetails } from "@/lib/profile/payout-details";
 import { toast } from "@/lib/toast";
-import { memberAreaHomePath } from "@vippin/core/domain/member-area";
 import type { MemberArea, MemberPlan } from "@vippin/core/models/member-area";
 import { memberAreaRepository } from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
@@ -25,6 +25,7 @@ import { ScreenLoading } from "@vippin/ui/screen-loading";
 export function CreatorMemberAreaPanel() {
   const { user } = useAuth();
   const creatorId = user?.id;
+  const section = panelSection(useSearchParams().get("aba"));
   const [area, setArea] = useState<MemberArea | null | undefined>(undefined);
   const [plans, setPlans] = useState<MemberPlan[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -154,83 +155,55 @@ export function CreatorMemberAreaPanel() {
 
   return (
     <div className="flex flex-col gap-16">
-      <CreatorModuleHeader
-        // Many actions beside a long name squeezed it into three lines: stack them.
-        className="sm:flex-col sm:items-start sm:justify-start"
-        title={area?.name ?? "Nova área de membros"}
-        description={
-          area
-            ? isPublished
-              ? (
-                  <span className="inline-flex items-center gap-2">
-                    <span aria-hidden className="bg-success size-2.5 rounded-full" />
-                    Publicada
-                  </span>
-                )
-              : "Rascunho: só você vê. Publique quando tiver pelo menos um plano."
-            : "Comece pelo nome. Você pode mudar tudo depois."
-        }
-      >
-        {area && (
-          <div className="flex flex-wrap gap-2">
-            <Button asChild variant="outline">
-              <Link href="/painel/membros/eventos">
-                <CalendarDays className="size-4" />
-                Eventos
-              </Link>
+      <div className="flex flex-col gap-6">
+        <CreatorModuleHeader
+          title={area?.name ?? "Nova área de membros"}
+          description={
+            area
+              ? isPublished
+                ? (
+                    <span className="inline-flex items-center gap-2">
+                      <span aria-hidden className="bg-success size-2.5 rounded-full" />
+                      Publicada
+                    </span>
+                  )
+                : "Rascunho: só você vê. Publique quando tiver pelo menos um plano."
+              : "Comece pelo nome. Você pode mudar tudo depois."
+          }
+        >
+          {area && !isPublished && (
+            <Button onClick={() => void toggleStatus()} disabled={statusBusy}>
+              Publicar área
             </Button>
-            <Button asChild variant="outline">
-              <Link href="/painel/membros/videos">
-                <Film className="size-4" />
-                Vídeos
-              </Link>
-            </Button>
-            {user.slug && (
-              <Button asChild variant="outline">
-                <Link href={memberAreaHomePath(user.slug)}>
-                  <MessagesSquare className="size-4" />
-                  Abrir comunidade
-                </Link>
-              </Button>
-            )}
-            {user.slug && (
-              <Button asChild variant="outline">
-                <Link href={buyerPreviewHref(user.slug)}>
-                  <Eye className="size-4" />
-                  Ver como comprador
-                </Link>
-              </Button>
-            )}
-            {!isPublished && (
-              <Button variant="secondary" onClick={() => void toggleStatus()} disabled={statusBusy}>
-                Publicar área
-              </Button>
-            )}
-          </div>
-        )}
-      </CreatorModuleHeader>
+          )}
+        </CreatorModuleHeader>
+        {area && <MemberAreaPanelNav creatorSlug={user.slug} />}
+      </div>
 
-      {area && !hasPayoutDetails(user) && <PayoutDetailsNotice action="vender assinaturas" />}
+      {area && !hasPayoutDetails(user) && section !== "membros" && (
+        <PayoutDetailsNotice action="vender assinaturas" />
+      )}
 
-      <MemberAreaForm
-        key={area?.id ?? "new"}
-        creatorId={user.id}
-        area={area ?? null}
-        onSaved={(saved) => {
-          setArea(saved);
-          setCreating(false);
-        }}
-      />
+      {section === "geral" && (
+        <MemberAreaForm
+          key={area?.id ?? "new"}
+          creatorId={user.id}
+          area={area ?? null}
+          onSaved={(saved) => {
+            setArea(saved);
+            setCreating(false);
+          }}
+        />
+      )}
 
-      {area && (
+      {area && section === "planos" && (
+        <MemberPlansEditor areaId={area.id} plans={plans} onChange={() => loadPlans(area.id)} />
+      )}
+      {area && section === "canais" && <CommunityChannelsEditor areaId={area.id} plans={plans} />}
+      {area && section === "membros" && <MemberAreaMembers plans={plans} />}
+
+      {area && section === "geral" && (
         <>
-          <MemberPlansEditor
-            areaId={area.id}
-            plans={plans}
-            onChange={() => loadPlans(area.id)}
-          />
-          <CommunityChannelsEditor areaId={area.id} plans={plans} />
-          <MemberAreaMembers plans={plans} />
           <JobsBoardNotice areaId={area.id} creatorSlug={user.slug} />
           {isPublished && (
             // Destructive action lives at the end of the page, as plain red text.

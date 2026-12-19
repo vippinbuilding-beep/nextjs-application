@@ -573,7 +573,7 @@ function areaLinks(creatorSlug: string, isOwner: boolean) {
     ...(isOwner
       ? [
           { href: "/painel/membros", label: "Voltar para o painel" },
-          { href: "/painel/membros#canais", label: "Gerenciar canais" },
+          { href: "/painel/membros?aba=canais", label: "Gerenciar canais" },
         ]
       : []),
     { href: memberAreaPublicPath(creatorSlug), label: "Página da área" },
