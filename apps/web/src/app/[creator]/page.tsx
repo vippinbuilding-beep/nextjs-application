@@ -7,8 +7,6 @@ import {
   Twitch,
   Twitter,
   ArrowRight,
-  CalendarDays,
-  Hash,
   Youtube,
 } from "lucide-react";
 import type { Metadata } from "next";
@@ -23,7 +21,6 @@ import { UserAvatar } from "@/components/ui/user-avatar";
 import { Button } from "@vippin/ui/button";
 import { Card } from "@vippin/ui/card";
 import { formatBRL } from "@vippin/core/domain/money";
-import { formatEventShortDay, formatEventTime } from "@/lib/member-events/format";
 import { lowestMonthlyCents } from "@/lib/member-area/preview";
 import { LayoutBackground } from "@vippin/ui/layout-background";
 import { PageShell } from "@vippin/ui/page-shell";
@@ -37,7 +34,6 @@ import { creatorProfileJsonLd } from "@/lib/structured-data";
 import {
   getActiveCreatorProducts,
   getActiveMemberPlans,
-  getMemberAreaPreview,
   getCreatorMemberArea,
   getPublicProfile,
   getRequestSupabase,
@@ -95,9 +91,6 @@ const SOCIAL_LABELS: Record<string, string> = {
   tiktok: "TikTok",
 };
 
-/** Dates on the public profile are shown in Brasília time (server render). */
-const PROFILE_TIME_ZONE = "America/Sao_Paulo";
-
 export default async function CreatorPage({ params }: CreatorPageProps) {
   const { creator } = await params;
 
@@ -150,12 +143,7 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
     isOwner
   );
   const area = showArea ? memberArea : null;
-  const [plans, preview] = area
-    ? await Promise.all([getActiveMemberPlans(area.id), getMemberAreaPreview(area.id)])
-    : [[], null];
-  const lowestPrice = lowestMonthlyCents(plans);
-  const channelCount = preview?.channels.length ?? 0;
-  const nextEvent = preview?.events.find((event) => event.startsAt.getTime() > Date.now()) ?? null;
+  const lowestPrice = area ? lowestMonthlyCents(await getActiveMemberPlans(area.id)) : null;
 
   const socials = Object.entries(
     (profile.socials as Record<string, string> | null) ?? {}
@@ -275,23 +263,6 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
                     </p>
                   )}
                 </div>
-                {(channelCount > 0 || nextEvent) && (
-                  <ul aria-label="Sobre a área" className="flex flex-wrap gap-2 text-[13px] font-medium">
-                    {channelCount > 0 && (
-                      <li className="border-border flex items-center gap-1.5 rounded-full border px-3 py-1">
-                        <Hash className="size-3.5" aria-hidden />
-                        {channelCount === 1 ? "1 canal" : `${channelCount} canais`}
-                      </li>
-                    )}
-                    {nextEvent && (
-                      <li className="border-border flex items-center gap-1.5 rounded-full border px-3 py-1">
-                        <CalendarDays className="size-3.5" aria-hidden />
-                        Próxima live {formatEventShortDay(nextEvent.startsAt, PROFILE_TIME_ZONE).toLocaleLowerCase("pt-BR")},{" "}
-                        {formatEventTime(nextEvent.startsAt, PROFILE_TIME_ZONE)}
-                      </li>
-                    )}
-                  </ul>
-                )}
                 <Button asChild size="lg" className="w-full justify-between">
                   <Link href={`/@${profile.slug}/membros`}>
                     {lowestPrice !== null ? `Assinar a partir de ${formatBRL(lowestPrice)}/mês` : "Entrar na área"}
