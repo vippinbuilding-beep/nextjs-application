@@ -89,7 +89,7 @@ export function HomeHero({ slides, creatorSlug, now }: HomeHeroProps) {
   return (
     <section
       aria-label="Destaques"
-      className="relative flex min-h-[460px] w-full items-end overflow-hidden bg-background sm:min-h-[540px] lg:min-h-[600px]"
+      className="relative -mt-(--member-tabs-h) flex min-h-[460px] w-full items-end overflow-hidden bg-background sm:min-h-[540px] lg:min-h-[600px]"
     >
       {slides.map((slide, index) => {
         const isActive = index === activeIndex;
@@ -132,12 +132,7 @@ export function HomeHero({ slides, creatorSlug, now }: HomeHeroProps) {
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-background via-background/60 to-transparent dark:via-black/50"
-      />
-      {/* Soft top edge: the cover fades into the page instead of a hard line under the tabs. */}
-      <div
-        aria-hidden
-        className="from-background/50 pointer-events-none absolute inset-x-0 top-0 h-10 bg-gradient-to-b to-transparent"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-background from-[12%] via-black/50 via-[40%] to-transparent"
       />
 
       <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-col gap-6 px-5 pt-24 pb-44 sm:flex-row sm:items-end sm:justify-between sm:px-8 sm:pb-48 lg:px-10 lg:pb-52">
