@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, ExternalLink, Film, MessagesSquare, Users } from "lucide-react";
+import { CalendarDays, ExternalLink, Eye, Film, MessagesSquare, Users } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -13,6 +13,7 @@ import { MemberAreaMembers } from "@/components/member-area/member-area-members"
 import { MemberPlansEditor } from "@/components/member-area/member-plans-editor";
 import { useAuth } from "@/components/providers/auth-provider";
 import { liveSubscriptionsFromResponse } from "@/lib/member-area/unpublish";
+import { buyerPreviewHref } from "@/lib/member-area/viewer-mode";
 import { hasPayoutDetails } from "@/lib/profile/payout-details";
 import { toast } from "@/lib/toast";
 import { communityPath } from "@vippin/core/domain/community";
@@ -191,6 +192,14 @@ export function CreatorMemberAreaPanel() {
                 <Link href={memberAreaPublicPath(user.slug)}>
                   <ExternalLink className="size-4" />
                   Ver página
+                </Link>
+              </Button>
+            )}
+            {user.slug && (
+              <Button asChild variant="outline">
+                <Link href={buyerPreviewHref(user.slug)}>
+                  <Eye className="size-4" />
+                  Ver como comprador
                 </Link>
               </Button>
             )}

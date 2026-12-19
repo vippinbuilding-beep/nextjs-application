@@ -32,6 +32,8 @@ export interface CheckoutDialogProps {
   plans: CheckoutPlanItem[];
   loggedIn: boolean;
   pixEnabled: boolean;
+  /** Preview mode for the creator: allows inspecting options without subscribing. */
+  previewOnly?: boolean;
   /** Em recontratação, só o plano atual fica selecionável enquanto o acesso corre. */
   resubscribePlanId?: string | null;
   resubscribeNotice?: string | null;
@@ -68,6 +70,7 @@ export function CheckoutDialog({
   plans,
   loggedIn,
   pixEnabled,
+  previewOnly = false,
   resubscribePlanId = null,
   resubscribeNotice = null,
 }: CheckoutDialogProps) {
@@ -145,7 +148,9 @@ export function CheckoutDialog({
   }
 
   async function handleSubscribe() {
-    if (!selectedPlan || isSelectedPlanDisabled || pending) return;
+    if (previewOnly || !selectedPlan || isSelectedPlanDisabled || pending) {
+      return;
+    }
     setPending(true);
     setError(null);
     try {
@@ -368,9 +373,6 @@ export function CheckoutDialog({
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="text-base font-semibold">Cartão</span>
-                  <span className="text-muted-foreground text-sm">
-                    No crédito
-                  </span>
                 </span>
                 <RadioDot />
               </label>
@@ -398,9 +400,11 @@ export function CheckoutDialog({
                   <span className="text-base font-semibold">
                     Pix Automático
                   </span>
-                  <span className="text-muted-foreground text-sm">
-                    {pixEnabled ? "Débito no banco" : "Em breve"}
-                  </span>
+                  {!pixEnabled && (
+                    <span className="text-muted-foreground text-sm">
+                      Em breve
+                    </span>
+                  )}
                 </span>
                 <RadioDot />
               </label>
@@ -414,7 +418,16 @@ export function CheckoutDialog({
               </p>
             )}
 
-            {!loggedIn ? (
+            {previewOnly ? (
+              <Button
+                type="button"
+                size="lg"
+                className="h-14 w-full text-base"
+                disabled
+              >
+                Isso é uma prévia
+              </Button>
+            ) : !loggedIn ? (
               <Button asChild size="lg" className="h-14 w-full text-base">
                 <Link href={loginHref}>Entrar para participar</Link>
               </Button>

@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { Check, Eye } from "lucide-react";
 
 import "./noir.css";
 import type { Metadata } from "next";
@@ -23,6 +23,12 @@ import {
 } from "@/lib/member-area/gallery-mock";
 import { lowestMonthlyCents } from "@/lib/member-area/preview";
 import { resubscribeDescription } from "@/lib/member-area/resubscribe-copy";
+import {
+  BUYER_PREVIEW_PARAM,
+  buyerPreviewHref,
+  resolveMemberAreaCtaState,
+  resolveViewerMode,
+} from "@/lib/member-area/viewer-mode";
 import { createMemberAreaMetadata } from "@/lib/metadata";
 import {
   getActiveMemberPlans,
@@ -34,7 +40,10 @@ import {
   parseCreatorSlug,
 } from "@/lib/public-page-data";
 import { communityPath } from "@vippin/core/domain/community";
-import { isMembershipActive } from "@vippin/core/domain/member-area";
+import {
+  isMembershipActive,
+  memberAreaPublicPath,
+} from "@vippin/core/domain/member-area";
 import { formatBRL } from "@vippin/core/domain/money";
 import type { MembershipStatus } from "@vippin/core/models/member-area";
 import { Button } from "@vippin/ui/button";
@@ -46,11 +55,12 @@ import { isPixAutomaticEnabled } from "@/lib/member-subscriptions/subscribe-serv
 
 interface MemberAreaPageProps {
   params: Promise<{ creator: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export async function generateMetadata({
   params,
-}: MemberAreaPageProps): Promise<Metadata> {
+}: Pick<MemberAreaPageProps, "params">): Promise<Metadata> {
   const { creator } = await params;
   const profile = await getPublicProfile(parseCreatorSlug(creator));
   if (!profile) return { title: "Criador não encontrado" };
@@ -124,8 +134,14 @@ function parseDescriptionBlocks(description: string): DescriptionBlock[] {
   return blocks;
 }
 
-export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
-  const { creator } = await params;
+export default async function MemberAreaPage({
+  params,
+  searchParams,
+}: MemberAreaPageProps) {
+  const [{ creator }, resolvedSearchParams] = await Promise.all([
+    params,
+    searchParams,
+  ]);
 
   const [supabase, profile, authUser] = await Promise.all([
     getRequestSupabase(),
@@ -138,6 +154,11 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
   if (!area) notFound();
 
   const isOwner = authUser?.id === profile.id;
+  const viewerMode = resolveViewerMode(
+    isOwner,
+    resolvedSearchParams[BUYER_PREVIEW_PARAM],
+  );
+  const isBuyerPreview = viewerMode === "buyer_preview";
   const [plans, preview, membershipResult] = await Promise.all([
     getActiveMemberPlans(area.id),
     getMemberAreaPreview(area.id),
@@ -237,13 +258,21 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
     : [];
 
   const lowestCents = lowestMonthlyCents(plans);
-  const showSubscribeCta =
-    !isMember && !isOwner && !isDraft && lowestCents !== null;
-  const canStartCheckout =
-    !isDraft &&
-    !isOwner &&
-    plans.length > 0 &&
-    (showSubscribeCta || (canResubscribe && currentPlanAvailable));
+  const {
+    showSubscribeCta,
+    canStartCheckout,
+    showMemberShortcuts,
+    hideCheckoutForDraft,
+    previewOnlyCheckout,
+  } = resolveMemberAreaCtaState({
+    viewerMode,
+    isMember,
+    isDraft,
+    hasPlans: plans.length > 0,
+    hasLowestPrice: lowestCents !== null,
+    canResubscribe,
+    currentPlanAvailable,
+  });
 
   const resubscribeNotice = canResubscribe
     ? resubscribeDescription({
@@ -264,8 +293,6 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
     benefits: benefitLines(plan.benefits),
   }));
 
-  const showMemberShortcuts = isOwner || (isMember && !canResubscribe);
-
   return (
     <LayoutBackground
       element="main"
@@ -273,21 +300,46 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
     >
       <PublicNavBar backFallback={`/@${profile.slug}`} sticky={false} />
       <PageShell width="wide" className="gap-8 sm:gap-10">
-        {isDraft && (
-          <p className="bg-secondary text-secondary-foreground w-fit rounded-full px-4 py-2 text-sm font-medium">
-            Rascunho: só você vê esta página.{" "}
-            <Link
-              href="/painel/membros"
-              className="underline underline-offset-4"
-            >
-              Publicar no painel
-            </Link>
-          </p>
+        {(isDraft || isBuyerPreview) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {isBuyerPreview && (
+              <p className="bg-secondary text-secondary-foreground w-fit rounded-full px-4 py-2 text-sm font-medium">
+                Você está vendo como comprador.{" "}
+                <Link
+                  href={memberAreaPublicPath(profile.slug)}
+                  className="underline underline-offset-4"
+                >
+                  Voltar à visão do criador
+                </Link>
+              </p>
+            )}
+            {isDraft && (
+              <p className="bg-secondary text-secondary-foreground w-fit rounded-full px-4 py-2 text-sm font-medium">
+                Rascunho: só você vê esta página.{" "}
+                <Link
+                  href="/painel/membros"
+                  className="underline underline-offset-4"
+                >
+                  Publicar no painel
+                </Link>
+              </p>
+            )}
+          </div>
         )}
 
-        <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">
-          {area.name}
-        </h1>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">
+            {area.name}
+          </h1>
+          {viewerMode === "owner" && (
+            <Button asChild variant="outline">
+              <Link href={buyerPreviewHref(profile.slug)}>
+                <Eye className="size-4" aria-hidden />
+                Ver como comprador
+              </Link>
+            </Button>
+          )}
+        </div>
 
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-10">
           <div className="flex min-w-0 flex-col gap-12 sm:gap-16">
@@ -341,7 +393,8 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
                       </Button>
                     </div>
                   </div>
-                ) : isDraft ? null : showSubscribeCta ? (
+                ) : hideCheckoutForDraft ? null : showSubscribeCta &&
+                  lowestCents !== null ? (
                   <SubscribeCta
                     label={`Entrar por ${formatBRL(lowestCents)}/mês`}
                   />
@@ -396,8 +449,8 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
               description={description}
               creatorSlug={profile.slug}
               lowestMonthlyCents={lowestCents}
-              isDraft={isDraft}
-              isOwner={isOwner}
+              isDraft={hideCheckoutForDraft}
+              isOwner={viewerMode === "owner"}
               isMember={isMember}
               canResubscribe={canResubscribe}
               canStartCheckout={canStartCheckout}
@@ -419,6 +472,7 @@ export default async function MemberAreaPage({ params }: MemberAreaPageProps) {
           plans={checkoutPlans}
           loggedIn={!!authUser}
           pixEnabled={previewPixEnabled(isPixAutomaticEnabled())}
+          previewOnly={previewOnlyCheckout}
           resubscribePlanId={
             canResubscribe ? (membership?.plan_id ?? null) : null
           }
