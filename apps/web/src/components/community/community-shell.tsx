@@ -550,7 +550,7 @@ export function CommunityShell({
           )}
           {/* Tabs float over the content (sticky inside the scroll area), so the
               Início banner can start at the very top, behind them. */}
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto [--member-tabs-h:4.5rem] lg:[--member-tabs-h:5rem]">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto [--member-tabs-h:5rem] lg:[--member-tabs-h:5.5rem]">
             <nav
               aria-label="Área de membros"
               className="sticky top-0 z-20 flex h-(--member-tabs-h) shrink-0 items-center overflow-x-auto px-3 lg:max-xl:mr-36 xl:px-6"
