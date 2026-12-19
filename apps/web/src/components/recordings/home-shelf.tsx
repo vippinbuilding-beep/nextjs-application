@@ -107,7 +107,7 @@ export function HomeShelfRow({
           disabled={!canScrollLeft}
           aria-label={`Rolar ${title} para a esquerda`}
           className={cn(
-            "absolute top-[74px] left-2 z-10 hidden size-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-background/95 text-foreground outline-none transition-[opacity,border-color,transform] duration-200 hover:border-white/35 active:scale-[.96] focus-visible:ring-4 focus-visible:ring-ring/30 sm:top-[82px] mouse:flex",
+            "absolute top-[74px] left-2 z-10 hidden size-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-border bg-background/95 text-foreground outline-none transition-[opacity,border-color,transform] duration-200 hover:border-foreground/30 active:scale-[.96] focus-visible:ring-4 focus-visible:ring-ring/30 sm:top-[82px] mouse:flex",
             canScrollLeft
               ? "opacity-0 mouse:group-hover/shelf:opacity-100 focus-visible:opacity-100"
               : "pointer-events-none opacity-0"
@@ -122,7 +122,7 @@ export function HomeShelfRow({
           disabled={!canScrollRight}
           aria-label={`Rolar ${title} para a direita`}
           className={cn(
-            "absolute top-[74px] right-2 z-10 hidden size-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-background/95 text-foreground outline-none transition-[opacity,border-color,transform] duration-200 hover:border-white/35 active:scale-[.96] focus-visible:ring-4 focus-visible:ring-ring/30 sm:top-[82px] mouse:flex",
+            "absolute top-[74px] right-2 z-10 hidden size-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-border bg-background/95 text-foreground outline-none transition-[opacity,border-color,transform] duration-200 hover:border-foreground/30 active:scale-[.96] focus-visible:ring-4 focus-visible:ring-ring/30 sm:top-[82px] mouse:flex",
             canScrollRight
               ? "opacity-0 mouse:group-hover/shelf:opacity-100 focus-visible:opacity-100"
               : "pointer-events-none opacity-0"

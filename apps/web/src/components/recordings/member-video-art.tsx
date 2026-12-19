@@ -59,10 +59,16 @@ export function MemberVideoArt({
       {clampedProgress !== null && (
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-1 bg-white/20"
+          className={cn(
+            "pointer-events-none absolute inset-x-0 bottom-0 z-20 h-1",
+            hasCover ? "bg-black/40" : "bg-foreground/15"
+          )}
         >
           <span
-            className="block h-full origin-left bg-white transition-transform duration-300 ease-spring-soft"
+            className={cn(
+              "block h-full origin-left transition-transform duration-300 ease-spring-soft",
+              hasCover ? "bg-white" : "bg-foreground"
+            )}
             style={{ transform: `scaleX(${clampedProgress / 100})` }}
           />
         </span>

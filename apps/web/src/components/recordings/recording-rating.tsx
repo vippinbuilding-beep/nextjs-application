@@ -145,7 +145,7 @@ export function RecordingRating({
               <Star
                 className={cn(
                   "size-6 transition-colors",
-                  filled ? "fill-primary text-primary" : "text-muted-foreground"
+                  filled ? "fill-foreground text-foreground" : "text-muted-foreground"
                 )}
                 aria-hidden
               />

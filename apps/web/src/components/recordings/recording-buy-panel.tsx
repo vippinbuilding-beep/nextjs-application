@@ -60,7 +60,7 @@ export function RecordingBuyPanel({
         {justPaid && (
           <div
             role="status"
-            className="bg-secondary flex items-center gap-3 rounded-2xl px-5 py-4 text-sm font-medium"
+            className="bg-muted flex items-center gap-3 rounded-2xl px-5 py-4 text-sm font-medium"
           >
             <CheckCircle2 className="text-foreground size-5 shrink-0" aria-hidden />
             <span>Pagamento confirmado! Seu vídeo já está liberado.</span>

@@ -72,7 +72,7 @@ function EventShelfCard({
       href={memberEventPath(creatorSlug, event.slug)}
       className="group flex flex-col gap-2.5 rounded-xl outline-none focus-visible:ring-4 focus-visible:ring-ring/30"
     >
-      <span className="relative block aspect-video w-full overflow-hidden rounded-xl border border-white/10 transition-[border-color] duration-200 mouse:group-hover:border-white/30">
+      <span className="relative block aspect-video w-full overflow-hidden rounded-xl border border-border transition-[border-color] duration-200 mouse:group-hover:border-foreground/30">
         <span className="block size-full transition-transform duration-300 ease-spring-soft mouse:group-hover:scale-[1.03]">
           <MemberEventArt
             eventId={event.id}
@@ -180,14 +180,14 @@ export function MemberRecordingsList() {
         aria-busy="true"
         aria-label="Carregando início"
       >
-        <div className="min-h-[360px] w-full animate-pulse bg-card sm:min-h-[420px] lg:min-h-[460px]" />
+        <div className="min-h-[360px] w-full animate-pulse bg-muted sm:min-h-[420px] lg:min-h-[460px]" />
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-5 py-10 sm:px-8 lg:px-10">
           <div className="flex flex-col gap-4">
-            <div className="h-7 w-48 animate-pulse rounded-lg bg-card" />
+            <div className="h-7 w-48 animate-pulse rounded-lg bg-muted" />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div className="aspect-video animate-pulse rounded-xl bg-card" />
-              <div className="hidden aspect-video animate-pulse rounded-xl bg-card sm:block" />
-              <div className="hidden aspect-video animate-pulse rounded-xl bg-card sm:block" />
+              <div className="aspect-video animate-pulse rounded-xl bg-muted" />
+              <div className="hidden aspect-video animate-pulse rounded-xl bg-muted sm:block" />
+              <div className="hidden aspect-video animate-pulse rounded-xl bg-muted sm:block" />
             </div>
           </div>
         </div>

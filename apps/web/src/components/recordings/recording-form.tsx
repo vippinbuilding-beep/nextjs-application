@@ -411,7 +411,7 @@ export function RecordingForm({
 
 /**
  * Live preview mirroring `MemberVideoCard` + `MemberVideoArt` in the member area's
- * dark look so the creator sees the card update as they fill out details.
+ * theme so the creator sees the card update as they fill out details.
  */
 function VideoLivePreviewCard({
   recordingId,
@@ -437,9 +437,9 @@ function VideoLivePreviewCard({
   const subtitle = formatRecordingDuration(durationSeconds) ?? "Novo";
 
   return (
-    <div className="dark member-area bg-background text-foreground shadow-surface flex flex-col gap-3.5 rounded-2xl p-4 sm:p-5">
+    <div className="member-area bg-background text-foreground shadow-surface flex flex-col gap-3.5 rounded-2xl p-4 sm:p-5">
       <div className="flex flex-col gap-2.5">
-        <span className="relative block aspect-video w-full overflow-hidden rounded-xl border border-white/10">
+        <span className="relative block aspect-video w-full overflow-hidden rounded-xl border border-border">
           <MemberVideoArt
             recordingId={recordingId}
             coverPath={coverPath}

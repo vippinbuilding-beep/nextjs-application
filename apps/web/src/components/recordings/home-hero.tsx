@@ -200,7 +200,11 @@ export function HomeHero({ slides, creatorSlug, now }: HomeHeroProps) {
 
         {hasMultiple && (
           <div className="flex items-center justify-between gap-4 sm:justify-end">
-            <div className="flex items-center gap-1.5" role="group" aria-label="Escolher destaque">
+            <div
+              className="flex items-center gap-1 rounded-full border border-white/15 bg-black/55 px-2 py-1"
+              role="group"
+              aria-label="Escolher destaque"
+            >
               {slides.map((slide, index) => {
                 const isActive = index === activeIndex;
                 return (

@@ -284,7 +284,7 @@ export function MemberRecordingView({
                     recording.ratingAverage != null && recording.ratingCount > 0 ? (
                       <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Star
-                          className="size-4 fill-primary text-primary"
+                          className="size-4 fill-foreground text-foreground"
                           aria-hidden
                         />
                         <span className="font-semibold text-foreground tabular-nums">
