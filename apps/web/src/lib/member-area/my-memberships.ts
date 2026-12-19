@@ -46,7 +46,7 @@ export function formatMembershipCreator(areaName: string, creatorName: string): 
 export function formatMembershipPlan(planName: string): string | null {
   const trimmed = planName.trim();
   if (!trimmed) return null;
-  if (/^plano(?:\s|-|$)/i.test(trimmed)) return trimmed;
+  if (/^plano\b/i.test(trimmed)) return trimmed;
   return `Plano ${trimmed}`;
 }
 
@@ -113,13 +113,10 @@ export function getMembershipStatusDisplay(
     }
 
     const accessEnd = membership.activeUntil ?? sub.currentPeriodEnd;
-    const expired =
-      sub.status === "expirada" ||
-      membership.status === "expirada" ||
-      !accessEnd ||
-      accessEnd.getTime() <= now.getTime();
+    const isExpiredStatus = sub.status === "expirada" || membership.status === "expirada";
+    const expired = isExpiredStatus || !accessEnd || accessEnd.getTime() <= now.getTime();
     return {
-      label: "Cancelada",
+      label: isExpiredStatus ? "Encerrada" : "Cancelada",
       dateText: accessEnd
         ? expired
           ? `Acesso encerrado em ${formatMembershipShortDate(accessEnd, now)}`
@@ -169,10 +166,10 @@ export function getMembershipStatusDisplay(
   }
 
   const accessEnd = membership.activeUntil;
-  const expired =
-    membership.status === "expirada" || !accessEnd || accessEnd.getTime() <= now.getTime();
+  const isExpiredStatus = membership.status === "expirada";
+  const expired = isExpiredStatus || !accessEnd || accessEnd.getTime() <= now.getTime();
   return {
-    label: "Cancelada",
+    label: isExpiredStatus ? "Encerrada" : "Cancelada",
     dateText: accessEnd
       ? expired
         ? `Acesso encerrado em ${formatMembershipShortDate(accessEnd, now)}`
@@ -254,7 +251,10 @@ export function getSubscriptionDialogDetails(
   }
 
   const live = subscription.status === "ativa" || subscription.status === "inadimplente";
-  const cancelEnd = subscription.status === "inadimplente" ? (graceEnd ?? periodEnd) : periodEnd;
+  const cancelEnd =
+    subscription.status === "inadimplente"
+      ? (graceEnd ?? periodEnd ?? accessUntil)
+      : (periodEnd ?? accessUntil);
 
   return {
     priceLabel,

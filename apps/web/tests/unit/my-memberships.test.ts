@@ -26,6 +26,8 @@ test("formats plan label without duplicating Plano", () => {
   assert.equal(formatMembershipPlan("plano vip"), "plano vip");
   assert.equal(formatMembershipPlan("Plano"), "Plano");
   assert.equal(formatMembershipPlan("Plano-Pro"), "Plano-Pro");
+  assert.equal(formatMembershipPlan("Plano: VIP"), "Plano: VIP");
+  assert.equal(formatMembershipPlan("Plano/Pro"), "Plano/Pro");
   assert.equal(formatMembershipPlan("VIP"), "Plano VIP");
   assert.equal(formatMembershipPlan("  Básico  "), "Plano Básico");
   assert.equal(formatMembershipPlan("   "), null);
@@ -265,4 +267,57 @@ test("subscription dialog details include price, interval, payment method and ac
   assert.equal(cardFallbackDetails.canManagePayment, true);
   assert.equal(cardFallbackDetails.canCancel, false);
   assert.equal(cardFallbackDetails.canResubscribe, true);
+
+  const activeFallbackCancelEnd = getSubscriptionDialogDetails(
+    {
+      id: "sub-4",
+      paymentMethod: "card",
+      interval: "month",
+      amountCents: 1990,
+      status: "ativa",
+    },
+    new Date("2027-01-19T01:00:00Z"),
+    NOW
+  );
+  // 2027-01-19T01:00:00Z is 18/01/2027 at 22:00 in America/Sao_Paulo.
+  assert.equal(activeFallbackCancelEnd.cancelAccessUntilLabel, "18/01/2027");
+});
+
+test("status display uses Encerrada for expirada and respects Sao Paulo timezone", () => {
+  const expiredSub = getMembershipStatusDisplay(
+    {
+      status: "expirada",
+      activeUntil: new Date("2026-12-19T01:00:00Z"),
+      subscription: {
+        id: "sub-exp",
+        paymentMethod: "card",
+        interval: "month",
+        amountCents: 2990,
+        status: "expirada",
+        currentPeriodEnd: new Date("2026-12-19T01:00:00Z"),
+      },
+    },
+    NOW
+  );
+  // 2026-12-19T01:00:00Z is 18/12 in America/Sao_Paulo.
+  assert.deepEqual(expiredSub, {
+    label: "Encerrada",
+    dateText: "Acesso encerrado em 18/12",
+    tone: "muted",
+    accessExpired: true,
+  });
+
+  const expiredManual = getMembershipStatusDisplay(
+    {
+      status: "expirada",
+      activeUntil: new Date("2026-12-10T23:59:59-03:00"),
+    },
+    NOW
+  );
+  assert.deepEqual(expiredManual, {
+    label: "Encerrada",
+    dateText: "Acesso encerrado em 10/12",
+    tone: "muted",
+    accessExpired: true,
+  });
 });

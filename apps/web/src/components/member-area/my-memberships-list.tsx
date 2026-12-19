@@ -67,6 +67,12 @@ export function MyMembershipsList({ userId }: MyMembershipsListProps) {
     ? (items?.find((item) => item.id === selectedId) ?? null)
     : null;
 
+  useEffect(() => {
+    if (detailsOpen && items !== null && !selectedItem?.subscription) {
+      setDetailsOpen(false);
+    }
+  }, [detailsOpen, items, selectedItem]);
+
   if (error) {
     return (
       <p className="text-destructive text-base" role="alert">
@@ -77,7 +83,10 @@ export function MyMembershipsList({ userId }: MyMembershipsListProps) {
 
   if (items === null) {
     return (
-      <ul className="grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3" aria-hidden>
+      <ul
+        className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17.5rem),1fr))] gap-x-8 gap-y-10"
+        aria-hidden
+      >
         {[0, 1, 2].map((index) => (
           <li key={index} className="flex flex-col gap-3.5">
             <span className="bg-muted block aspect-video w-full animate-pulse rounded-2xl" />
@@ -106,7 +115,7 @@ export function MyMembershipsList({ userId }: MyMembershipsListProps) {
 
   return (
     <>
-      <ul className="grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17.5rem),1fr))] gap-x-8 gap-y-10">
         {items.map((item) => {
           const status = getMembershipStatusDisplay(item);
           const creatorLabel = formatMembershipCreator(item.area.name, item.area.creatorName);
@@ -129,9 +138,10 @@ export function MyMembershipsList({ userId }: MyMembershipsListProps) {
               {cardHref ? (
                 <Link
                   href={cardHref}
-                  aria-label={item.area.name}
+                  tabIndex={-1}
+                  aria-hidden="true"
                   className={cn(
-                    "block rounded-2xl outline-none focus-visible:ring-4 focus-visible:ring-ring/30",
+                    "block rounded-2xl outline-none",
                     !status.accessExpired && "interactive-lift"
                   )}
                 >
@@ -173,9 +183,13 @@ export function MyMembershipsList({ userId }: MyMembershipsListProps) {
                 </div>
 
                 {(creatorLabel || planLabel) && (
-                  <div className="text-muted-foreground flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm">
-                    {creatorLabel && <span className="truncate">{creatorLabel}</span>}
-                    {planLabel && <span className="truncate">{planLabel}</span>}
+                  <div className="text-muted-foreground flex min-w-0 items-baseline gap-x-3 text-sm">
+                    {creatorLabel && <span className="min-w-0 truncate">{creatorLabel}</span>}
+                    {planLabel && (
+                      <span className={cn("truncate", creatorLabel && "shrink-0")}>
+                        {planLabel}
+                      </span>
+                    )}
                   </div>
                 )}
 
@@ -234,7 +248,7 @@ function MembershipCover({
 }) {
   const coverSrc = coverPath ? getMemberAreaCoverUrl(areaId, coverPath) : null;
   const logoSrc = !coverSrc && logoPath ? getMemberAreaLogoUrl(areaId, logoPath) : null;
-  const initials = areaInitials(areaName) || areaName.trim().slice(0, 1).toUpperCase();
+  const initials = areaInitials(areaName);
 
   return (
     <span
@@ -298,6 +312,16 @@ function SubscriptionDetailsDialog({
   const [confirming, setConfirming] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const confirmTimer = useRef<number | null>(null);
+  const activeSubscriptionIdRef = useRef<string | null>(null);
+  const lastRenderedItemRef = useRef<MyMembership | null>(null);
+
+  if (item?.subscription) {
+    lastRenderedItemRef.current = item;
+  }
+
+  const displayItem = item?.subscription ? item : lastRenderedItemRef.current;
+  const subscription = displayItem?.subscription;
+  activeSubscriptionIdRef.current = subscription?.id ?? null;
 
   const clearConfirmTimer = useCallback(() => {
     if (confirmTimer.current !== null) {
@@ -313,30 +337,32 @@ function SubscriptionDetailsDialog({
     setConfirming(false);
     setActionError(null);
     setBusy(null);
-  }, [open, item?.id, clearConfirmTimer]);
+  }, [open, displayItem?.id, clearConfirmTimer]);
 
-  const subscription = item?.subscription;
-  if (!item || !subscription) {
+  if (!displayItem || !subscription) {
     return null;
   }
 
-  const status = getMembershipStatusDisplay(item);
-  const details = getSubscriptionDialogDetails(subscription, item.activeUntil);
-  const creatorLabel = formatMembershipCreator(item.area.name, item.area.creatorName);
-  const planLabel = formatMembershipPlan(item.planName);
-  const resubscribeHref = getMembershipResubscribeHref(item.area.creatorSlug);
+  const status = getMembershipStatusDisplay(displayItem);
+  const details = getSubscriptionDialogDetails(subscription, displayItem.activeUntil);
+  const creatorLabel = formatMembershipCreator(displayItem.area.name, displayItem.area.creatorName);
+  const planLabel = formatMembershipPlan(displayItem.planName);
+  const resubscribeHref = getMembershipResubscribeHref(displayItem.area.creatorSlug);
 
   async function openPortal() {
     if (!subscription || busy) return;
+    const targetId = subscription.id;
     setBusy("portal");
     setActionError(null);
     try {
       const { url } = await postForJson<{ url: string }>(
-        `/api/member-subscriptions/${subscription.id}/portal`,
+        `/api/member-subscriptions/${targetId}/portal`,
         "Não foi possível abrir a página de pagamento."
       );
+      if (activeSubscriptionIdRef.current !== targetId) return;
       window.location.assign(url);
     } catch (err) {
+      if (activeSubscriptionIdRef.current !== targetId) return;
       setActionError(
         err instanceof Error ? err.message : "Não foi possível abrir a página de pagamento."
       );
@@ -355,22 +381,26 @@ function SubscriptionDetailsDialog({
       }, 5000);
       return;
     }
+    const targetId = subscription.id;
     clearConfirmTimer();
     setBusy("cancel");
     setActionError(null);
     try {
       await postForJson(
-        `/api/member-subscriptions/${subscription.id}/cancel`,
+        `/api/member-subscriptions/${targetId}/cancel`,
         "Não foi possível cancelar a assinatura."
       );
       await onChanged();
     } catch (err) {
+      if (activeSubscriptionIdRef.current !== targetId) return;
       setActionError(
         err instanceof Error ? err.message : "Não foi possível cancelar a assinatura."
       );
     } finally {
-      setBusy(null);
-      setConfirming(false);
+      if (activeSubscriptionIdRef.current === targetId) {
+        setBusy(null);
+        setConfirming(false);
+      }
     }
   }
 
@@ -378,11 +408,15 @@ function SubscriptionDetailsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="gap-5">
         <DialogHeader>
-          <DialogTitle>{item.area.name}</DialogTitle>
-          {(creatorLabel || planLabel) && (
+          <DialogTitle>{displayItem.area.name}</DialogTitle>
+          {creatorLabel || planLabel ? (
             <DialogDescription className="flex flex-wrap gap-x-3 gap-y-0.5">
               {creatorLabel && <span>{creatorLabel}</span>}
               {planLabel && <span>{planLabel}</span>}
+            </DialogDescription>
+          ) : (
+            <DialogDescription className="sr-only">
+              Detalhes da sua assinatura.
             </DialogDescription>
           )}
         </DialogHeader>
@@ -434,7 +468,7 @@ function SubscriptionDetailsDialog({
         )}
 
         {details.canManagePayment && !confirming && (
-          <p className="text-muted-foreground text-sm leading-relaxed">
+          <p className="text-muted-foreground text-balance text-sm leading-relaxed">
             Trocar o cartão e pedir reembolso (até 7 dias depois da cobrança) são feitos na página
             segura da AbacatePay.
           </p>
