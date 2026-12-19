@@ -67,7 +67,6 @@ export function NextEventCard({
                 eventId={event.id}
                 coverPath={event.coverPath}
                 fallbackTitle={event.title}
-                ringSize="md"
                 aspectClassName="size-full"
                 sizes="260px"
                 className="rounded-none"
@@ -135,7 +134,6 @@ export function NextEventCard({
                     <MemberEventArt
                       eventId={item.id}
                       coverPath={item.coverPath}
-                      ringSize="sm"
                       sizes="80px"
                       className="rounded-none"
                     />

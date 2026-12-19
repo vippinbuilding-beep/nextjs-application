@@ -106,7 +106,6 @@ export function HomeHero({ slides, creatorSlug, now }: HomeHeroProps) {
               <MemberEventArt
                 eventId={slide.event.id}
                 coverPath={slide.event.coverPath}
-                ringSize="lg"
                 aspectClassName="size-full"
                 sizes="(min-width: 1280px) 1040px, 100vw"
                 priority={index === 0}
@@ -116,7 +115,6 @@ export function HomeHero({ slides, creatorSlug, now }: HomeHeroProps) {
               <MemberVideoArt
                 recordingId={slide.recording.id}
                 coverPath={slide.recording.coverPath}
-                ringSize="lg"
                 aspectClassName="size-full"
                 sizes="(min-width: 1280px) 1040px, 100vw"
                 priority={index === 0}

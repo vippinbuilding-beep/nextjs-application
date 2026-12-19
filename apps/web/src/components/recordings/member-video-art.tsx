@@ -2,15 +2,11 @@ import { RecordingCover } from "@/components/recordings/recording-cover";
 import { memberGradientClass } from "@/lib/member-area/look";
 import { cn } from "@vippin/ui/lib/utils";
 
-export type MemberVideoArtRingSize = "sm" | "md" | "lg";
-
 export interface MemberVideoArtProps {
   recordingId: string;
   coverPath?: string | null;
   /** Optional watch progress percentage (0–100) rendered as a thin bottom bar. */
   progressPercent?: number | null;
-  /** Adjusts the decorative translucent ring thickness for thumbnail, card, or hero sizes. */
-  ringSize?: MemberVideoArtRingSize;
   /** Overrides the default 16:9 aspect ratio (e.g. when filling a hero container). */
   aspectClassName?: string;
   sizes?: string;
@@ -18,21 +14,14 @@ export interface MemberVideoArtProps {
   className?: string;
 }
 
-const RING_STYLES: Record<MemberVideoArtRingSize, string> = {
-  sm: "-right-[32%] -top-[36%] size-[125%] border-[10px]",
-  md: "-right-[28%] -top-[34%] size-[120%] border-[22px]",
-  lg: "-right-[18%] -top-[38%] size-[92%] border-[36px] sm:size-[78%] sm:border-[44px]",
-};
-
 /**
  * 16:9 artwork for member area videos: renders the uploaded cover when present,
- * or a stable gradient seeded by `recordingId` with a large translucent ring.
+ * or a stable gradient seeded by `recordingId`.
  */
 export function MemberVideoArt({
   recordingId,
   coverPath,
   progressPercent,
-  ringSize = "md",
   aspectClassName = "aspect-video",
   sizes,
   priority = false,
@@ -61,15 +50,7 @@ export function MemberVideoArt({
           priority={priority}
           className="aspect-auto size-full rounded-none"
         />
-      ) : (
-        <span
-          aria-hidden
-          className={cn(
-            "pointer-events-none absolute rounded-full border-white/15",
-            RING_STYLES[ringSize]
-          )}
-        />
-      )}
+      ) : null}
 
       {clampedProgress !== null && (
         <span

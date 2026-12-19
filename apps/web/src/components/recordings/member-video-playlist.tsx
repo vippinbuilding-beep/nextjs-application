@@ -85,7 +85,6 @@ export function MemberVideoPlaylist({
                         recordingId={item.id}
                         coverPath={item.coverPath}
                         progressPercent={percent}
-                        ringSize="sm"
                         sizes="112px"
                         className="rounded-xl"
                       />
