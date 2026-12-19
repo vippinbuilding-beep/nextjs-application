@@ -152,9 +152,6 @@ export function CreatorSidebar({ className, onNavigate }: CreatorSidebarProps) {
                           )}
                         </span>
                         <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                        {active && (
-                          <span aria-hidden className="bg-aurora size-1.5 shrink-0 rounded-full" />
-                        )}
                       </Link>
                     </li>
                   );
