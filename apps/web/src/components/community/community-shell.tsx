@@ -497,7 +497,7 @@ export function CommunityShell({
           <div className="hidden min-w-0 flex-1 items-center gap-3 xl:flex">
             <UserAvatar userId={user.id} name={name} avatarPath={user.avatarPath} avatarUrl={user.avatarUrl} />
             <span className="truncate text-sm font-semibold">
-              {name.trim() ? `Oi, ${name.trim().split(/\s+/)[0]}` : "Oi!"}
+              {name.trim() ? `Olá, ${name.trim().split(/\s+/)[0]}` : "Olá!"}
             </span>
           </div>
           <NotificationBell className="bg-card size-10" />
