@@ -220,7 +220,7 @@ export function MemberAreaForm({ creatorId, area, onSaved }: MemberAreaFormProps
           </div>
           <div style={buttonColorStyle(buttonColor) as CSSProperties | undefined}>
             <span className="bg-primary text-primary-foreground inline-flex h-10 items-center rounded-full px-5 text-sm font-semibold">
-              Ver live
+              Assistir agora
             </span>
           </div>
         </FormSection>
