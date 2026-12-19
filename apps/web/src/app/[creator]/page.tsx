@@ -43,7 +43,9 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { MemberAreaCover } from "@/components/member-area/member-area-cover";
-import { getCreatorProfileBlocks } from "@/components/profile/creator-profile-blocks";
+import { areaCallToAction, getCreatorProfileBlocks } from "@/components/profile/creator-profile-blocks";
+import { isMembershipActive } from "@vippin/core/domain/member-area";
+import type { MembershipStatus } from "@vippin/core/models/member-area";
 import { getMemberAreaLogoUrl } from "@/lib/supabase/storage";
 
 interface CreatorPageProps {
@@ -148,7 +150,28 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
     isOwner
   );
   const area = showArea ? memberArea : null;
-  const lowestPrice = area ? lowestMonthlyCents(await getActiveMemberPlans(area.id)) : null;
+  const [plans, membershipResult] = area
+    ? await Promise.all([
+        getActiveMemberPlans(area.id),
+        authUser && !isOwner
+          ? supabase
+              .from("memberships")
+              .select("status, active_until")
+              .eq("area_id", area.id)
+              .eq("user_id", authUser.id)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+      ])
+    : [[], { data: null }];
+  const lowestPrice = area ? lowestMonthlyCents(plans) : null;
+  const membership = membershipResult.data;
+  const hasAreaAccess =
+    isOwner ||
+    (membership !== null &&
+      isMembershipActive({
+        status: membership.status as MembershipStatus,
+        activeUntil: membership.active_until ? new Date(membership.active_until) : undefined,
+      }));
 
   const socials = Object.entries(
     (profile.socials as Record<string, string> | null) ?? {}
@@ -272,7 +295,7 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
                 </div>
                 <Button asChild size="lg" className="w-full justify-between">
                   <Link href={`/@${profile.slug}/membros`}>
-                    {lowestPrice !== null ? `Assinar a partir de ${formatBRL(lowestPrice)}/mês` : "Entrar na área"}
+                    {areaCallToAction(lowestPrice !== null ? formatBRL(lowestPrice) : null, hasAreaAccess)}
                     <ArrowRight aria-hidden />
                   </Link>
                 </Button>

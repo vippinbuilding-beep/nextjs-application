@@ -11,3 +11,12 @@ export function getCreatorProfileBlocks(
     showInvite: isOwner && !showFeed,
   };
 }
+
+/**
+ * Text of the member area button on the profile: an invite to subscribe only
+ * for whoever has no access yet (the owner and active members just enter).
+ */
+export function areaCallToAction(lowestPriceLabel: string | null, hasAccess: boolean): string {
+  if (hasAccess || lowestPriceLabel === null) return "Entrar na área";
+  return `Assinar a partir de ${lowestPriceLabel}/mês`;
+}

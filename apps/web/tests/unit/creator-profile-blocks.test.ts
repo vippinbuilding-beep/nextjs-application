@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { getCreatorProfileBlocks } from "../../src/components/profile/creator-profile-blocks.ts";
+import { areaCallToAction, getCreatorProfileBlocks } from "../../src/components/profile/creator-profile-blocks.ts";
 
 test("visitors see the published area without an empty feed", () => {
   assert.deepEqual(getCreatorProfileBlocks("active", 0, 0, false), {
@@ -23,4 +23,12 @@ test("either links or products replace the invitation", () => {
       showArea: false, showFeed: true, showInvite: false,
     });
   }
+});
+
+// Bug (revisão 19/12): o perfil chamava para "Assinar" até quem já era
+// membro ativo e o próprio dono da área.
+test("only visitors without access are invited to subscribe", () => {
+  assert.equal(areaCallToAction("R$ 29,90", false), "Assinar a partir de R$ 29,90/mês");
+  assert.equal(areaCallToAction("R$ 29,90", true), "Entrar na área");
+  assert.equal(areaCallToAction(null, false), "Entrar na área");
 });
