@@ -202,7 +202,8 @@ cinza. Siga estas regras em toda tela nova:
 - **Área de membros** (`app/[creator]/membros/(area)`): **sempre escura**
   (o modo claro foi testado em 19/12 e o dono preferiu o escuro). A casca
   aplica `dark member-area` à raiz e ao `<html>` para incluir os portais do
-  Radix; a página pública da área e o checkout usam `dark noir`. O
+  Radix. A página pública da área e o checkout (`noir`) seguem o tema do
+  site, claro ou escuro. O
   `globals.css` ainda tem uma paleta clara em `.member-area`, sem uso; a que
   vale é a de `.dark.member-area, .dark .member-area`.
   Use `bg-sidebar` nas colunas, `bg-card` nos cartões, `member-live` para ao vivo
