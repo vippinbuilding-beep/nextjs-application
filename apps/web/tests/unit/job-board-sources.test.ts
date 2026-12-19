@@ -297,7 +297,7 @@ test("Reddit: entrada sem comentários, sem comunidade, com teto e só posts nov
   // Bug do SME: o ator baixava comentários por padrão e as execuções
   // terminavam em timeout (e cobravam o tempo de máquina).
   const since = new Date("2026-12-16T08:00:00.000Z");
-  const run = redditRun({ since });
+  const run = redditRun({ since, now: new Date("2026-12-17T10:00:00.000Z") });
   assert.equal(run.input.skipComments, true);
   assert.equal(run.input.maxComments, 0);
   assert.equal(run.input.skipCommunity, true);
@@ -309,4 +309,24 @@ test("Reddit: entrada sem comentários, sem comunidade, com teto e só posts nov
   assert.ok(run.input.startUrls.every((u: { url: string }) => u.url.startsWith("https://www.reddit.com/r/")));
   assert.equal(run.options.timeoutSecs, 300);
   assert.ok(run.options.maxTotalChargeUsd > 0 && run.options.maxTotalChargeUsd <= 0.5);
+});
+
+test("Reddit: só listagens /new/, sem URL de busca", () => {
+  // Em 19/12 a URL de busca de r/forhire virou busca web no ator: ~100 s para
+  // achar 7 posts, cada um aberto numa página (~28 s), e a execução estourou
+  // os 5 min sem chegar a r/VideoEditingRequests.
+  const run = redditRun({ since: new Date("2026-12-19T08:00:00.000Z"), now: new Date("2026-12-19T18:00:00.000Z") });
+  for (const { url } of run.input.startUrls) {
+    assert.doesNotMatch(url, /\/search/);
+    assert.match(url, /^https:\/\/www\.reddit\.com\/r\/[A-Za-z]+\/new\/$/);
+  }
+  assert.ok(run.input.startUrls.some((u: { url: string }) => u.url.includes("/r/forhire/")));
+  assert.ok(run.input.maxPostCount <= 30);
+});
+
+test("Reddit: a janela nunca passa de 3 dias", () => {
+  // Sem coleta `ok`, a coleta manda 7 dias atrás; um timeout repetia isso para sempre.
+  const now = new Date("2026-12-19T18:00:00.000Z");
+  const run = redditRun({ since: new Date("2026-12-12T18:00:00.000Z"), now });
+  assert.equal(run.input.postDateLimit, "2026-12-16T18:00:00.000Z");
 });

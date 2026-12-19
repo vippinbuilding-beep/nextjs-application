@@ -10,18 +10,21 @@ export const REDDIT_ACTOR = "trudax~reddit-scraper-lite";
 /**
  * O ator cobra por resultado e o tempo de máquina (com proxy residencial) é
  * pago à parte. No SME ele baixava comentários por padrão e terminava em
- * timeout. Aqui: listagem por URL (sem busca web), sem comentários, sem
+ * timeout. Aqui: só listagens `/new/` (URL de busca vira busca web no ator e
+ * abre post por post: em 19/12 isso estourou os 5 min), sem comentários, sem
  * comunidade, só posts depois da última coleta, e tetos na execução.
- * Em r/forhire, a busca dentro do subreddit evita pagar pelos [For Hire].
+ * Em r/forhire vêm também os [For Hire]; o `redditToJob` descarta.
  */
 const START_URLS = [
-  "https://www.reddit.com/r/forhire/search/?q=%5BHiring%5D%20video%20editor&restrict_sr=1&sort=new",
+  "https://www.reddit.com/r/forhire/new/",
   "https://www.reddit.com/r/HireAVideoEditor/new/",
   "https://www.reddit.com/r/VideoEditingRequests/new/",
 ];
 
 /** Folga na data de corte para não perder post publicado durante a coleta anterior. */
 const SINCE_OVERLAP_MS = 2 * 3600 * 1000;
+/** Teto da janela: sem coleta `ok` a coleta manda 7 dias, e um timeout repetiria isso sempre. */
+const MAX_WINDOW_MS = 3 * 86_400_000;
 
 export interface RedditInput {
   startUrls: { url: string }[];
@@ -53,8 +56,9 @@ export interface RedditPost {
   dataType?: string;
 }
 
-/** `since`: início da última coleta `ok` do Reddit (a primeira olha 3 dias). */
-export function redditRun({ since }: { since: Date }): ApifySourceRun<RedditInput> {
+/** `since`: início da última coleta `ok` do Reddit; a janela vai até 3 dias. */
+export function redditRun({ since, now }: { since: Date; now: Date }): ApifySourceRun<RedditInput> {
+  const limit = Math.max(since.getTime() - SINCE_OVERLAP_MS, now.getTime() - MAX_WINDOW_MS);
   return {
     source: "reddit",
     actorId: REDDIT_ACTOR,
@@ -67,8 +71,8 @@ export function redditRun({ since }: { since: Date }): ApifySourceRun<RedditInpu
       skipUserPosts: true,
       includeMediaLinks: false,
       includeNSFW: false,
-      postDateLimit: new Date(since.getTime() - SINCE_OVERLAP_MS).toISOString(),
-      maxPostCount: 50,
+      postDateLimit: new Date(limit).toISOString(),
+      maxPostCount: 30,
       maxItems: 120,
       scrollTimeout: 15,
       navigationTimeout: 30,
