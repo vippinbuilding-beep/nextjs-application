@@ -33,6 +33,9 @@ async function once(key: "onGet" | "onCancel" | "onDelete") {
 
 export function getSubscriptionGateway() {
   return {
+    async createCustomer() {
+      return { id: "cust_fake" };
+    },
     async findRecurringProduct(externalId: string) {
       return fake.products.get(externalId) ?? null;
     },
@@ -53,11 +56,12 @@ export function getSubscriptionGateway() {
       fake.products.set(input.externalId, product);
       return product;
     },
-    async createSubscriptionCheckout(input: { externalId: string }) {
+    async createSubscriptionCheckout(input: { externalId: string; customerId?: string }) {
       const existing = fake.checkouts.get(input.externalId);
       if (existing) return { ...existing, status: "pending", amountCents: 0 };
       const checkout = {
         id: `bill_fake_${fake.checkouts.size + 1}_${Date.now()}`,
+        customerId: input.customerId,
         url: `https://pay.example.test/${input.externalId}`,
         externalId: input.externalId,
       };

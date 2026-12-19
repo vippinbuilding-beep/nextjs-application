@@ -1,4 +1,5 @@
 import type { BillingInterval } from "../models/member-subscription";
+import { isValidBrPhone, isValidBrState, isValidCep, isValidCpfOrCnpj, onlyDigits } from "./br-documents";
 import { annualSavingsPercent } from "./member-area";
 import { isBillingInterval } from "./member-subscription";
 
@@ -101,6 +102,7 @@ export function resolveSubscribeMethod(method: unknown, pixEnabled: boolean): "c
 
 export function canReuseCheckout(
   pending: {
+    abacate_customer_id: string | null;
     plan_id: string;
     interval: string;
     amount_cents: number;
@@ -108,10 +110,12 @@ export function canReuseCheckout(
     checkout_url: string | null;
     checkout_expires_at: string | null;
   },
-  request: { planId: string; interval: BillingInterval; priceCents: number; method: "card" | "pix" },
+  request: { customerId: string; planId: string; interval: BillingInterval; priceCents: number; method: "card" | "pix" },
   now = Date.now()
 ): boolean {
   return (
+    !!request.customerId &&
+    pending.abacate_customer_id === request.customerId &&
     pending.plan_id === request.planId &&
     pending.interval === request.interval &&
     pending.checkout_method === request.method &&
@@ -120,4 +124,63 @@ export function canReuseCheckout(
     !!pending.checkout_expires_at &&
     new Date(pending.checkout_expires_at).getTime() > now
   );
+}
+
+export interface SubscriptionBillingAddress {
+  postalCode: string;
+  street: string;
+  number: string;
+  complement?: string;
+  district: string;
+  city: string;
+  state: string;
+}
+
+/**
+ * Buyer data sent to the provider. The address only goes with Pix: on card
+ * the hosted page asks for it anyway (3DS), so we don't ask twice.
+ */
+export type SubscriptionBilling = {
+  name: string;
+  document: string;
+  phone: string;
+} & Partial<SubscriptionBillingAddress>;
+
+export function parseSubscriptionBilling(input: unknown, method: "card" | "pix"): SubscriptionBilling {
+  const fields = input && typeof input === "object" ? input as Record<string, unknown> : {};
+  function read(key: keyof SubscriptionBilling & string): string {
+    const value = fields[key];
+    return typeof value === "string" ? value.trim() : "";
+  }
+
+  const name = read("name");
+  const document = read("document");
+  const phone = read("phone");
+  const postalCode = read("postalCode");
+  const street = read("street");
+  const number = read("number");
+  const complement = read("complement");
+  const district = read("district");
+  const city = read("city");
+  const state = read("state").toUpperCase();
+
+  if (name.length < 3 || name.length > 120) throw new Error("Informe o nome completo.");
+  if (onlyDigits(document) !== document || !isValidCpfOrCnpj(document)) {
+    throw new Error("CPF ou CNPJ inválido.");
+  }
+  if (onlyDigits(phone) !== phone || !isValidBrPhone(phone)) {
+    throw new Error("Telefone inválido (DDD + número).");
+  }
+  if (method === "card") return { name, document, phone };
+  if (onlyDigits(postalCode) !== postalCode || !isValidCep(postalCode)) throw new Error("CEP inválido.");
+  if (street.length < 2 || street.length > 120) throw new Error("Informe a rua.");
+  if (!number || number.length > 20) throw new Error("Informe o número (ou S/N).");
+  if ((fields.complement !== undefined && typeof fields.complement !== "string") || complement.length > 120) {
+    throw new Error("Informe um complemento de até 120 caracteres.");
+  }
+  if (district.length < 2 || district.length > 120) throw new Error("Informe o bairro.");
+  if (city.length < 2 || city.length > 120) throw new Error("Informe a cidade.");
+  if (!isValidBrState(state)) throw new Error("Informe a UF.");
+
+  return { name, document, phone, postalCode, street, number, ...(complement ? { complement } : {}), district, city, state };
 }

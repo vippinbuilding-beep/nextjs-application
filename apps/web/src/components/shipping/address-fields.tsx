@@ -5,94 +5,32 @@ import { useState } from "react";
 import {
   BR_STATES,
   formatCep,
-  isValidBrPhone,
-  isValidBrState,
-  isValidCep,
-  isValidCpfOrCnpj,
   onlyDigits,
 } from "@vippin/core/domain/br-documents";
 import { Input } from "@vippin/ui/input";
 import { Label } from "@vippin/ui/label";
+import { cn } from "@vippin/ui/lib/utils";
 import { Loading } from "@vippin/ui/loading";
 
-export interface AddressFormValue {
-  name: string;
-  document: string;
-  phone: string;
-  postalCode: string;
-  street: string;
-  number: string;
-  complement: string;
-  district: string;
-  city: string;
-  state: string;
-}
+import {
+  EMPTY_ADDRESS,
+  formatDocument,
+  formatPhone,
+  toAddressPayload,
+  validateAddressForm,
+  type AddressFormValue,
+  type AddressPayload,
+} from "@/lib/shipping/address-form";
 
-export const EMPTY_ADDRESS: AddressFormValue = {
-  name: "",
-  document: "",
-  phone: "",
-  postalCode: "",
-  street: "",
-  number: "",
-  complement: "",
-  district: "",
-  city: "",
-  state: "",
+export {
+  EMPTY_ADDRESS,
+  formatDocument,
+  formatPhone,
+  toAddressPayload,
+  validateAddressForm,
+  type AddressFormValue,
+  type AddressPayload,
 };
-
-export function formatDocument(value: string): string {
-  const d = onlyDigits(value).slice(0, 14);
-  if (d.length <= 11) {
-    return d
-      .replace(/^(\d{3})(\d)/, "$1.$2")
-      .replace(/^(\d{3})\.(\d{3})(\d)/, "$1.$2.$3")
-      .replace(/\.(\d{3})(\d{1,2})$/, ".$1-$2");
-  }
-  return d
-    .replace(/^(\d{2})(\d)/, "$1.$2")
-    .replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3")
-    .replace(/\.(\d{3})(\d)/, ".$1/$2")
-    .replace(/(\d{4})(\d{1,2})$/, "$1-$2");
-}
-
-export function formatPhone(value: string): string {
-  const d = onlyDigits(value).slice(0, 11);
-  if (d.length <= 2) return d;
-  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
-  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
-  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
-}
-
-/** Client-side validation (UX only — the server validates again). */
-export function validateAddressForm(value: AddressFormValue): string | null {
-  if (value.name.trim().length < 3) return "Informe o nome completo.";
-  if (!isValidCpfOrCnpj(value.document)) return "CPF ou CNPJ inválido.";
-  if (!isValidBrPhone(value.phone)) return "Telefone inválido (DDD + número).";
-  if (!isValidCep(value.postalCode)) return "CEP inválido.";
-  if (value.street.trim().length < 2) return "Informe a rua.";
-  if (!value.number.trim()) return "Informe o número (ou S/N).";
-  if (value.district.trim().length < 2) return "Informe o bairro.";
-  if (value.city.trim().length < 2) return "Informe a cidade.";
-  if (!isValidBrState(value.state)) return "Informe a UF.";
-  return null;
-}
-
-/** Payload with digits-only document/phone/CEP. */
-export function toAddressPayload(value: AddressFormValue) {
-  return {
-    name: value.name.trim(),
-    document: onlyDigits(value.document),
-    phone: onlyDigits(value.phone),
-    postalCode: onlyDigits(value.postalCode),
-    street: value.street.trim(),
-    number: value.number.trim(),
-    complement: value.complement.trim() || undefined,
-    district: value.district.trim(),
-    city: value.city.trim(),
-    state: value.state.trim().toUpperCase(),
-  };
-}
 
 interface ViaCepResponse {
   erro?: boolean;
@@ -111,11 +49,18 @@ interface AddressFieldsProps {
   nameLabel?: string;
   /** Called after a successful CEP lookup (e.g. to re-quote freight). */
   onPostalCodeResolved?: (postalCode: string) => void;
+  /** Optional class names to adapt the fields to dark/modal surfaces. */
+  className?: string;
+  labelClassName?: string;
+  inputClassName?: string;
+  /** Hide CEP and address (only name, document and phone). Default: shown. */
+  showAddress?: boolean;
 }
 
 /**
  * Brazilian address + document fields with CEP auto-fill (ViaCEP, browser
- * side). Reused by the creator's sender form and the buyer's checkout.
+ * side). Reused by the creator's sender form, physical checkout, and member
+ * subscription checkout.
  */
 export function AddressFields({
   idPrefix,
@@ -124,6 +69,10 @@ export function AddressFields({
   disabled,
   nameLabel = "Nome completo",
   onPostalCodeResolved,
+  className,
+  labelClassName,
+  inputClassName,
+  showAddress = true,
 }: AddressFieldsProps) {
   const [lookingUp, setLookingUp] = useState(false);
 
@@ -162,21 +111,26 @@ export function AddressFields({
   const id = (key: string) => `${idPrefix}-${key}`;
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className={cn("flex flex-col gap-3", className)}>
       <div className="flex flex-col gap-2">
-        <Label htmlFor={id("name")}>{nameLabel}</Label>
+        <Label htmlFor={id("name")} className={labelClassName}>
+          {nameLabel}
+        </Label>
         <Input
           id={id("name")}
           value={value.name}
           onChange={(e) => set("name", e.target.value.slice(0, 80))}
           autoComplete="name"
           disabled={disabled}
+          className={inputClassName}
         />
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-2">
-          <Label htmlFor={id("document")}>CPF ou CNPJ</Label>
+          <Label htmlFor={id("document")} className={labelClassName}>
+            CPF ou CNPJ
+          </Label>
           <Input
             id={id("document")}
             inputMode="numeric"
@@ -184,10 +138,13 @@ export function AddressFields({
             onChange={(e) => set("document", e.target.value)}
             placeholder="000.000.000-00"
             disabled={disabled}
+            className={inputClassName}
           />
         </div>
         <div className="flex flex-col gap-2">
-          <Label htmlFor={id("phone")}>Telefone</Label>
+          <Label htmlFor={id("phone")} className={labelClassName}>
+            Telefone
+          </Label>
           <Input
             id={id("phone")}
             inputMode="tel"
@@ -196,13 +153,18 @@ export function AddressFields({
             placeholder="(11) 91234-5678"
             autoComplete="tel"
             disabled={disabled}
+            className={inputClassName}
           />
         </div>
       </div>
 
+      {showAddress && (
+        <>
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
         <div className="flex flex-col gap-2">
-          <Label htmlFor={id("cep")}>CEP</Label>
+          <Label htmlFor={id("cep")} className={labelClassName}>
+            CEP
+          </Label>
           <Input
             id={id("cep")}
             inputMode="numeric"
@@ -211,70 +173,88 @@ export function AddressFields({
             placeholder="00000-000"
             autoComplete="postal-code"
             disabled={disabled}
+            className={inputClassName}
           />
         </div>
         {lookingUp && (
-          <span className="text-muted-foreground flex h-10 items-center gap-2 text-xs">
+          <span className="text-muted-foreground flex h-10 items-center gap-2 text-sm">
             <Loading /> Buscando...
           </span>
         )}
       </div>
 
       <div className="flex flex-col gap-2">
-        <Label htmlFor={id("street")}>Rua</Label>
+        <Label htmlFor={id("street")} className={labelClassName}>
+          Rua
+        </Label>
         <Input
           id={id("street")}
           value={value.street}
           onChange={(e) => set("street", e.target.value.slice(0, 120))}
           autoComplete="address-line1"
           disabled={disabled}
+          className={inputClassName}
         />
       </div>
 
       <div className="grid grid-cols-[6rem_minmax(0,1fr)] gap-3">
         <div className="flex flex-col gap-2">
-          <Label htmlFor={id("number")}>Número</Label>
+          <Label htmlFor={id("number")} className={labelClassName}>
+            Número
+          </Label>
           <Input
             id={id("number")}
             value={value.number}
             onChange={(e) => set("number", e.target.value.slice(0, 10))}
             disabled={disabled}
+            className={inputClassName}
           />
         </div>
         <div className="flex flex-col gap-2">
-          <Label htmlFor={id("complement")}>Complemento (opcional)</Label>
+          <Label htmlFor={id("complement")} className={labelClassName}>
+            Complemento (opcional)
+          </Label>
           <Input
             id={id("complement")}
             value={value.complement}
             onChange={(e) => set("complement", e.target.value.slice(0, 60))}
             autoComplete="address-line2"
             disabled={disabled}
+            className={inputClassName}
           />
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5rem]">
         <div className="flex flex-col gap-2">
-          <Label htmlFor={id("district")}>Bairro</Label>
+          <Label htmlFor={id("district")} className={labelClassName}>
+            Bairro
+          </Label>
           <Input
             id={id("district")}
             value={value.district}
             onChange={(e) => set("district", e.target.value.slice(0, 60))}
             disabled={disabled}
+            className={inputClassName}
           />
         </div>
         <div className="flex flex-col gap-2">
-          <Label htmlFor={id("city")}>Cidade</Label>
+          <Label htmlFor={id("city")} className={labelClassName}>
+            Cidade
+          </Label>
           <Input
             id={id("city")}
             value={value.city}
             onChange={(e) => set("city", e.target.value.slice(0, 60))}
             autoComplete="address-level2"
             disabled={disabled}
+            className={inputClassName}
           />
         </div>
         <div className="flex flex-col gap-2">
-          <Label htmlFor={id("state")}>UF</Label>
+          <Label htmlFor={id("state")} className={labelClassName}>
+            UF
+          </Label>
           <Input
             id={id("state")}
             list={id("states")}
@@ -284,6 +264,7 @@ export function AddressFields({
             }
             autoComplete="address-level1"
             disabled={disabled}
+            className={inputClassName}
           />
           <datalist id={id("states")}>
             {BR_STATES.map((uf) => (
@@ -292,6 +273,8 @@ export function AddressFields({
           </datalist>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

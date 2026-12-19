@@ -86,7 +86,12 @@ const SUBSCRIPTION_EVENTS: Record<string, SubscriptionEventType> = {
   "subscription.trial_started": "trial_started",
 };
 
-function paymentMethod(value: unknown): SubscriptionPaymentMethod {
+/**
+ * Sem o campo, a cobrança segue o método da assinatura. Um valor que não
+ * reconhecemos conta como cartão: é o lado seguro do repasse (D+30).
+ */
+function paymentMethod(value: unknown): SubscriptionPaymentMethod | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
   return value === "PIX" ? "pix" : "card";
 }
 
@@ -209,8 +214,12 @@ export function parseSubscriptionEvent(payload: unknown): SubscriptionEvent | nu
           }
         : undefined,
     card: lastFour && brand ? { lastFour, brand } : undefined,
+    rejectCode: type === "payment_failed"
+      ? asString(payment?.rejectCode) ?? asString(data.rejectCode)
+      : undefined,
     cancelledDueTo:
       typeof subscription?.cancelledDueTo === "string" ? subscription.cancelledDueTo : null,
     canceledAt: asDate(subscription?.canceledAt),
   };
 }
+

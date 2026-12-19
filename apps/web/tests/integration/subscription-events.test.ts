@@ -68,7 +68,7 @@ async function setMembership(fields: Record<string, unknown> | null) {
   return data!.id as string;
 }
 const row = async (id = fx.rowId) =>
-  (await admin.from("member_subscriptions").select("status, canceled_by, current_period_end").eq("id", id).single()).data!;
+  (await admin.from("member_subscriptions").select("status, canceled_by, current_period_end, abacate_customer_id").eq("id", id).single()).data!;
 const membership = async () =>
   (await admin.from("memberships").select("id, status, source, active_until").eq("area_id", fx.areaId).eq("user_id", fx.memberId).maybeSingle()).data;
 const notes = async (userId: string, type: string) =>
@@ -85,6 +85,15 @@ async function reset() {
   await setRow(fx.otherRowId, { status: "expirada" });
   fake.subscription = null;
 }
+
+test("sync preserves the checkout customer when the provider omits it", async () => {
+  // Bug: a missing provider customer disabled the billing portal.
+  await reset();
+  await setRow(fx.rowId, { status: "pendente", abacate_customer_id: "cust_original" });
+  fake.subscription = { ...provider(isoDay(30 * DAY)), customerId: undefined };
+  await syncMemberSubscription(fx.rowId, event("completed", { payment: payment() }));
+  assert.equal((await row()).abacate_customer_id, "cust_original");
+});
 
 test("ativação: webhook e polling juntos ativam uma vez, uma cobrança, um aviso", async () => {
   await reset();

@@ -9,6 +9,10 @@ import {
   activeUntilFromPeriodEnd,
   addBillingInterval,
   cancelCauseActor,
+  cancellationReversal,
+  paymentFailedNotice,
+  membershipPaymentText,
+  subscriptionCheckoutOptions,
   cancelCauseEndsAccessNow,
   gracePeriodEnd,
   parseCancelledDueTo,
@@ -83,4 +87,45 @@ test("texto de quem cancelou: só promete os dias pagos quando eles existem e o 
   const gone = resubscribeDescription({ ...base, currentPlanAvailable: false });
   assert.doesNotMatch(gone, /somados|assinar o mesmo plano/);
   assert.match(gone, /não está mais disponível/);
+});
+
+test("recusa do Pix orienta a conferir a autorização e preserva o aviso do cartão", () => {
+  // Each notice includes the end of the grace period.
+  assert.equal(paymentFailedNotice("pix", "10/01"), "O banco recusou o débito do Pix Automático. Confira a autorização no app do seu banco para não perder o acesso, que vale até 10/01.");
+  assert.equal(paymentFailedNotice("card", "10/01"), "A AbacatePay vai tentar de novo nos próximos dias. Atualize o cartão para não perder o acesso, que vale até 10/01.");
+});
+
+test("autorização cancelada mantém o período pago sem estorno", () => {
+  // Bank cancellation follows the member portal rules.
+  const cause = parseCancelledDueTo("pix_automatic_authorization_refused");
+  assert.equal(cause, "pix_authorization_refused");
+  for (const reason of [cause, "customer_portal"] as const) {
+    assert.equal(cancelCauseActor(reason), "membro");
+    assert.equal(cancelCauseEndsAccessNow(reason), false);
+    assert.equal(cancellationReversal(reason), undefined);
+  }
+  assert.equal(cancellationReversal("customer_refund"), "refunded");
+  assert.equal(cancellationReversal("dispute"), "disputed");
+});
+
+test("Minhas assinaturas mostra Pix mesmo com dados antigos de cartão", () => {
+  // Pix never offers a card change, even when overdue.
+  const pix = { paymentMethod: "pix", status: "inadimplente", cardBrand: "VISA", cardLastFour: "1234" } as const;
+  const message = "O banco recusou o último débito. Confira a autorização do Pix Automático no app do seu banco";
+  assert.deepEqual(membershipPaymentText(pix, "10/01"), {
+    label: "Pix Automático", action: "Gerenciar pagamento", failure: message + "; seu acesso vale até 10/01.",
+  });
+  assert.equal(membershipPaymentText(pix).failure, message + ".");
+  assert.equal(membershipPaymentText({ ...pix, status: "ativa" }).action, "Gerenciar pagamento");
+  const card = membershipPaymentText({ ...pix, paymentMethod: "card" });
+  assert.equal(card.label, "Visa final 1234");
+  assert.equal(card.action, "Trocar cartão");
+});
+
+test("checkout Pix deixa novas tentativas para o banco", () => {
+  // Installments and provider retries apply only to cards.
+  assert.deepEqual(subscriptionCheckoutOptions("pix"), { methods: ["pix"] });
+  assert.deepEqual(subscriptionCheckoutOptions("card"), {
+    methods: ["card"], maxInstallments: 1, retryPolicy: SUBSCRIPTION_RETRY_POLICY,
+  });
 });

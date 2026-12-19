@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, ExternalLink, Film, MessagesSquare, Users } from "lucide-react";
+import { CalendarDays, Eye, Film, MessagesSquare, Users } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -13,10 +13,10 @@ import { MemberAreaMembers } from "@/components/member-area/member-area-members"
 import { MemberPlansEditor } from "@/components/member-area/member-plans-editor";
 import { useAuth } from "@/components/providers/auth-provider";
 import { liveSubscriptionsFromResponse } from "@/lib/member-area/unpublish";
+import { buyerPreviewHref } from "@/lib/member-area/viewer-mode";
 import { hasPayoutDetails } from "@/lib/profile/payout-details";
 import { toast } from "@/lib/toast";
 import { communityPath } from "@vippin/core/domain/community";
-import { memberAreaPublicPath } from "@vippin/core/domain/member-area";
 import type { MemberArea, MemberPlan } from "@vippin/core/models/member-area";
 import { memberAreaRepository } from "@vippin/supabase/factories/repository-factory";
 import { Button } from "@vippin/ui/button";
@@ -159,7 +159,12 @@ export function CreatorMemberAreaPanel() {
         description={
           area
             ? isPublished
-              ? "Publicada: a página dos planos já aparece no seu perfil."
+              ? (
+                  <span className="inline-flex items-center gap-2">
+                    <span aria-hidden className="bg-success size-2.5 rounded-full" />
+                    Publicada
+                  </span>
+                )
               : "Rascunho: só você vê. Publique quando tiver pelo menos um plano."
             : "Comece pelo nome. Você pode mudar tudo depois."
         }
@@ -186,11 +191,11 @@ export function CreatorMemberAreaPanel() {
                 </Link>
               </Button>
             )}
-            {isPublished && user.slug && (
+            {user.slug && (
               <Button asChild variant="outline">
-                <Link href={memberAreaPublicPath(user.slug)}>
-                  <ExternalLink className="size-4" />
-                  Ver página
+                <Link href={buyerPreviewHref(user.slug)}>
+                  <Eye className="size-4" />
+                  Ver como comprador
                 </Link>
               </Button>
             )}

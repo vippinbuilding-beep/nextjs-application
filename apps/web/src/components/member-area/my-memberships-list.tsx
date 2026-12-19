@@ -7,7 +7,7 @@ import { MemberAreaCover } from "@/components/member-area/member-area-cover";
 import { formatUnread } from "@/lib/community/format";
 import { formatEventShortDay, formatEventTime } from "@/lib/member-events/format";
 import { communityPath } from "@vippin/core/domain/community";
-import { BILLING_INTERVAL_LABELS, gracePeriodEnd } from "@vippin/core/domain/member-subscription";
+import { BILLING_INTERVAL_LABELS, gracePeriodEnd, membershipPaymentText } from "@vippin/core/domain/member-subscription";
 import { formatBRL } from "@vippin/core/domain/money";
 import type {
   MemberAreaSummary,
@@ -162,10 +162,6 @@ const DATE_FORMAT: Intl.DateTimeFormatOptions = {
   timeZone: "America/Sao_Paulo",
 };
 
-function formatCardBrand(brand: string): string {
-  return brand.charAt(0).toUpperCase() + brand.slice(1).toLowerCase();
-}
-
 async function postForJson<T>(url: string, fallback: string): Promise<T> {
   const response = await fetch(url, { method: "POST" });
   const body = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
@@ -247,6 +243,7 @@ function SubscriptionSummary({
   const graceEnd = subscription.currentPeriodEnd
     ? gracePeriodEnd(subscription.currentPeriodEnd).toLocaleDateString("pt-BR", DATE_FORMAT)
     : undefined;
+  const payment = membershipPaymentText(subscription, graceEnd);
   const price = `${formatBRL(subscription.amountCents)} ${subscription.interval === "year" ? "por ano" : "por mês"}`;
 
   return (
@@ -257,8 +254,7 @@ function SubscriptionSummary({
       </p>
       {subscription.status === "inadimplente" ? (
         <p className="text-destructive">
-          A última cobrança não passou. A AbacatePay vai tentar de novo
-          {graceEnd ? `; seu acesso vale até ${graceEnd}` : ""}.
+          {payment.failure}
         </p>
       ) : subscription.status === "cancelada" ? (
         (accessUntil || periodEnd) && (
@@ -269,11 +265,7 @@ function SubscriptionSummary({
       ) : (
         periodEnd && <p className="text-muted-foreground">Próxima cobrança em {periodEnd}.</p>
       )}
-      {subscription.cardBrand && subscription.cardLastFour && (
-        <p className="text-muted-foreground">
-          {formatCardBrand(subscription.cardBrand)} final {subscription.cardLastFour}
-        </p>
-      )}
+      {payment.label && <p className="text-muted-foreground">{payment.label}</p>}
       {canManagePayment && (
         <div className="mt-2 flex flex-wrap gap-2">
           <Button
@@ -283,11 +275,7 @@ function SubscriptionSummary({
             onClick={() => void openPortal()}
             disabled={busy !== null}
           >
-            {busy === "portal"
-              ? "Abrindo..."
-              : subscription.status === "inadimplente"
-                ? "Trocar cartão"
-                : "Gerenciar pagamento"}
+            {busy === "portal" ? "Abrindo..." : payment.action}
           </Button>
           {subscription.status === "cancelada" && resubscribeHref && (
             <Button asChild size="sm" variant="secondary">
