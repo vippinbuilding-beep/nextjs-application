@@ -52,14 +52,7 @@ export function CreatorPageTabs({
   const hasLinks = links.length > 0;
   const hasProducts = products.length > 0;
 
-  if (!hasLinks && !hasProducts) {
-    return (
-      <div className="flex flex-col items-start gap-3 py-10">
-        <Package className="text-muted-foreground size-6" />
-        <p className="text-muted-foreground">Nenhum conteúdo publicado ainda.</p>
-      </div>
-    );
-  }
+  if (!hasLinks && !hasProducts) return null;
 
   if (!hasLinks || !hasProducts) {
     return <CreatorFeed links={links} products={products} profile={profile} mode={mode} />;
@@ -91,7 +84,6 @@ export function CreatorPageTabs({
           products={products}
           profile={profile}
           mode={mode}
-          emptyLabel="Nenhum produto publicado ainda."
         />
       </TabsContent>
       <TabsContent value="links">
@@ -100,7 +92,6 @@ export function CreatorPageTabs({
           products={[]}
           profile={profile}
           mode={mode}
-          emptyLabel="Nenhum link publicado ainda."
         />
       </TabsContent>
     </Tabs>
@@ -112,23 +103,12 @@ function CreatorFeed({
   products,
   profile,
   mode,
-  emptyLabel = "Nenhum conteúdo nesta categoria.",
 }: {
   links: ProfileLink[];
   products: ProductListItem[];
   profile: CreatorPageTabsProps["profile"];
   mode: "public" | "manage";
-  emptyLabel?: string;
 }) {
-  if (links.length === 0 && products.length === 0) {
-    return (
-      <div className="flex flex-col items-start gap-3 py-10">
-        <Package className="text-muted-foreground size-6" />
-        <p className="text-muted-foreground">{emptyLabel}</p>
-      </div>
-    );
-  }
-
   // Grade de produtos: capa grande, título e preço embaixo.
   const productListClassName = "grid grid-cols-1 gap-x-10 gap-y-12 sm:grid-cols-2 lg:grid-cols-3";
 

@@ -6,7 +6,7 @@ import {
   Music2,
   Twitch,
   Twitter,
-  Users,
+  ArrowRight,
   Youtube,
 } from "lucide-react";
 import type { Metadata } from "next";
@@ -19,6 +19,7 @@ import { CreatorOwnerToolbar } from "@/components/profile/creator-owner-toolbar"
 import { CreatorPageTabs } from "@/components/profile/creator-page-tabs";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { Button } from "@vippin/ui/button";
+import { cn } from "@vippin/ui/lib/utils";
 import { LayoutBackground } from "@vippin/ui/layout-background";
 import { PageHeader, PageShell } from "@vippin/ui/page-shell";
 import type { ProductType } from "@vippin/core/models/product";
@@ -36,7 +37,11 @@ import {
   getRequestUser,
   parseCreatorSlug,
 } from "@/lib/public-page-data";
+import Image from "next/image";
 import Link from "next/link";
+import { MemberAreaCover } from "@/components/member-area/member-area-cover";
+import { getCreatorProfileBlocks } from "@/components/profile/creator-profile-blocks";
+import { getMemberAreaLogoUrl } from "@/lib/supabase/storage";
 
 interface CreatorPageProps {
   params: Promise<{ creator: string }>;
@@ -128,7 +133,13 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
     profile.ask_me_price_cents
   );
 
-  const hasMemberArea = memberArea?.status === "active";
+  const { showArea, showFeed, showInvite } = getCreatorProfileBlocks(
+    memberArea?.status,
+    products.length,
+    links.length,
+    isOwner
+  );
+  const area = showArea ? memberArea : null;
 
   const socials = Object.entries(
     (profile.socials as Record<string, string> | null) ?? {}
@@ -158,89 +169,148 @@ export default async function CreatorPage({ params }: CreatorPageProps) {
           sameAs: socials.map(([, url]) => url).filter((url) => /^https?:\/\//.test(url)),
         })}
       />
-      <PageShell>
+      <PageShell width="form">
         {isOwner && <CreatorOwnerToolbar />}
 
-        <PageHeader
-          glow
-          leading={
-            <span className="bg-aurora w-fit rounded-full p-[3px]">
-              <span className="border-background block rounded-full border-4">
-                <UserAvatar
-                  userId={profile.id}
-                  name={handle}
-                  avatarPath={profile.avatar_path}
-                  avatarUrl={profile.avatar_url}
-                  size="xl"
-                />
-              </span>
-            </span>
-          }
-          title={handle}
-          subtitle={`@${profile.slug}`}
-          description={bio ? <p className="break-words">{bio}</p> : undefined}
-          actions={
-            askMeEnabled || hasMemberArea || socials.length > 0 ? (
-              <div className="flex w-full flex-col gap-4 sm:w-auto sm:items-end">
-                {hasMemberArea && (
-                  <Button asChild variant="outline" size="lg">
-                    <Link href={`/@${profile.slug}/membros`}>
-                      <Users className="size-4" />
-                      Área de membros
-                    </Link>
-                  </Button>
-                )}
-                {askMeEnabled && (
-                  <AskMeProfileButton
-                    creatorId={profile.id}
-                    creatorName={handle}
-                    priceCents={askMePriceCents}
-                    isAuthenticated={Boolean(authUser)}
-                    isOwner={isOwner}
-                  />
-                )}
-                {socials.length > 0 && (
-                  <ul className="flex flex-wrap items-center gap-1">
-                    {socials.map(([key, url]) => {
-                      const Icon = SOCIAL_ICONS[key] ?? Globe;
-                      return (
-                        <li key={key}>
-                          <Link
-                            href={url}
-                            aria-label={SOCIAL_LABELS[key] ?? key}
-                            className="text-muted-foreground hover:bg-accent hover:text-foreground flex size-11 items-center justify-center rounded-full transition-colors"
-                          >
-                            <Icon className="size-5" />
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-            ) : undefined
-          }
-        />
+        <div className="flex flex-col gap-8 sm:gap-10">
+          <PageHeader
+            className="break-words [&_h1]:text-[40px] sm:[&_h1]:text-5xl"
+            leading={
+              <UserAvatar
+                userId={profile.id}
+                name={handle}
+                avatarPath={profile.avatar_path}
+                avatarUrl={profile.avatar_url}
+                size="xl"
+                sizes="112px"
+                className="size-24 sm:size-28 [&>span]:border-0 [&>span:first-child]:hidden"
+              />
+            }
+            title={handle}
+            subtitle={`@${profile.slug}`}
+            description={
+              bio || socials.length > 0 ? (
+                <>
+                  {bio && <p className="whitespace-pre-line">{bio}</p>}
+                  {socials.length > 0 && (
+                    <ul className="-ml-3 mt-2 flex flex-wrap items-center gap-1">
+                      {socials.map(([key, url]) => {
+                        const Icon = SOCIAL_ICONS[key] ?? Globe;
+                        return (
+                          <li key={key}>
+                            <Link
+                              href={url}
+                              aria-label={SOCIAL_LABELS[key] ?? key}
+                              className="text-muted-foreground hover:bg-accent hover:text-foreground flex size-11 items-center justify-center rounded-full transition-colors"
+                            >
+                              <Icon className="size-5" />
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </>
+              ) : undefined
+            }
+          />
 
-        <CreatorPageTabs
-          products={products.map((product) => ({
-            id: product.id,
-            title: product.title,
-            description: product.description,
-            thumbnailPath: product.thumbnail_path,
-            thumbnailWidth: product.thumbnail_width,
-            thumbnailHeight: product.thumbnail_height,
-            mediaWidth: product.media_width,
-            mediaHeight: product.media_height,
-            slug: product.slug,
-            type: product.type as ProductType,
-            priceCents: product.price_cents,
-          }))}
-          links={links}
-          mode="public"
-          profile={profile}
-          defaultTab={preferredDefaultTab}
-        />
+          {(area || askMeEnabled) && (
+            <div
+              className={cn(
+                "grid gap-6",
+                area && "md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:items-center md:gap-10",
+              )}
+            >
+              {area &&
+                (area.cover_path ? (
+                  <MemberAreaCover
+                    areaId={area.id}
+                    coverPath={area.cover_path}
+                    sizes="(min-width: 768px) 440px, 100vw"
+                    priority
+                  />
+                ) : (
+                  <div className="bg-secondary dark:bg-card flex aspect-video items-center justify-center rounded-3xl text-white">
+                    {area.logo_path ? (
+                      <Image
+                        src={getMemberAreaLogoUrl(area.id, area.logo_path)}
+                        alt=""
+                        width={160}
+                        height={160}
+                        className="aspect-square w-1/5 object-contain"
+                      />
+                    ) : (
+                      <span aria-hidden className="text-5xl font-semibold">
+                        {area.name.trim().charAt(0)}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              <div className="flex flex-col gap-5">
+                {area && (
+                  <div className="flex flex-col gap-2 break-words">
+                    <h2 className="text-2xl font-semibold sm:text-[28px]">{area.name}</h2>
+                    {area.description?.trim() && (
+                      <p className="text-muted-foreground line-clamp-3 max-w-[65ch] text-lg">
+                        {area.description.trim()}
+                      </p>
+                    )}
+                  </div>
+                )}
+                <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                  {area && (
+                    <Button asChild size="lg">
+                      <Link href={`/@${profile.slug}/membros`}>
+                        Entrar na área
+                        <ArrowRight aria-hidden />
+                      </Link>
+                    </Button>
+                  )}
+                  {askMeEnabled && (
+                    <AskMeProfileButton
+                      creatorId={profile.id}
+                      creatorName={handle}
+                      priceCents={askMePriceCents}
+                      isAuthenticated={Boolean(authUser)}
+                      isOwner={isOwner}
+                    />
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {showFeed && (
+          <CreatorPageTabs
+            products={products.map((product) => ({
+              id: product.id,
+              title: product.title,
+              description: product.description,
+              thumbnailPath: product.thumbnail_path,
+              thumbnailWidth: product.thumbnail_width,
+              thumbnailHeight: product.thumbnail_height,
+              mediaWidth: product.media_width,
+              mediaHeight: product.media_height,
+              slug: product.slug,
+              type: product.type as ProductType,
+              priceCents: product.price_cents,
+            }))}
+            links={links}
+            mode="public"
+            profile={profile}
+            defaultTab={preferredDefaultTab}
+          />
+        )}
+        {showInvite && (
+          <div className="flex flex-col items-start gap-4">
+            <p>Comece sua vitrine com um produto.</p>
+            <Button asChild variant={area ? "secondary" : "default"}>
+              <Link href="/products/new">Criar produto</Link>
+            </Button>
+          </div>
+        )}
       </PageShell>
     </LayoutBackground>
   );
