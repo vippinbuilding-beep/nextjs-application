@@ -23,6 +23,7 @@ import { nextEventHighlight } from "@/lib/member-events/highlight";
 import { AreaRail, useAreaLinks } from "@/components/community/shell/area-rail";
 import { AreaBanner } from "@/components/community/shell/area-banner";
 import { MemberPreviewBar } from "@/components/community/shell/member-preview-bar";
+import { memberAreaClasses } from "@/components/community/shell/member-area-classes";
 import { MemberAreaTabs } from "@/components/community/shell/member-area-tabs";
 import { OnlineMembersCard } from "@/components/community/shell/online-members-card";
 import { PageTransition } from "@/components/community/shell/page-transition";
@@ -139,7 +140,7 @@ export function CommunityShell({
 
   useEffect(() => {
     const classes = document.documentElement.classList;
-    const added = ["dark", "member-area"].filter((name) => !classes.contains(name));
+    const added = memberAreaClasses().filter((name) => !classes.contains(name));
     classes.add(...added);
     return () => classes.remove(...added);
   }, []);
@@ -380,7 +381,7 @@ export function CommunityShell({
 
   if (loadError) {
     return (
-      <LayoutBackground element="main" style={buttonStyle} className="dark member-area text-foreground flex min-h-svh items-center justify-center p-6">
+      <LayoutBackground element="main" style={buttonStyle} className={cn(memberAreaClasses(), "text-foreground flex min-h-svh items-center justify-center p-6")}>
         <p className="text-destructive" role="alert">
           {loadError}
         </p>
@@ -390,7 +391,7 @@ export function CommunityShell({
 
   if (loading || !user || !value) {
     return (
-      <div className="dark member-area text-foreground">
+      <div className={cn(memberAreaClasses(), "text-foreground")}>
         <ScreenLoading />
       </div>
     );
@@ -399,7 +400,7 @@ export function CommunityShell({
   // Sem canal visível = não participa (o dono ainda abre a agenda, gravações e vagas).
   if (value.channels.length === 0 && !(isOwner && outsideChannels)) {
     return (
-      <LayoutBackground element="main" style={buttonStyle} className="dark member-area text-foreground flex min-h-svh items-center justify-center p-6">
+      <LayoutBackground element="main" style={buttonStyle} className={cn(memberAreaClasses(), "text-foreground flex min-h-svh items-center justify-center p-6")}>
         <div className="flex max-w-md flex-col items-start gap-5">
           <span className="bg-secondary text-secondary-foreground flex size-14 items-center justify-center rounded-2xl">
             <Lock className="size-6" aria-hidden />
@@ -425,7 +426,7 @@ export function CommunityShell({
   if (focus) {
     return (
       <CommunityContext.Provider value={value}>
-        <LayoutBackground element="main" style={buttonStyle} className="dark member-area text-foreground">
+        <LayoutBackground element="main" style={buttonStyle} className={cn(memberAreaClasses(), "text-foreground")}>
           <PageTransition>{children}</PageTransition>
           {previewAsMember && isRealOwner && <MemberPreviewBar onExit={() => setPreviewAsMember(false)} />}
         </LayoutBackground>
@@ -495,7 +496,7 @@ export function CommunityShell({
 
   return (
     <CommunityContext.Provider value={value}>
-      <LayoutBackground element="main" style={buttonStyle} className="dark member-area text-foreground flex h-svh flex-col overflow-hidden lg:flex-row">
+      <LayoutBackground element="main" style={buttonStyle} className={cn(memberAreaClasses(), "text-foreground flex h-svh flex-col overflow-hidden lg:flex-row")}>
         <div className="hidden lg:flex">{rail}</div>
         <aside className="bg-sidebar hidden w-60 shrink-0 overflow-y-auto lg:block">
           {sidebar}
@@ -525,10 +526,15 @@ export function CommunityShell({
               <LiveJoinLink event={liveNow} creatorSlug={creatorSlug} className="shrink-0" />
             </div>
           )}
-          <nav aria-label="Área de membros" className="shrink-0 overflow-x-auto px-3 py-3 lg:px-16 lg:py-4 xl:px-6">
-            <MemberAreaTabs tabs={tabs} />
-          </nav>
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          {/* Tabs float over the content (sticky inside the scroll area), so the
+              Início banner can start at the very top, behind them. */}
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto [--member-tabs-h:5rem] lg:[--member-tabs-h:5.5rem]">
+            <nav
+              aria-label="Área de membros"
+              className="sticky top-0 z-20 flex h-(--member-tabs-h) shrink-0 items-center overflow-x-auto px-3 lg:max-xl:mr-36 xl:px-6"
+            >
+              <MemberAreaTabs tabs={tabs} />
+            </nav>
             <PageTransition>{children}</PageTransition>
           {previewAsMember && isRealOwner && <MemberPreviewBar onExit={() => setPreviewAsMember(false)} />}
           </div>
@@ -589,7 +595,7 @@ function AreaMenu({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         className={cn(
-          "mouse:hover:bg-white/10 focus-visible:ring-ring/30 flex min-h-9 items-start gap-1 rounded-lg px-1 py-1.5 text-left text-[15px] font-semibold outline-none transition-colors focus-visible:ring-4",
+          "mouse:hover:bg-accent focus-visible:ring-ring/30 flex min-h-9 items-start gap-1 rounded-lg px-1 py-1.5 text-left text-[15px] font-semibold outline-none transition-colors focus-visible:ring-4",
           className,
         )}
       >

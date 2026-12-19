@@ -633,7 +633,7 @@ export function MemberEventForm({
 
 /**
  * Live preview mirroring `NextEventCard` + `MemberEventArt` in the member area's
- * dark look so the creator sees the card update as they type and pick options.
+ * theme so the creator sees the card update as they type and pick options.
  */
 function EventLivePreviewCard({
   eventId,
@@ -667,11 +667,11 @@ function EventLivePreviewCard({
       : "Escolha os planos";
 
   return (
-    <div className="dark member-area bg-background text-foreground shadow-surface flex flex-col gap-3.5 rounded-2xl p-4 sm:p-5">
+    <div className="member-area bg-background text-foreground shadow-surface flex flex-col gap-3.5 rounded-2xl p-4 sm:p-5">
       <p className="text-sm font-semibold text-foreground">Próxima live</p>
 
       <div className="flex flex-col gap-3">
-        <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-white/10">
+        <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-border">
           <MemberEventArt
             eventId={eventId}
             coverPath={coverPath}

@@ -51,7 +51,7 @@ function ThemeToggle({ className, ...props }: Omit<React.ComponentProps<"button"
       aria-pressed={isDark}
       onClick={toggle}
       className={cn(
-        "relative inline-flex h-9 w-16 shrink-0 cursor-pointer items-center rounded-full border border-border bg-muted p-[3px] outline-none",
+        "relative inline-flex h-9 w-16 shrink-0 cursor-pointer items-center rounded-full bg-muted p-[3px] outline-none",
         "transition-transform duration-150 ease-spring hover:scale-105 active:scale-95",
         "focus-visible:ring-4 focus-visible:ring-ring/30",
         className
@@ -63,7 +63,7 @@ function ThemeToggle({ className, ...props }: Omit<React.ComponentProps<"button"
         className={cn(
           "relative flex size-7 items-center justify-center rounded-full bg-primary shadow-glow-primary",
           "transition-transform duration-[420ms] ease-spring",
-          "dark:translate-x-7 dark:rotate-[360deg] dark:bg-accent dark:shadow-[inset_0_0_0_1px_var(--input),0_4px_12px_-2px_var(--ring)]"
+          "dark:translate-x-7 dark:rotate-[360deg] dark:bg-accent dark:shadow-[0_4px_12px_-2px_var(--ring)]"
         )}
       >
         <Sun

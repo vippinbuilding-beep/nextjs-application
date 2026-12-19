@@ -77,7 +77,7 @@ export function MemberVideoPlaylist({
                     aria-current={isCurrent ? "page" : undefined}
                     className={cn(
                       "group flex min-h-14 items-start gap-3 rounded-2xl p-2.5 transition-colors outline-none focus-visible:ring-4 focus-visible:ring-ring/30",
-                      isCurrent ? "bg-card" : "hover:bg-card/60"
+                      isCurrent ? "bg-card" : "hover:bg-accent/70"
                     )}
                   >
                     <div className="w-28 shrink-0">
@@ -97,13 +97,13 @@ export function MemberVideoPlaylist({
 
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
                         {isCurrent ? (
-                          <span className="font-medium text-primary">
+                          <span className="font-medium text-foreground dark:text-primary">
                             Assistindo agora
                           </span>
                         ) : progress?.completed ? (
                           <span className="text-muted-foreground">Visto</span>
                         ) : percent != null && percent > 0 ? (
-                          <span className="font-medium text-primary tabular-nums">
+                          <span className="font-medium text-foreground tabular-nums dark:text-primary">
                             {percent}% visto
                           </span>
                         ) : null}
