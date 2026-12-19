@@ -15,8 +15,8 @@ import {
   toLocalDayKey,
 } from "@/lib/member-events/calendar";
 
-test("weekday labels start on Monday in sentence case", () => {
-  assert.deepEqual(WEEKDAY_LABELS, ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]);
+test("weekday labels start on Monday with capitalized initials", () => {
+  assert.deepEqual(WEEKDAY_LABELS, ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]);
 });
 
 test("month starting on Sunday (February 2026, 28 days) starts on previous Monday and has 5 weeks", () => {
@@ -135,9 +135,9 @@ test("mergeAgendaEvents deduplicates by id and sorts chronologically", () => {
   );
 });
 
-test("formatMonthHeading formats month and year in pt-BR sentence case", () => {
-  assert.equal(formatMonthHeading(2026, 11), "dezembro de 2026");
-  assert.equal(formatMonthHeading(2026, 0), "janeiro de 2026");
+test("formatMonthHeading formats month and year in pt-BR with capitalized month", () => {
+  assert.equal(formatMonthHeading(2026, 11), "Dezembro de 2026");
+  assert.equal(formatMonthHeading(2026, 0), "Janeiro de 2026");
 });
 
 test("formatCalendarClock formats current time and timezone in pt-BR", () => {

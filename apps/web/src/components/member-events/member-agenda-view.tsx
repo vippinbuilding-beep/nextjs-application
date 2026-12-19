@@ -65,7 +65,7 @@ function calendarGridRange(cursor: CalendarCursor): { from: Date; to: Date } {
 
 /** Member area agenda with monthly calendar (desktop default) and list view (mobile default). */
 export function MemberAgendaView() {
-  const { areaId, areaName, creatorSlug, isOwner } = useCommunity();
+  const { areaId, creatorSlug, isOwner } = useCommunity();
   const [upcoming, setUpcoming] = useState<MemberEvent[] | null>(null);
   const [past, setPast] = useState<MemberEvent[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -186,15 +186,12 @@ export function MemberAgendaView() {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-5 py-8 sm:px-8 sm:py-10">
-        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="flex flex-col gap-2">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-5 py-8 sm:px-8 sm:py-10">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-1">
             <h1 className="text-3xl font-semibold tracking-[-0.025em] sm:text-4xl">Agenda</h1>
-            <p className="text-muted-foreground text-base sm:text-lg">
-              Encontros ao vivo de {areaName}. O link da chamada libera 15 minutos antes.
-            </p>
             {view === "list" && zoneNote && (
-              <p className="text-muted-foreground text-sm">{zoneNote}.</p>
+              <p className="text-[13px] text-muted-foreground">{zoneNote}</p>
             )}
           </div>
           {showHeaderControls && (
@@ -227,6 +224,7 @@ export function MemberAgendaView() {
               cursor={cursor}
               onCursorChange={setCursor}
               loading={calendarLoading}
+              timeZoneNote={zoneNote}
               onCreateEvent={isOwner ? () => openScheduleDialog() : undefined}
               onScheduleDay={isOwner ? openScheduleDialog : undefined}
             />
@@ -341,7 +339,7 @@ function EventList({
                     Começa {formatCountdown(event.startsAt, now)}
                   </p>
                 ) : (
-                  <EventPhaseBadge phase={phase} className="mt-1 px-2.5 py-0.5 text-xs" />
+                  <EventPhaseBadge phase={phase} className="mt-1 px-2.5 py-0.5 text-[13px]" />
                 )}
               </div>
             </Link>
@@ -386,7 +384,7 @@ function TodayEvent({
               Começa {formatCountdown(event.startsAt, now)}
             </p>
           ) : (
-            <EventPhaseBadge phase={phase} className="mt-1 w-fit px-2.5 py-0.5 text-xs" />
+            <EventPhaseBadge phase={phase} className="mt-1 w-fit px-2.5 py-0.5 text-[13px]" />
           )}
         </div>
       </Link>

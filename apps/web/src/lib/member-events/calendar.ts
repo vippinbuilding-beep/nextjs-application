@@ -1,9 +1,9 @@
 /**
  * Pure calendar utilities for the member area agenda view.
- * All calendar grids start on Monday ("seg") and group events by local day.
+ * All calendar grids start on Monday ("Seg") and group events by local day.
  */
 
-export const WEEKDAY_LABELS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"] as const;
+export const WEEKDAY_LABELS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"] as const;
 
 export interface CalendarDay {
   /** Local day key in YYYY-MM-DD format. */
@@ -152,9 +152,10 @@ const MONTH_HEADING_FORMAT = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "UTC",
 });
 
-/** Formats month and year in pt-BR sentence case (e.g. "dezembro de 2026"). */
+/** Formats month and year in pt-BR with capitalized month (e.g. "Dezembro de 2026"). */
 export function formatMonthHeading(year: number, month: number): string {
-  return MONTH_HEADING_FORMAT.format(new Date(Date.UTC(year, month, 1)));
+  const formatted = MONTH_HEADING_FORMAT.format(new Date(Date.UTC(year, month, 1)));
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
 const PORTUGUESE_CITY_NAMES: Record<string, string> = {
