@@ -16,7 +16,9 @@
 -- Configuração (uma vez, no SQL editor do projeto; sem isso o job não faz nada):
 --
 --   select vault.create_secret('https://vippin.com.br', 'app_url');
---   select vault.create_secret('<mesmo valor do CRON_SECRET da Vercel>', 'cron_secret');
+--   select vault.create_secret('<mesmo valor do MEMBER_AREA_CRON_SECRET da Vercel>', 'member_area_cron_secret');
+--
+-- O secret é só da área de membros (não é o CRON_SECRET dos outros crons).
 
 -- ── 1. Tipo novo ────────────────────────────────────────────────────────────
 
@@ -194,7 +196,7 @@ begin
   end if;
 
   select decrypted_secret into app_url from vault.decrypted_secrets where name = 'app_url';
-  select decrypted_secret into secret from vault.decrypted_secrets where name = 'cron_secret';
+  select decrypted_secret into secret from vault.decrypted_secrets where name = 'member_area_cron_secret';
   if app_url is null or secret is null then
     return null;
   end if;
