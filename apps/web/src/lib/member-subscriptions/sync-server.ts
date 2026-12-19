@@ -8,6 +8,8 @@ import {
   addBillingInterval,
   SUBSCRIPTION_CANCEL_CAUSE_LABELS,
   addDays,
+  cancellationReversal,
+  paymentFailedNotice,
   cancelCauseActor,
   cancelCauseEndsAccessNow,
   fundsAvailableAt,
@@ -38,6 +40,7 @@ export type SubscriptionRow = {
   plan_id: string;
   user_id: string;
   creator_id: string;
+  checkout_method: "card" | "pix";
   interval: BillingInterval;
   amount_cents: number;
   status: MemberSubscriptionStatus;
@@ -56,7 +59,7 @@ export function withCarryOver(row: Pick<SubscriptionRow, "carried_over_seconds">
 }
 
 export const SUBSCRIPTION_ROW_COLUMNS =
-  "id, membership_id, area_id, plan_id, user_id, creator_id, interval, amount_cents, status, abacate_subscription_id, abacate_checkout_id, current_period_end, cancel_reason, canceled_by, carried_over_seconds";
+  "id, membership_id, area_id, plan_id, user_id, creator_id, checkout_method, interval, amount_cents, status, abacate_subscription_id, abacate_checkout_id, current_period_end, cancel_reason, canceled_by, carried_over_seconds";
 
 /**
  * Marca do checkout pendente que o criador encerrou (remover, acesso manual,
@@ -258,6 +261,7 @@ async function recordCharge(
   if (!payment || !PAID_PAYMENT_STATUSES.has(payment.status) || payment.amountCents <= 0) {
     return false;
   }
+  const method = payment.method ?? row.checkout_method;
   const paidAt = payment.createdAt ?? new Date();
   if (payment.feeCents === undefined) {
     // Sem a taxa, a parte do criador sai maior que a real: precisa de conferência.
@@ -278,7 +282,7 @@ async function recordCharge(
         creator_id: row.creator_id,
         user_id: row.user_id,
         abacate_payment_id: payment.id,
-        payment_method: payment.method,
+        payment_method: method,
         amount_cents: payment.amountCents,
         gateway_fee_cents: split.gatewayFeeCents,
         platform_fee_cents: split.platformFeeCents,
@@ -287,7 +291,7 @@ async function recordCharge(
         period_end: start && end && end > start ? end.toISOString() : null,
         paid_at: paidAt.toISOString(),
         // Cartão: D+30 (que já cobre o arrependimento). Pix: só o arrependimento.
-        funds_available_at: (payment.method === "card"
+        funds_available_at: (method === "card"
           ? fundsAvailableAt(paidAt)
           : addDays(paidAt, REFUND_WINDOW_DAYS)
         ).toISOString(),
@@ -905,6 +909,9 @@ async function applyPaymentFailure(
   const unchanged: SyncResult = { status: row.status, activated: false, chargeRecorded: false };
   if (row.status !== "ativa" && row.status !== "inadimplente") return unchanged;
 
+  if (event.rejectCode) {
+    console.warn("[assinatura] débito recusado", { rejectCode: event.rejectCode });
+  }
   const periodEnd = row.current_period_end ? new Date(row.current_period_end) : null;
   if (periodEnd && periodEnd.getTime() - Date.now() > STALE_FAILURE_MARGIN_MS) {
     console.warn("[assinatura] falha de cobrança de um ciclo já renovado; ignorada:", event.eventId);
@@ -949,7 +956,10 @@ async function applyPaymentFailure(
       userId: row.user_id,
       type: "membership_payment_failed",
       title: `A cobrança de ${info.name} não passou`,
-      body: `A AbacatePay vai tentar de novo nos próximos dias. Atualize o cartão para não perder o acesso, que vale até ${graceUntil.toLocaleDateString("pt-BR", DATE_PT)}.`,
+      body: paymentFailedNotice(
+        event.payment?.method ?? row.checkout_method,
+        graceUntil.toLocaleDateString("pt-BR", DATE_PT)
+      ),
       href: "/my-memberships",
       metadata: { areaId: row.area_id, subscriptionId: row.id },
     });
@@ -983,12 +993,9 @@ async function applyCancellation(
       { subscriptionId: row.id, cancelledDueTo: event.cancelledDueTo }
     );
   }
-  if (cause === "customer_refund" || cause === "dispute") {
-    await reverseSubscriptionCharge(
-      row.id,
-      cause === "customer_refund" ? "refunded" : "disputed",
-      event?.payment?.id
-    );
+  const reversal = cancellationReversal(cause);
+  if (reversal) {
+    await reverseSubscriptionCharge(row.id, reversal, event?.payment?.id);
   }
   return result;
 }

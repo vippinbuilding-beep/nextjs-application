@@ -110,7 +110,7 @@ export interface SubscriptionEventPayment {
   amountCents: number;
   /** Taxa do provedor nesta cobrança (ausente se o evento não trouxer). */
   feeCents?: number;
-  method: SubscriptionPaymentMethod;
+  method?: SubscriptionPaymentMethod;
   /** Status bruto do provedor (`APPROVED`, `PAID`, `FAILED`...). */
   status: string;
   createdAt?: Date;
@@ -133,5 +133,6 @@ export interface SubscriptionEvent {
   card?: { lastFour: string; brand: string };
   /** `cancelledDueTo` bruto; ver `parseCancelledDueTo`. */
   cancelledDueTo?: string | null;
+  rejectCode?: string;
   canceledAt?: Date;
 }

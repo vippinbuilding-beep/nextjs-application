@@ -101,3 +101,24 @@ test("webhook: subscription.* normalizado, com motivo do cancelamento e cartão"
   assert.deepEqual(event?.card, { lastFour: "4242", brand: "VISA" });
   assert.equal(parseSubscriptionEvent({ id: "log_5", event: "subscription.completed", data: {} }), null);
 });
+
+test("falha de débito aceita rejectCode textual nas duas posições", () => {
+  // A partial payment must not imply card when the method is missing.
+  const parse = (data: object) => parseSubscriptionEvent({
+    id: "log_6", event: "subscription.payment_failed", data: { subscription: { id: "subs_1" }, ...data },
+  });
+  const event = parse({ payment: { id: "pay_1", amount: 100, rejectCode: "AB01" }, rejectCode: "AB02" });
+  assert.equal(event?.rejectCode, "AB01");
+  assert.equal(event?.payment?.method, undefined);
+  assert.equal(parse({ rejectCode: "AB02" })?.rejectCode, "AB02");
+  assert.equal(parse({ payment: { rejectCode: 42 }, rejectCode: false })?.rejectCode, undefined);
+});
+
+test("webhook preserva o motivo de cancelamento do Pix", () => {
+  // The sync uses the raw provider reason to decide access.
+  const reason = "pix_automatic_authorization_refused";
+  assert.equal(parseSubscriptionEvent({
+    id: "log_7", event: "subscription.cancelled",
+    data: { subscription: { id: "subs_1", cancelledDueTo: reason } },
+  })?.cancelledDueTo, reason);
+});
