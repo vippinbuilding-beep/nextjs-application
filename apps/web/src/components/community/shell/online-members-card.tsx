@@ -81,7 +81,7 @@ export function OnlineMembersCard({ areaId, members: online }: OnlineMembersCard
                   !group.online && "opacity-40 mouse:hover:opacity-80",
                 )}
               >
-                <span className="relative shrink-0">
+                <span className="relative flex shrink-0">
                   <UserAvatar
                     userId={person.id}
                     name={person.name}
