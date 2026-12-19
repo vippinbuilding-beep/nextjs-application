@@ -3,6 +3,8 @@
 import {
   ChevronDown,
   Hash,
+  Eye,
+  EyeOff,
   Lock,
   Megaphone,
   Menu,
@@ -20,6 +22,7 @@ import { LiveJoinLink } from "@/components/member-events/live-join-link";
 import { nextEventHighlight } from "@/lib/member-events/highlight";
 import { AreaRail, useAreaLinks } from "@/components/community/shell/area-rail";
 import { AreaBanner } from "@/components/community/shell/area-banner";
+import { MemberPreviewBar } from "@/components/community/shell/member-preview-bar";
 import { MemberAreaTabs } from "@/components/community/shell/member-area-tabs";
 import { OnlineMembersCard } from "@/components/community/shell/online-members-card";
 import { PageTransition } from "@/components/community/shell/page-transition";
@@ -58,6 +61,7 @@ import {
 import { Button } from "@vippin/ui/button";
 import { LayoutBackground } from "@vippin/ui/layout-background";
 import { cn } from "@vippin/ui/lib/utils";
+import { effectiveIsOwner, memberPreviewStorageKey, readMemberPreview } from "@/lib/member-area/member-preview";
 import { ScreenLoading } from "@vippin/ui/screen-loading";
 import { Popover, PopoverContent, PopoverTrigger } from "@vippin/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@vippin/ui/sheet";
@@ -134,7 +138,24 @@ export function CommunityShell({
     return () => classes.remove(...added);
   }, []);
 
-  const isOwner = userId === creatorId;
+  const isRealOwner = userId === creatorId;
+  const [previewAsMember, setPreviewAsMemberState] = useState(false);
+  useEffect(() => {
+    setPreviewAsMemberState(readMemberPreview(typeof window === "undefined" ? undefined : window.sessionStorage, areaId));
+  }, [areaId]);
+  const setPreviewAsMember = useCallback(
+    (on: boolean) => {
+      setPreviewAsMemberState(on);
+      try {
+        if (on) window.sessionStorage.setItem(memberPreviewStorageKey(areaId), "1");
+        else window.sessionStorage.removeItem(memberPreviewStorageKey(areaId));
+      } catch {
+        // Private mode without storage: the preview lasts until reload.
+      }
+    },
+    [areaId],
+  );
+  const isOwner = effectiveIsOwner(isRealOwner, previewAsMember);
   const activeChannelRef = useRef<string | null>(null);
   const requestedPeople = useRef(new Set<string>());
   const presenceHandleRef = useRef<{
@@ -423,6 +444,7 @@ export function CommunityShell({
       <CommunityContext.Provider value={value}>
         <LayoutBackground element="main" className="dark member-area text-foreground">
           <PageTransition>{children}</PageTransition>
+          {previewAsMember && isRealOwner && <MemberPreviewBar onExit={() => setPreviewAsMember(false)} />}
         </LayoutBackground>
       </CommunityContext.Provider>
     );
@@ -465,7 +487,15 @@ export function CommunityShell({
   const sidebar = (
     <>
       <AreaBanner areaId={areaId} bannerPath={areaBannerPath} coverPath={areaCoverPath} isOwner={isOwner}>
-        <AreaMenu areaName={areaName} creatorSlug={creatorSlug} isOwner={isOwner} className="w-full" />
+        <AreaMenu
+          areaName={areaName}
+          creatorSlug={creatorSlug}
+          isOwner={isOwner}
+          isRealOwner={isRealOwner}
+          previewAsMember={previewAsMember}
+          onTogglePreview={() => setPreviewAsMember(!previewAsMember)}
+          className="w-full"
+        />
       </AreaBanner>
       {events && <div className="px-4 pt-4 xl:hidden">{events}</div>}
       <ChannelList
@@ -516,6 +546,7 @@ export function CommunityShell({
           </nav>
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
             <PageTransition>{children}</PageTransition>
+          {previewAsMember && isRealOwner && <MemberPreviewBar onExit={() => setPreviewAsMember(false)} />}
           </div>
         </div>
         <aside className="bg-sidebar hidden w-[300px] shrink-0 pt-20 xl:flex xl:flex-col">
@@ -556,11 +587,17 @@ function AreaMenu({
   areaName,
   creatorSlug,
   isOwner,
+  isRealOwner,
+  previewAsMember,
+  onTogglePreview,
   className,
 }: {
   areaName: string;
   creatorSlug: string;
   isOwner: boolean;
+  isRealOwner: boolean;
+  previewAsMember: boolean;
+  onTogglePreview: () => void;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -586,6 +623,19 @@ function AreaMenu({
             {link.label}
           </Link>
         ))}
+        {isRealOwner && (
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              onTogglePreview();
+            }}
+            className="mouse:hover:bg-muted focus-visible:bg-muted flex min-h-10 items-center gap-2 rounded-xl px-3 py-2 text-left text-sm outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30"
+          >
+            {previewAsMember ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+            {previewAsMember ? "Voltar à visão de criador" : "Ver como membro"}
+          </button>
+        )}
       </PopoverContent>
     </Popover>
   );
