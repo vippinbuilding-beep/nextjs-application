@@ -10,10 +10,14 @@ export const maxDuration = 60;
 /**
  * E-mails da agenda da área de membros. Chamado a cada 5 min pelo pg_cron do
  * Supabase via pg_net (`private.kick_member_event_emails`, só quando há aviso
- * esperando), com `Authorization: Bearer $CRON_SECRET`.
+ * esperando), com `Authorization: Bearer $MEMBER_AREA_CRON_SECRET`.
+ *
+ * Secret próprio, separado do `CRON_SECRET`: trocar este não mexe nos crons
+ * de produto físico (e vice-versa). Fica também no Vault do Supabase, como
+ * `member_area_cron_secret`.
  */
 async function handle(request: NextRequest) {
-  if (!isCronAuthorized(request)) {
+  if (!isCronAuthorized(request, process.env.MEMBER_AREA_CRON_SECRET)) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {

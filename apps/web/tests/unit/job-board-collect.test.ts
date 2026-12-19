@@ -34,16 +34,16 @@ const NOW = new Date("2026-12-17T10:00:00.000Z");
 
 test("dispara o ator com os tetos da execução e o webhook em base64", async () => {
   reply = { status: 201, body: { data: { id: "run1", status: "READY", actId: "a1", defaultDatasetId: "ds1" } } };
-  const run = redditRun({ since: NOW });
+  const run = redditRun({ since: NOW, now: NOW });
   const info = await startActorRun(run, "https://vippin.test/api/webhooks/apify?secret=s");
   assert.equal(info.id, "run1");
   const call = calls[0]!;
   const url = new URL(call.url);
-  assert.equal(url.pathname, "/v2/acts/trudax~reddit-scraper-lite/runs");
+  assert.equal(url.pathname, "/v2/acts/automation-lab~reddit-scraper/runs");
   assert.equal(url.searchParams.get("timeout"), "300");
-  assert.equal(url.searchParams.get("memory"), "1024");
-  assert.equal(url.searchParams.get("maxItems"), "120");
-  assert.equal(url.searchParams.get("maxTotalChargeUsd"), "0.3");
+  assert.equal(url.searchParams.get("memory"), "256");
+  assert.equal(url.searchParams.get("maxItems"), "90");
+  assert.equal(url.searchParams.get("maxTotalChargeUsd"), "0.15");
   assert.equal(url.searchParams.get("token"), null, "token vai no cabeçalho, não na URL");
   assert.equal((call.init.headers as Record<string, string>).Authorization, "Bearer apify_api_teste");
   const webhooks = JSON.parse(Buffer.from(url.searchParams.get("webhooks")!, "base64").toString("utf8"));
@@ -59,7 +59,7 @@ test("dispara o ator com os tetos da execução e o webhook em base64", async ()
 
 test("erro do Apify ao disparar vira exceção com a mensagem", async () => {
   reply = { status: 402, body: { error: { type: "not-enough-usage", message: "Saldo insuficiente" } } };
-  await assert.rejects(() => startActorRun(redditRun({ since: NOW }), "https://x.test/w"), /Saldo insuficiente/);
+  await assert.rejects(() => startActorRun(redditRun({ since: NOW, now: NOW }), "https://x.test/w"), /Saldo insuficiente/);
 });
 
 test("lê a execução e os itens do dataset", async () => {

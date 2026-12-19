@@ -48,7 +48,7 @@ test("erro de limite do Apify (execuções ou memória) volta para a fila; outro
 });
 
 test("a execução vai para a fila com ator, input e tetos, e volta igual", () => {
-  const run = redditRun({ since: NOW });
+  const run = redditRun({ since: NOW, now: NOW });
   const row = queuedRunRow(run, NOW);
   assert.equal(row.status, "queued");
   assert.equal(row.source, "reddit");
@@ -59,7 +59,7 @@ test("a execução vai para a fila com ator, input e tetos, e volta igual", () =
 });
 
 test("linha da fila sem ator não vira execução", () => {
-  const row = { ...queuedRunRow(redditRun({ since: NOW }), NOW), id: "r1", actor_id: null };
+  const row = { ...queuedRunRow(redditRun({ since: NOW, now: NOW }), NOW), id: "r1", actor_id: null };
   assert.equal(runFromQueuedRow(row), null);
 });
 
