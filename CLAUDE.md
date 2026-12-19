@@ -74,6 +74,9 @@ cinza. Siga estas regras em toda tela nova:
   40–64 px, h2 20–28 px, corpo 16–18 px com linhas de até ~65 caracteres.
   **Sem rótulos em caixa alta** (`uppercase`/`tracking-wide`) e sem metadados
   colados com "·"; use sentence case e elementos separados.
+  **Sem sangria**: nenhuma palavra sozinha (ou duas curtas) na última linha. O
+  `globals.css` já põe `text-wrap: balance` nos títulos e `pretty` nos textos;
+  em frase curta de 2–3 linhas (descrição de diálogo, aviso), use `text-balance`.
 - **Tema claro e escuro**: toda tela funciona nos dois. Use só tokens (eles
   trocam sozinhos com a classe `dark` no `<html>`); para um ajuste pontual,
   `dark:`. A troca é feita pelo `ThemeToggle` (`@vippin/ui/theme-toggle`), que

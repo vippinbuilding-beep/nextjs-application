@@ -257,6 +257,15 @@
     @apply bg-background text-foreground font-sans;
     line-height: 1.55;
   }
+
+  /* Sem sangria (palavra solta na última linha): títulos equilibram as linhas
+     e textos corridos evitam última linha curta. Classes text-* sobrepõem. */
+  h1, h2, h3, h4, h5, h6, [data-slot="dialog-title"] {
+    text-wrap: balance;
+  }
+  p, li, dd, figcaption, blockquote, label, [data-slot="dialog-description"] {
+    text-wrap: pretty;
+  }
 }
 
 /*
