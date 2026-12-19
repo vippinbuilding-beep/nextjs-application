@@ -106,10 +106,16 @@ function EventShelfCard({
  * Member area "Início" (/videos): streaming-style showcase with an edge-to-edge
  * hero carousel, horizontal shelves, and the full "Todos os vídeos" grid below.
  */
+/**
+ * Last list seen per area, kept while the tab is open: coming back to "Início"
+ * shows it at once and refreshes it quietly instead of a skeleton.
+ */
+const recordingsCache = new Map<string, Recording[]>();
+
 export function MemberRecordingsList() {
   const { areaId, areaName, creatorSlug, isOwner, upcomingEvents } = useCommunity();
   const { progressList, progressById } = useRecordingProgress(areaId);
-  const [recordings, setRecordings] = useState<Recording[] | null>(null);
+  const [recordings, setRecordings] = useState<Recording[] | null>(() => recordingsCache.get(areaId) ?? null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [now] = useState(() => new Date());
   const allVideosRef = useRef<HTMLElement>(null);
@@ -119,12 +125,13 @@ export function MemberRecordingsList() {
     recordingRepository
       .listPublishedByArea(areaId)
       .then((list) => {
+        recordingsCache.set(areaId, list);
         if (!cancelled) {
           setRecordings(list);
         }
       })
       .catch((err: unknown) => {
-        if (!cancelled) {
+        if (!cancelled && !recordingsCache.has(areaId)) {
           setLoadError(
             err instanceof Error ? err.message : "Não foi possível carregar os vídeos."
           );

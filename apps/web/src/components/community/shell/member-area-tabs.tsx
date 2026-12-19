@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 
 import { cn } from "@vippin/ui/lib/utils";
 
@@ -20,15 +20,33 @@ export function MemberAreaTabs({
   tabs,
   onNavigate,
   className,
+  shallow,
 }: {
   tabs: MemberAreaTab[];
   onNavigate?: () => void;
   className?: string;
+  /** Tabs that only change the query of the current page: switch without a server round trip. */
+  shallow?: (href: string) => boolean;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   const [clip, setClip] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
-  const activeIndex = tabs.findIndex((tab) => tab.active);
+  // The pill moves on click, before the next page arrives (instant feedback).
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const routeActiveHref = tabs.find((tab) => tab.active)?.href ?? null;
+  useEffect(() => setPendingHref(null), [routeActiveHref]);
+  const pendingIndex = pendingHref ? tabs.findIndex((tab) => tab.href === pendingHref) : -1;
+  const activeIndex = pendingIndex >= 0 ? pendingIndex : tabs.findIndex((tab) => tab.active);
+
+  function handleClick(event: MouseEvent<HTMLAnchorElement>, href: string) {
+    onNavigate?.();
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    if (href !== routeActiveHref) setPendingHref(href);
+    if (shallow?.(href)) {
+      event.preventDefault();
+      window.history.pushState(null, "", href);
+    }
+  }
 
   useLayoutEffect(() => {
     const list = listRef.current;
@@ -63,7 +81,7 @@ export function MemberAreaTabs({
           key={href}
           href={href}
           data-tab
-          onClick={onNavigate}
+          onClick={(event) => handleClick(event, href)}
           aria-current={active ? "page" : undefined}
           className={cn(
             "text-muted-foreground flex min-h-10 items-center rounded-full px-4 text-sm font-medium outline-none transition-colors duration-300 focus-visible:ring-4 focus-visible:ring-ring/30",

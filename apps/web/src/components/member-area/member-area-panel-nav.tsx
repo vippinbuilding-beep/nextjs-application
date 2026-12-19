@@ -24,7 +24,11 @@ export function MemberAreaPanelNav({ creatorSlug }: { creatorSlug?: string | nul
   return (
     <div className="bg-background/95 sticky top-0 z-30 -mx-5 flex flex-col gap-3 px-5 py-3 sm:-mx-8 sm:px-8 lg:-mx-12 lg:px-12 xl:flex-row xl:items-center xl:justify-between">
       <div className="-mx-1 overflow-x-auto px-1 pb-0.5">
-        <MemberAreaTabs tabs={tabs} className="mx-0" />
+        <MemberAreaTabs
+          tabs={tabs}
+          className="mx-0"
+          shallow={(href) => pathname === "/painel/membros" && href.startsWith("/painel/membros") && !href.startsWith("/painel/membros/")}
+        />
       </div>
       {creatorSlug && (
         <div className="flex shrink-0 items-center gap-1">
