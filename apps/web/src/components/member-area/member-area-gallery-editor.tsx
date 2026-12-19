@@ -25,6 +25,7 @@ import { supabase } from "@vippin/supabase/client/client";
 import { MEMBER_AREA_MEDIA_BUCKET } from "@vippin/supabase/constants/buckets";
 import { Button } from "@vippin/ui/button";
 import { Card } from "@vippin/ui/card";
+import { FormSection } from "@vippin/ui/page-shell";
 import { Input } from "@vippin/ui/input";
 import { Label } from "@vippin/ui/label";
 import { Loading } from "@vippin/ui/loading";
@@ -432,19 +433,11 @@ export function MemberAreaGalleryEditor({ areaId }: MemberAreaGalleryEditorProps
   const limitReached = items.length >= MEMBER_AREA_MEDIA_LIMITS.maxItems;
 
   return (
-    <Card className="flex flex-col gap-6 px-6 py-6 sm:px-10 sm:py-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-xl font-semibold tracking-tight">
-            Galeria da página pública
-          </h2>
-          <p className="text-muted-foreground text-sm">
-            Até {MEMBER_AREA_MEDIA_LIMITS.maxItems} imagens (JPG, PNG ou WEBP até{" "}
-            {formatMB(MEMBER_AREA_MEDIA_LIMITS.imageMaxBytes)}) ou vídeos MP4 (até{" "}
-            {formatMB(MEMBER_AREA_MEDIA_LIMITS.videoMaxBytes)}).
-          </p>
-        </div>
-
+    <Card className="px-6 py-6 sm:px-10 sm:py-8">
+      <FormSection
+        title="Galeria da página pública"
+        description={`Até ${MEMBER_AREA_MEDIA_LIMITS.maxItems} imagens (JPG, PNG ou WEBP até ${formatMB(MEMBER_AREA_MEDIA_LIMITS.imageMaxBytes)}) ou vídeos MP4 (até ${formatMB(MEMBER_AREA_MEDIA_LIMITS.videoMaxBytes)}).`}
+      >
         <input
           ref={inputRef}
           type="file"
@@ -457,13 +450,13 @@ export function MemberAreaGalleryEditor({ areaId }: MemberAreaGalleryEditorProps
         <Button
           type="button"
           variant="outline"
+          className="w-fit"
           disabled={isUploading || limitReached}
           onClick={() => inputRef.current?.click()}
         >
           <ImagePlus className="size-4" aria-hidden />
           Adicionar imagem ou vídeo
         </Button>
-      </div>
 
       {isUploading && (
         <div className="border-border flex flex-col gap-3 rounded-2xl border p-4">
@@ -507,8 +500,7 @@ export function MemberAreaGalleryEditor({ areaId }: MemberAreaGalleryEditorProps
         </p>
       ) : items.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          Nenhuma mídia adicionada ainda. Enquanto a galeria estiver vazia, a página
-          pública mostra a capa da área.
+          Enquanto a galeria estiver vazia, a página pública mostra a capa da área.
         </p>
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2">
@@ -623,6 +615,7 @@ export function MemberAreaGalleryEditor({ areaId }: MemberAreaGalleryEditorProps
           })}
         </ul>
       )}
+      </FormSection>
     </Card>
   );
 }
