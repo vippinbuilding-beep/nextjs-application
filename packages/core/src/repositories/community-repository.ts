@@ -13,6 +13,8 @@ import type {
 
 export interface CommunityChannelInput {
   name: string;
+  /** One emoji or empty/null for none. */
+  emoji?: string | null;
   description?: string | null;
   postPolicy: CommunityPostPolicy;
   /** Vazio ou nulo = todos os planos. */

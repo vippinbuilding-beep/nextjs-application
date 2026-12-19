@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Hash,
   Lock,
+  Megaphone,
   Menu,
 } from "lucide-react";
 import Link from "next/link";
@@ -628,7 +629,16 @@ function ChannelList({
                   : "text-muted-foreground hover:bg-accent hover:text-foreground",
             )}
           >
-            <Hash className="size-4 shrink-0" aria-hidden />
+            {channel.postPolicy === "creator_only" ? (
+              <Megaphone className="size-4 shrink-0" aria-label="Canal de avisos" />
+            ) : (
+              <Hash className="size-4 shrink-0" aria-hidden />
+            )}
+            {channel.emoji && (
+              <span className="shrink-0 text-base leading-none" aria-hidden>
+                {channel.emoji}
+              </span>
+            )}
             <span className="min-w-0 flex-1 truncate">{channel.name}</span>
             {isOwner && channel.planIds && (
               <Lock className="size-3.5 shrink-0 opacity-70" aria-label="Só alguns planos" />

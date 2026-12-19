@@ -16,6 +16,8 @@ import { toast } from "@/lib/toast";
 import {
   COMMUNITY_LIMITS,
   normalizeChannelName,
+  normalizeChannelEmoji,
+  CHANNEL_EMOJI_SUGGESTIONS,
   validateChannelName,
 } from "@vippin/core/domain/community";
 import type { CommunityChannel, CommunityPostPolicy } from "@vippin/core/models/community";
@@ -147,7 +149,9 @@ export function CommunityChannelsEditor({ areaId, plans }: CommunityChannelsEdit
                   <div className="flex min-w-0 flex-1 items-start gap-3">
                     <Icon className="text-muted-foreground mt-1 size-4 shrink-0" aria-hidden />
                     <div className="flex min-w-0 flex-col gap-0.5">
-                      <p className="truncate font-medium">#{channel.name}</p>
+                      <p className="truncate font-medium">
+                        #{channel.emoji ? `${channel.emoji} ` : ""}{channel.name}
+                      </p>
                       <p className="text-muted-foreground text-sm">
                         {POLICY_LABELS[channel.postPolicy]}
                       </p>
@@ -266,6 +270,7 @@ function ChannelFormDialog({
   onDone: () => Promise<void>;
 }) {
   const [name, setName] = useState(channel?.name ?? "");
+  const [emoji, setEmoji] = useState(channel?.emoji ?? "");
   const [description, setDescription] = useState(channel?.description ?? "");
   const [postPolicy, setPostPolicy] = useState<CommunityPostPolicy>(
     channel?.postPolicy ?? "members"
@@ -295,6 +300,7 @@ function ChannelFormDialog({
     setError(null);
     const data = {
       name: normalized,
+      emoji: normalizeChannelEmoji(emoji) || null,
       description,
       postPolicy,
       planIds: restricted ? planIds : null,
@@ -334,6 +340,36 @@ function ChannelFormDialog({
           {name && normalizeChannelName(name) !== name && (
             <p className="text-muted-foreground text-sm">Vai ficar #{normalizeChannelName(name)}</p>
           )}
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="channel-emoji">Emoji (opcional)</Label>
+          <div className="flex flex-wrap items-center gap-1">
+            {CHANNEL_EMOJI_SUGGESTIONS.map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-label={`Usar ${option}`}
+                aria-pressed={emoji === option}
+                onClick={() => setEmoji(emoji === option ? "" : option)}
+                className={cn(
+                  "flex size-10 items-center justify-center rounded-xl text-xl outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/30",
+                  emoji === option ? "bg-secondary text-secondary-foreground" : "mouse:hover:bg-accent",
+                )}
+              >
+                {option}
+              </button>
+            ))}
+          </div>
+          <Input
+            id="channel-emoji"
+            value={emoji}
+            maxLength={16}
+            placeholder="Ou cole qualquer emoji"
+            onChange={(event) => setEmoji(event.target.value)}
+            onBlur={() => setEmoji(normalizeChannelEmoji(emoji))}
+            className="sm:max-w-56"
+          />
         </div>
 
         <div className="flex flex-col gap-2">
